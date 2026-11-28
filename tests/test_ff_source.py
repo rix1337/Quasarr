@@ -4,6 +4,7 @@ import json
 import time
 import unittest
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from unittest.mock import ANY, MagicMock, patch
 
 from quasarr.providers.cloudflare import (
@@ -182,6 +183,57 @@ class FfSourceTests(unittest.TestCase):
             self.assertEqual(release_url, details["source"])
             self.assertEqual(0, details["size"])
             self.assertTrue(details["date"].startswith("Wed, 11 Nov 2026 10:15:00 "))
+
+    def test_sf_feed_dates_are_readable_by_the_feed_sort(self):
+        host = "host-sf.invalid"
+        feed_url = f"https://{host}/updates/2026-11-11#list"
+        empty_feed_url = f"https://{host}/updates/2026-11-10#list"
+        release_title = "Synthetic.Show.S01E02.German.DL.1080p.WEB.h264-GROUP"
+
+        feed_html = f"""
+        <div class="row" style="order: 1">
+          <div class="datime">10:15</div>
+          <a href="/synthetic-show">{release_title}</a>
+        </div>
+        """
+
+        def fake_get(url, headers=None, timeout=None):
+            if url == feed_url:
+                return FakeResponse(url, text=feed_html)
+            if url == empty_feed_url:
+                return FakeResponse(url, text="")
+            raise AssertionError(f"Unexpected URL requested: {url}")
+
+        with (
+            patch(
+                "quasarr.search.sources.templates.sf.search.requests.get",
+                side_effect=fake_get,
+            ),
+            patch(
+                "quasarr.search.sources.templates.sf.search.generate_download_link",
+                side_effect=lambda *args: f"download://{args[1]}",
+            ),
+            patch("quasarr.search.sources.templates.sf.search.clear_hostname_issue"),
+            patch(
+                "quasarr.search.sources.templates.sf.search.datetime"
+            ) as fake_datetime,
+        ):
+            fake_datetime.now.return_value = datetime(2026, 11, 11, 12, 0, 0)
+            fake_datetime.strptime = datetime.strptime
+            result = SfSearchSource().feed(
+                _build_shared_state({"sf": host}), time.time(), 5000
+            )
+
+        self.assertEqual(1, len(result))
+        details = result[0]["details"]
+        self.assertEqual(release_title, details["title"])
+        self.assertTrue(details["date"].startswith("Wed, 11 Nov 2026 10:15:00 "))
+        # get_search_results sorts the feed with parsedate_to_datetime; a date it
+        # cannot read sorts the release behind every other source.
+        self.assertEqual(
+            datetime(2026, 11, 11, 10, 15),
+            parsedate_to_datetime(details["date"]).replace(tzinfo=None),
+        )
 
     def test_feed_stops_after_updates_rate_limit_and_keeps_releases(self):
         host = "host-ff.invalid"

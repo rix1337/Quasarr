@@ -6,6 +6,7 @@ import html
 import re
 import time
 from datetime import datetime, timedelta
+from email.utils import format_datetime
 
 import requests
 from bs4 import BeautifulSoup
@@ -115,8 +116,7 @@ class Source(AbstractSearchSource):
                             continue
 
                         try:
-                            published_time = item.find("div", {"class": "datime"}).text
-                            published = f"{formatted_date}T{published_time}:00"
+                            published = _parse_feed_date(formatted_date, item)
                         except:
                             continue
 
@@ -531,3 +531,9 @@ def _extract_size(text):
         return {"size": size, "sizeunit": unit}
     else:
         raise ValueError(f"Invalid size format: {text}")
+
+
+def _parse_feed_date(formatted_date, item):
+    published_time = item.find("div", {"class": "datime"}).get_text(strip=True)
+    parsed = datetime.strptime(f"{formatted_date} {published_time}", "%Y-%m-%d %H:%M")
+    return format_datetime(parsed.astimezone())
