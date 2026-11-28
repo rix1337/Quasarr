@@ -33,6 +33,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.storage.publish_dates import fallback_date
 
 
 class Source(AbstractSearchSource):
@@ -196,10 +197,6 @@ class Source(AbstractSearchSource):
                 info(f"Could not extract title from IMDb-ID {imdb_id_in_search}")
                 return releases
             search_string = html.unescape(search_string)
-
-        one_hour_ago = (datetime.now() - timedelta(hours=1)).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
 
         # search API
         url = site_url(shared_state, self.initials, "api_search", query=search_string)
@@ -433,7 +430,13 @@ class Source(AbstractSearchSource):
                                 "imdb_id": imdb_id,
                                 "link": link,
                                 "size": size_bytes,
-                                "date": one_hour_ago,
+                                "date": fallback_date(
+                                    self.initials,
+                                    release_page + "\0" + title,
+                                    candidate=(
+                                        datetime.now() - timedelta(hours=1)
+                                    ).strftime("%Y-%m-%d %H:%M:%S"),
+                                ),
                                 "source": release_page,
                             },
                             "type": "protected",

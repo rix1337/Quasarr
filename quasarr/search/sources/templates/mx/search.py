@@ -45,6 +45,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.storage.publish_dates import fallback_date
 
 # Bound how many library items a single feed run queries, keeping RSS sync
 # responsive on large libraries.
@@ -211,7 +212,11 @@ class Source(AbstractSearchSource):
             host_tag = _sanitize(link.get("host_name", ""))
             lang_tag = _sanitize(link.get("language", ""))
             size_bytes = link.get("size") or 0
-            date = _to_rfc2822(link.get("upload_date", ""))
+            date = _to_rfc2822(link.get("upload_date"), fallback=False)
+            if date is None:
+                date = fallback_date(
+                    self.initials, f"{media_id}\0{link.get('id')}\0{title}"
+                )
 
             if is_series:
                 # season 0 (specials) is valid, so fall back / tag on None, not
@@ -544,14 +549,18 @@ def _normalize_quality(quality):
     return ".".join(parts)
 
 
-def _to_rfc2822(date_str):
+def _to_rfc2822(date_str, *, fallback=True):
     try:
         dt = datetime.fromisoformat((date_str or "").replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.strftime("%a, %d %b %Y %H:%M:%S +0000")
     except Exception:
-        return datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
+        return (
+            datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
+            if fallback
+            else None
+        )
 
 
 def _feed_budget_seconds():

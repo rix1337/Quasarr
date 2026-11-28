@@ -45,6 +45,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.storage.publish_dates import fallback_date
 
 
 class Source(AbstractSearchSource):
@@ -134,7 +135,13 @@ class Source(AbstractSearchSource):
                     # Extract date and convert to RFC 2822 format
                     date_elem = item.select_one("time.u-dt")
                     iso_date = date_elem.get("datetime", "") if date_elem else ""
-                    published = _convert_to_rss_date(iso_date)
+                    published = _convert_to_rss_date(iso_date, fallback=False)
+                    if published is None:
+                        published = fallback_date(
+                            self.initials,
+                            thread_url + "\0" + title,
+                            candidate=_convert_to_rss_date(None),
+                        )
 
                     mb = 0
                     imdb_id = None
@@ -335,14 +342,21 @@ class Source(AbstractSearchSource):
                             episode_date,
                         )
 
+                    source_url = date_release.get("source", thread_url)
+
                     # Extract date and convert to RFC 2822 format
                     date_elem = item.select_one("time.u-dt")
                     iso_date = date_elem.get("datetime", "") if date_elem else ""
-                    published = _convert_to_rss_date(iso_date)
+                    published = _convert_to_rss_date(iso_date, fallback=False)
+                    if published is None:
+                        published = fallback_date(
+                            self.initials,
+                            source_url + "\0" + title_normalized,
+                            candidate=_convert_to_rss_date(None),
+                        )
 
                     mb = date_release.get("mb", 0)
                     password = ""
-                    source_url = date_release.get("source", thread_url)
 
                     if _is_current_year_jahresthema_thread(
                         title, match_search_string, base_search_category
@@ -575,7 +589,7 @@ def _prioritize_date_search_strings(search_strings, search_string, episode_date)
     return prioritized
 
 
-def _convert_to_rss_date(iso_date_str):
+def _convert_to_rss_date(iso_date_str, *, fallback=True):
     """
     Convert ISO format datetime to RSS date format.
     DL date format: '2025-12-15T20:43:06+0100'
@@ -583,13 +597,17 @@ def _convert_to_rss_date(iso_date_str):
     Falls back to current time if conversion fails.
     """
     if not iso_date_str:
-        return datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000")
+        return (
+            datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000") if fallback else None
+        )
 
     try:
         dt_obj = datetime.fromisoformat(iso_date_str)
         return dt_obj.strftime("%a, %d %b %Y %H:%M:%S %z")
     except Exception:
-        return datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000")
+        return (
+            datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000") if fallback else None
+        )
 
 
 def _normalize_title_for_arr(title):

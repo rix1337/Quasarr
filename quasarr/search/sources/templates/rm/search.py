@@ -40,6 +40,7 @@ from quasarr.search.sources.templates.rm.download import (
     _get_markup,
     _get_page,
 )
+from quasarr.storage.publish_dates import fallback_date
 
 _LEADING_TAG_REGEX = re.compile(r"^(?:\[[^\]]+\]\s*)+")
 _TRAILING_SIZE_REGEX = re.compile(r"\s*\(\s*\d+(?:\.\d+)?\s*[KMGT]B\s*\)\s*$", re.I)
@@ -196,12 +197,12 @@ def _rfc_date(moment):
     return moment.astimezone(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
 
 
-def _relative_date(text):
+def _relative_date(text, *, fallback=True):
     """Turn a listing's "7 hours" / "2 years" age into an approximate date."""
     match = _RELATIVE_TIME_REGEX.search(str(text or "").replace("\xa0", " "))
     now = datetime.now(timezone.utc)
     if not match:
-        return _rfc_date(now)
+        return _rfc_date(now) if fallback else None
 
     unit = match.group(2).lower()
     amount = int(match.group(1))
@@ -221,8 +222,8 @@ def _feed_date(post):
         return _rfc_date(
             datetime(int(year.get_text(strip=True)), month, day, tzinfo=timezone.utc)
         )
-    except Exception:
-        return _rfc_date(datetime.now(timezone.utc))
+    except (AttributeError, ValueError):
+        return None
 
 
 def _release_href(anchor):
@@ -293,7 +294,8 @@ def _parse_production_page(soup):
                 "date": _relative_date(
                     entry.select_one(".DIS_time").get_text()
                     if entry.select_one(".DIS_time")
-                    else ""
+                    else "",
+                    fallback=False,
                 ),
                 "imdb_id": None,
             }
@@ -320,7 +322,7 @@ def _parse_release_results(soup):
                 "href": href,
                 "size_mb": _size_mb(raw_title),
                 # result lists carry no date; the release is at least current
-                "date": _rfc_date(datetime.now(timezone.utc)),
+                "date": "",
                 "imdb_id": None,
             }
         )
@@ -424,7 +426,8 @@ def _build_search_results(shared_state, items, search_category, imdb_id=None):
                             Source.initials,
                         ),
                         "size": size_mb * 1024 * 1024,
-                        "date": item["date"],
+                        "date": item["date"]
+                        or fallback_date(Source.initials, source + "\0" + title),
                         "source": source,
                     },
                     "type": "protected",
