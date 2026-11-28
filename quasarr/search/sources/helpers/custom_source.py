@@ -47,6 +47,7 @@ from quasarr.providers.hostname_issues import (
 from quasarr.providers.log import debug, get_logger
 from quasarr.providers.utils import sanitize_title
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
+from quasarr.storage.publish_dates import fallback_date
 
 CUSTOM_KEY_REGEX = re.compile(r"^[c-z][1-9]$")
 BUNDLED_KEY_REGEX = re.compile(r"^[a-z]{2}$")
@@ -1202,7 +1203,7 @@ def _typed_value(item, field, parse):
     return None
 
 
-def _parse_item(item, page_url, listing, hostname, now):
+def _parse_item(item, page_url, listing, hostname, now, cache_fallback=False):
     title = extract_field(item, listing["title"])
     if not title:
         return None, "title not found"
@@ -1299,8 +1300,21 @@ def _parse_item(item, page_url, listing, hostname, now):
         "password": password,
         "size_mb": size_mb,
         "date": date
-        or format_datetime(
-            now - timedelta(hours=1) if listing["date_fallback"] == "hour_ago" else now
+        or (
+            fallback_date(
+                hostname,
+                link + "\0" + title,
+                timedelta(hours=1)
+                if listing["date_fallback"] == "hour_ago"
+                else timedelta(0),
+                now,
+            )
+            if cache_fallback
+            else format_datetime(
+                now - timedelta(hours=1)
+                if listing["date_fallback"] == "hour_ago"
+                else now
+            )
         ),
         "imdb_id": imdb_id,
         "warnings": warnings,
@@ -1333,7 +1347,9 @@ def normalize_feed_markup(markup):
     )
 
 
-def parse_listing(markup, page_url, listing, hostname, now=None, kind_path=None):
+def parse_listing(
+    markup, page_url, listing, hostname, now=None, kind_path=None, cache_fallback=False
+):
     """Parse every item on its own so one broken item cannot hide the others.
 
     With ``kind_path``, only items linking that page count: search results that
@@ -1359,7 +1375,9 @@ def parse_listing(markup, page_url, listing, hostname, now=None, kind_path=None)
             skipped_at.append((index, "other kind"))
             continue
         try:
-            row, reason = _parse_item(item, page_url, listing, hostname, now)
+            row, reason = _parse_item(
+                item, page_url, listing, hostname, now, cache_fallback
+            )
         except Exception as e:
             row, reason = None, f"item failed: {type(e).__name__}"
         if row is None:
@@ -1772,7 +1790,12 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         if fetched.error:
             return None, fetched
         report = parse_listing(
-            fetched.markup, url, listing, self.hostname, kind_path=kind_path
+            fetched.markup,
+            url,
+            listing,
+            self.hostname,
+            kind_path=kind_path,
+            cache_fallback=True,
         )
         return report, fetched
 

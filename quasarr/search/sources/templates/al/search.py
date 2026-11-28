@@ -37,6 +37,7 @@ from quasarr.search.sources.templates.al.download import (
     _parse_info_from_download_item,
     _parse_info_from_feed_entry,
 )
+from quasarr.storage.publish_dates import fallback_date
 
 
 class Source(AbstractSearchSource):
@@ -385,8 +386,10 @@ class Source(AbstractSearchSource):
                         except Exception:
                             date_str = ""
                     else:
-                        date_str = (datetime.utcnow() - timedelta(hours=1)).strftime(
-                            "%a, %d %b %Y %H:%M:%S +0000"
+                        date_str = fallback_date(
+                            self.initials,
+                            url + "\0" + str(release_id) + "\0" + title,
+                            timedelta(hours=1),
                         )
 
                     # Parse filesize from the <tr> with <i class="fa-hdd">

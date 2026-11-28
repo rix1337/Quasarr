@@ -33,6 +33,7 @@ from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
 from quasarr.search.sources.templates.wx.download import HIDE_CX_MIRROR_USER_IDS
+from quasarr.storage.publish_dates import fallback_date
 
 warnings.filterwarnings(
     "ignore", category=XMLParsedAsHTMLWarning
@@ -206,8 +207,12 @@ class Source(AbstractSearchSource):
                                     "updated_at"
                                 ) or detail_item.get("created_at")
                                 if not published:
-                                    published = datetime.now().strftime(
-                                        "%a, %d %b %Y %H:%M:%S +0000"
+                                    published = fallback_date(
+                                        self.initials,
+                                        source + "\0" + title,
+                                        candidate=datetime.now().strftime(
+                                            "%a, %d %b %Y %H:%M:%S +0000"
+                                        ),
                                     )
                                 password = f"www.{host}"
 
@@ -331,8 +336,12 @@ class Source(AbstractSearchSource):
                                     or detail_item.get("updated_at")
                                 )
                                 if not release_published:
-                                    release_published = datetime.now().strftime(
-                                        "%a, %d %b %Y %H:%M:%S +0000"
+                                    release_published = fallback_date(
+                                        self.initials,
+                                        release_source + "\0" + release_title,
+                                        candidate=datetime.now().strftime(
+                                            "%a, %d %b %Y %H:%M:%S +0000"
+                                        ),
                                     )
                                 # WX API reports sizes in bytes.
                                 release_size = int(float(release.get("size") or 0))
