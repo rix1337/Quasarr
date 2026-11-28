@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -92,7 +93,14 @@ def fake_shared_state():
     )
 
 
-def run_search(episode, season_html=SEASON_HTML):
+def remembering_shared_state():
+    """Like the real one, keeps what update() stores for the next search."""
+    state = fake_shared_state()
+    state.update = state.values.__setitem__
+    return state
+
+
+def run_search(episode, season_html=SEASON_HTML, state=None):
     """Run _search with a fake session; returns (releases, generate_download_link mock)."""
     link_maker = MagicMock(return_value="http://quasarr.invalid/download/?payload=x")
     with (
@@ -102,7 +110,7 @@ def run_search(episode, season_html=SEASON_HTML):
         patch.object(sf, "mark_hostname_issue"),
     ):
         releases = sf.Source()._search(
-            fake_shared_state(),
+            state or fake_shared_state(),
             0.0,
             "5000",
             "Synthetic Show",
@@ -111,6 +119,19 @@ def run_search(episode, season_html=SEASON_HTML):
             FakeCfSession(season_html),
         )
     return releases, link_maker
+
+
+def search_date_at(state, now, episode=None):
+    """Date a search at the given time reports for the one release it finds."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    with patch.object(sf, "datetime", Clock):
+        releases, _ = run_search(episode, state=state)
+    return releases[0]["details"]["date"]
 
 
 class SfEpisodeSearchTests(unittest.TestCase):
@@ -171,6 +192,46 @@ class SfEpisodeSearchTests(unittest.TestCase):
             self._source_passed_to_download_link(link_maker),
             "https://sf.invalid/synthetic-show/1",
         )
+
+
+class SfSearchDateTests(unittest.TestCase):
+    def test_later_searches_report_the_date_of_the_first(self):
+        # Sonarr and Radarr recognize a blocklisted release by its title and
+        # publish date. SF lists no date for search results, and a stand-in
+        # that moved with every search made a failed release look new, so it
+        # was grabbed again.
+        state = remembering_shared_state()
+
+        first = search_date_at(state, datetime(2030, 1, 1, 12, 0, 0))
+        minutes_later = search_date_at(state, datetime(2030, 1, 1, 12, 7, 0))
+        weeks_later = search_date_at(state, datetime(2030, 1, 22, 9, 30, 0))
+        after_those_weeks = search_date_at(state, datetime(2030, 2, 12, 9, 30, 0))
+
+        self.assertEqual(first, "2030-01-01 11:00:00")
+        self.assertEqual(minutes_later, first)
+        self.assertEqual(weeks_later, first)
+        # Still the first date: the limit counts from the last search.
+        self.assertEqual(after_those_weeks, first)
+
+    def test_each_release_keeps_its_own_date(self):
+        state = remembering_shared_state()
+
+        season = search_date_at(state, datetime(2030, 1, 1, 12, 0, 0))
+        episode = search_date_at(state, datetime(2030, 1, 1, 15, 0, 0), episode="2")
+        season_again = search_date_at(state, datetime(2030, 1, 1, 18, 0, 0))
+
+        self.assertEqual(season, "2030-01-01 11:00:00")
+        self.assertEqual(episode, "2030-01-01 14:00:00")
+        self.assertEqual(season_again, season)
+
+    def test_release_not_found_for_a_month_starts_over(self):
+        state = remembering_shared_state()
+
+        search_date_at(state, datetime(2030, 1, 1, 12, 0, 0))
+        much_later = search_date_at(state, datetime(2030, 2, 1, 12, 0, 0))
+
+        self.assertEqual(much_later, "2030-02-01 11:00:00")
+        self.assertEqual(list(state.values[sf.FIRST_SEEN_CONTEXT]), [SEASON_TITLE])
 
 
 def run_download(title, mirrors):

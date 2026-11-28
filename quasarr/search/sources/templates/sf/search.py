@@ -34,6 +34,11 @@ from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
 
+# Search results get the date they were first seen. It is kept for as long as
+# a release keeps turning up in searches, and for this many days after.
+FIRST_SEEN_CONTEXT = "first_seen_sf"
+FIRST_SEEN_DAYS = 30
+
 
 class Source(AbstractSearchSource):
     initials = "sf"
@@ -197,9 +202,8 @@ class Source(AbstractSearchSource):
                 return releases
             search_string = html.unescape(search_string)
 
-        one_hour_ago = (datetime.now() - timedelta(hours=1)).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        now = datetime.now()
+        first_seen = _first_seen(shared_state, now)
 
         # search API
         url = site_url(shared_state, self.initials, "api_search", query=search_string)
@@ -433,7 +437,7 @@ class Source(AbstractSearchSource):
                                 "imdb_id": imdb_id,
                                 "link": link,
                                 "size": size_bytes,
-                                "date": one_hour_ago,
+                                "date": _search_result_date(first_seen, title, now),
                                 "source": release_page,
                             },
                             "type": "protected",
@@ -441,6 +445,8 @@ class Source(AbstractSearchSource):
                     )
                 except Exception as e:
                     debug(f"Error parsing item for '{search_string}': {e}")
+
+        shared_state.update(FIRST_SEEN_CONTEXT, first_seen)
 
         elapsed_time = time.time() - start_time
         debug(f"Time taken: {elapsed_time:.2f}s")
@@ -531,6 +537,23 @@ def _extract_size(text):
         return {"size": size, "sizeunit": unit}
     else:
         raise ValueError(f"Invalid size format: {text}")
+
+
+def _first_seen(shared_state, now):
+    """Releases from earlier searches, without those that stopped turning up."""
+    oldest = now - timedelta(days=FIRST_SEEN_DAYS)
+    seen = shared_state.values.get(FIRST_SEEN_CONTEXT, {})
+    return {title: entry for title, entry in seen.items() if entry["last"] > oldest}
+
+
+def _search_result_date(first_seen, title, now):
+    # SF lists no date for search results, so the hour before a release was
+    # first seen stands in for it. It has to stay the same in later searches:
+    # Sonarr and Radarr recognize a blocklisted release by its publish date, so
+    # a date that moves with every search makes a failed release look new.
+    entry = first_seen.setdefault(title, {"first": now})
+    entry["last"] = now
+    return (entry["first"] - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _parse_feed_date(formatted_date, item):
