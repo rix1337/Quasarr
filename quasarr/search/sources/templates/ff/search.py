@@ -39,6 +39,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.storage.publish_dates import fallback_date
 
 _RATE_LIMITED = object()
 
@@ -301,8 +302,13 @@ class Source(AbstractSearchSource):
                             "imdb_id": imdb_id,
                             "link": link,
                             "size": mb * 1024 * 1024,
-                            "date": (datetime.now() - timedelta(hours=1)).strftime(
-                                "%Y-%m-%d %H:%M:%S"
+                            "date": fallback_date(
+                                self.initials,
+                                source,
+                                timedelta(hours=1),
+                                candidate=(
+                                    datetime.now() - timedelta(hours=1)
+                                ).strftime("%Y-%m-%d %H:%M:%S"),
                             ),
                             "source": f"https://{host}/{movie_id}",
                         },
