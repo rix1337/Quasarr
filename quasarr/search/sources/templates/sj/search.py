@@ -30,6 +30,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.storage.publish_dates import fallback_date
 
 
 class Source(AbstractSearchSource):
@@ -184,9 +185,6 @@ class Source(AbstractSearchSource):
                     e,
                 )
 
-        one_hour_ago = (datetime.now() - timedelta(hours=1)).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
         seen_series_urls = set()
 
         for result, query_string in results:
@@ -256,7 +254,14 @@ class Source(AbstractSearchSource):
                         published = _convert_to_rss_date(item.get("createdAt"))
                         if not published:
                             debug(f"no published date for {title}")
-                            published = one_hour_ago
+                            published = fallback_date(
+                                self.initials,
+                                series_url + "\0" + title,
+                                timedelta(hours=1),
+                                candidate=(
+                                    datetime.now() - timedelta(hours=1)
+                                ).strftime("%Y-%m-%d %H:%M:%S"),
+                            )
 
                         mb = 0
                         size = 0

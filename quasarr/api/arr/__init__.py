@@ -32,6 +32,7 @@ from quasarr.providers.version import get_version
 from quasarr.search import get_search_results
 from quasarr.search.sources import get_sources
 from quasarr.storage.categories import get_download_categories, get_search_categories
+from quasarr.storage.publish_dates import fallback_date
 
 
 def _get_release_dedupe_key(release):
@@ -558,7 +559,11 @@ def setup_arr_routes(app):
                         # Get publication date - sources should provide valid dates
                         pub_date = release.get("date", "").strip()
                         if not pub_date:
-                            pub_date = now_rfc822
+                            pub_date = fallback_date(
+                                str(release.get("hostname", "")),
+                                source + "\0" + str(release.get("title", "")),
+                                candidate=now_rfc822,
+                            )
 
                         title_xml = _xml_text(title)
                         link_xml = _xml_text(release.get("link", ""))
