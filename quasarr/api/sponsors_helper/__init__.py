@@ -191,6 +191,11 @@ def setup_sponsors_helper_routes(app):
 
     def mark_helper_package_failed(package_id, title, reason, manual_fallback=False):
         protected_release = get_protected_release(package_id)
+        if protected_release is None:
+            # The package was solved, failed or removed while the helper was
+            # working on it. Do not revive it as a second failure.
+            return abort(404, "Protected package not found")
+        StatsHelper(shared_state).increment_failed_decryptions_automatic()
         if manual_fallback:
             manual_result = require_manual_filecrypt_solution(
                 package_id, protected_release, reason
@@ -363,7 +368,6 @@ def setup_sponsors_helper_routes(app):
             if not title:
                 title = "Unknown"
             if not isinstance(download_links, list):
-                StatsHelper(shared_state).increment_failed_decryptions_automatic()
                 return mark_helper_package_failed(
                     package_id,
                     title,
@@ -385,7 +389,6 @@ def setup_sponsors_helper_routes(app):
                         episode_selection,
                     )
                 except HideEpisodeError as e:
-                    StatsHelper(shared_state).increment_failed_decryptions_automatic()
                     return mark_helper_package_failed(package_id, title, str(e))
 
             info(
@@ -436,7 +439,6 @@ def setup_sponsors_helper_routes(app):
                 else:
                     info(f"Download failed for <y>{title}</y>")
             else:
-                StatsHelper(shared_state).increment_failed_decryptions_automatic()
                 return mark_helper_package_failed(
                     package_id,
                     title,
@@ -466,9 +468,13 @@ def setup_sponsors_helper_routes(app):
             if not package_id:
                 return {"error": "Missing package_id"}, 400
 
-            StatsHelper(shared_state).increment_failed_decryptions_automatic()
-
             blob = shared_state.get_db("protected").retrieve(package_id)
+            if not blob:
+                # A stale disable callback must not revive a package that was
+                # already solved, failed or removed.
+                return {"error": "Protected package not found"}, 404
+
+            StatsHelper(shared_state).increment_failed_decryptions_automatic()
             package_data = json.loads(blob)
             title = package_data.get("title")
 
@@ -501,8 +507,6 @@ def setup_sponsors_helper_routes(app):
     @require_helper_active
     def fail_api():
         try:
-            StatsHelper(shared_state).increment_failed_decryptions_automatic()
-
             data = request.json or {}
             package_id = data.get("package_id")
             # SponsorsHelper might send 'name' or 'title'
@@ -534,23 +538,21 @@ def setup_sponsors_helper_routes(app):
                     info(f"Error searching protected DB by title: {e}")
 
             # 2. If we have an ID, try to get canonical title from DB (if not provided or to verify)
+            protected_release = None
             if package_id:
                 protected_release = get_protected_release(package_id)
+                if protected_release is None:
+                    # A late helper callback must not recreate a package that was
+                    # already solved, failed or deleted by another flow.
+                    return abort(404, "Protected package not found")
+                StatsHelper(shared_state).increment_failed_decryptions_automatic()
                 manual_result = require_manual_filecrypt_solution(
                     package_id, protected_release, reason
                 )
                 if manual_result:
                     return manual_result
-                try:
-                    db_entry = shared_state.get_db("protected").retrieve(package_id)
-                    if db_entry:
-                        db_data = json.loads(db_entry)
-                        # Prefer DB title if available
-                        if db_data.get("title"):
-                            title = db_data.get("title")
-                except Exception:
-                    # If retrieval fails, we stick with the title we have (or "Unknown")
-                    pass
+                if protected_release.get("title"):
+                    title = protected_release["title"]
 
             if not title:
                 title = "Unknown"
@@ -593,6 +595,8 @@ def setup_sponsors_helper_routes(app):
                     return f"Package <y>{title}</y> processed."
             else:
                 return abort(400, "Missing package_id")
+        except HTTPResponse:
+            raise
         except Exception as e:
             info(f"Error moving to failed: {e}")
 

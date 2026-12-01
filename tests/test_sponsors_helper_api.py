@@ -122,6 +122,131 @@ class SponsorsHelperApiTests(unittest.TestCase):
         self.assertEqual("FAILED", notification.call_args.args[2].name)
         self.assertIn("marked as failed", result)
 
+    def test_stale_fail_callback_does_not_recreate_failed_package(self):
+        app = Bottle()
+        setup_sponsors_helper_routes(app)
+        route = next(
+            route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
+        )
+        package_id = "Quasarr_movies_" + "9" * 32
+        protected_db = mock.Mock()
+        protected_db.retrieve.return_value = None
+        protected_db.retrieve_all_titles.return_value = []
+        payload = {"package_id": package_id, "reason": "after 3 attempts"}
+        stats = mock.Mock()
+
+        with (
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.values",
+                {"helper_active": True, "helper_last_seen": 0},
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.get_db",
+                return_value=protected_db,
+            ),
+            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch(
+                "quasarr.api.sponsors_helper.update_release_notification"
+            ) as notification,
+            self.assertRaises(HTTPError) as context,
+        ):
+            route.callback()
+
+        self.assertEqual(404, context.exception.status_code)
+        protected_db.delete.assert_not_called()
+        fail.assert_not_called()
+        notification.assert_not_called()
+        stats.increment_failed_decryptions_automatic.assert_not_called()
+
+    def test_stale_download_failure_does_not_recreate_failed_package(self):
+        app = Bottle()
+        setup_sponsors_helper_routes(app)
+        route = next(
+            route
+            for route in app.routes
+            if route.rule == "/sponsors_helper/api/download/"
+        )
+        package_id = "Quasarr_movies_" + "8" * 32
+        protected_db = mock.Mock()
+        protected_db.retrieve.return_value = None
+        payload = {
+            "name": "Synthetic.Release",
+            "package_id": package_id,
+            "urls": [],
+            "password": "",
+            "notification": {"solvers": []},
+        }
+        stats = mock.Mock()
+
+        with (
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.values",
+                {"helper_active": True, "helper_last_seen": 0},
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.get_db",
+                return_value=protected_db,
+            ),
+            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch(
+                "quasarr.api.sponsors_helper.update_release_notification"
+            ) as notification,
+            mock.patch(
+                "quasarr.api.sponsors_helper.submit_final_download_urls"
+            ) as submit,
+            self.assertRaises(HTTPError) as context,
+        ):
+            route.callback()
+
+        self.assertEqual(404, context.exception.status_code)
+        protected_db.delete.assert_not_called()
+        fail.assert_not_called()
+        notification.assert_not_called()
+        submit.assert_not_called()
+        stats.increment_failed_decryptions_automatic.assert_not_called()
+
+    def test_stale_disable_callback_does_not_touch_package(self):
+        app = Bottle()
+        setup_sponsors_helper_routes(app)
+        route = next(
+            route
+            for route in app.routes
+            if route.rule == "/sponsors_helper/api/disable/"
+        )
+        package_id = "Quasarr_movies_" + "7" * 32
+        protected_db = mock.Mock()
+        protected_db.retrieve.return_value = None
+        payload = {"package_id": package_id, "reason": "Synthetic failure"}
+        stats = mock.Mock()
+
+        with (
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.values",
+                {"helper_active": True, "helper_last_seen": 0},
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.get_db",
+                return_value=protected_db,
+            ),
+            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch(
+                "quasarr.api.sponsors_helper.update_release_notification"
+            ) as notification,
+        ):
+            result = route.callback()
+
+        self.assertEqual({"error": "Protected package not found"}, result[0])
+        self.assertEqual(404, result[1])
+        protected_db.update_store.assert_not_called()
+        notification.assert_not_called()
+        stats.increment_failed_decryptions_automatic.assert_not_called()
+        stats.increment_captcha_decryptions_automatic.assert_not_called()
+
     def test_filecrypt_fail_callback_resolves_package_by_title(self):
         app = Bottle()
         setup_sponsors_helper_routes(app)
