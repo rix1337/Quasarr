@@ -9,11 +9,13 @@ touches:
 
 ## Decided
 
-Treat SponsorsHelper failure callbacks for protected Filecrypt packages as manual CAPTCHA work. Preserve the protected record and disable automatic helper selection. Paid solver exhaustion does not prove that a container is unavailable; retaining its links lets the browser userscript complete the download and keeps clients from blocklisting it.
+Keep an existing protected Filecrypt package available for manual CAPTCHA solving when automatic resolution is inconclusive. Preserve the record and disable automatic helper selection. Paid solver exhaustion does not prove that a container is unavailable; retaining its links lets the browser userscript complete the download and keeps clients from blocklisting it. A confirmed offline result can still be recorded as a terminal failure.
+
+The protected record determines whether a helper failure or disable callback can still change package state. If another flow already solved, failed, or removed the package, return 404 before changing history, sending notifications, or incrementing failure statistics. This preserves the first outcome and its reason when the helper finishes late.
 
 ## Tried and ruled out
 
-The existing helper failure endpoint marks packages failed and deletes their protected records. The supplied logs show this causes clients to remove and reacquire downloads when providers cannot solve the upgraded CAPTCHA. Changing only the helper would leave older helper versions able to trigger that destructive path.
+The former helper failure endpoint marked packages failed and deleted their protected records after solver exhaustion. The supplied logs showed that clients then removed and reacquired those downloads. Changing only the helper would have left older helper versions able to trigger that behavior.
 
 ## Watch out
 
