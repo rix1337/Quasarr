@@ -24,7 +24,7 @@ env:
   # The lock `revision` field is
   # uv-version-specific; if local uv and CI uv diverge, the lock ping-pongs
   # between them as endless one-line chore commits.
-  UV_VERSION: "0.11.3"
+  UV_VERSION: "0.13.13"
 
 jobs:
   quality-check:

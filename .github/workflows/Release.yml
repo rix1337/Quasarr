@@ -24,7 +24,7 @@ env:
   GHCR_ENDPOINT: "ghcr.io/rix1337/quasarr"
   DESCRIPTION: "Quasarr connects JDownloader with Radarr, Sonarr and Magazarr. It also decrypts links protected by CAPTCHAs."
   # Must match PullRequests.yml UV_VERSION and [tool.uv] required-version.
-  UV_VERSION: "0.11.3"
+  UV_VERSION: "0.13.13"
 
 jobs:
   version:
