@@ -6,7 +6,7 @@ To test your changes before submitting a pull request:
 
 Ensure you have the development tools (like `ruff`) installed and your environment synced:
 
-Use the uv version specified by `required-version` in `pyproject.toml` (currently `0.11.3`). CI uses the same version to keep lockfile output consistent.
+Use the uv version specified by `required-version` in `pyproject.toml`. CI uses the same version to keep lockfile output consistent.
 
 ```bash
 uv sync --group dev
