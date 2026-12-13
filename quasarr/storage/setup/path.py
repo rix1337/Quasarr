@@ -7,10 +7,9 @@ import sys
 
 from bottle import Bottle, request
 
-import quasarr.providers.web_server
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_button, render_form
 from quasarr.providers.log import info
-from quasarr.providers.web_server import Server
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
@@ -69,14 +68,11 @@ def path_config(shared_state):
     def set_config():
         config_path = request.forms.get("config_path")
         config_path = set_config_path(config_path)
-        quasarr.providers.web_server.temp_server_success = True
+        web_server.finish_setup_step()
         return render_reconnect_success(f'Config path set to: "{config_path}"')
 
     info(
         f'Starting web server for config at: "{shared_state.values["external_address"]}".'
     )
     info("Please set desired config path there!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)

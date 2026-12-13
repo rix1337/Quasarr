@@ -4,10 +4,9 @@
 
 from bottle import Bottle, request
 
-import quasarr.providers.web_server
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_fail, render_form
 from quasarr.providers.log import warn
-from quasarr.providers.web_server import Server
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
@@ -81,7 +80,7 @@ def select_arr_client_config(
         selected_client = request.forms.get("client")
         if selected_client not in {"radarr", "sonarr"}:
             return render_fail("Choose Radarr or Sonarr.")
-        quasarr.providers.web_server.temp_server_success = True
+        web_server.finish_setup_step()
         return render_reconnect_success(
             f"{selected_client.title()} selected. Continue setup in the next screen."
         )
@@ -90,9 +89,6 @@ def select_arr_client_config(
         "Your sites support both movie and TV searches. "
         "Choose Radarr or Sonarr; the other client remains optional."
     )
-    quasarr.providers.web_server.temp_server_success = False
-    if Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily():
+    if web_server.serve_setup(app):
         return selected_client
     return None

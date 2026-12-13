@@ -267,6 +267,10 @@ def debug(msg: str, *args: Any, **kwargs: Any) -> None:
     _get_logger_for_module().debug(msg, *args, **kwargs)
 
 
+def trace_enabled() -> bool:
+    return _get_logger_for_module().level <= log_names_to_level["TRACE"]
+
+
 def trace(msg: str, *args: Any, **kwargs: Any) -> None:
     _get_logger_for_module().trace(msg, *args, **kwargs)
 

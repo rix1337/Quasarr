@@ -8,6 +8,7 @@ import hmac
 import html
 import json
 import os
+import secrets
 import time
 from functools import wraps
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ from bottle import abort, redirect, request, response
 import quasarr.providers.html_images as images
 from quasarr.providers.version import get_version
 from quasarr.storage.config import Config
+from quasarr.web import HEAD, HEADER
 
 # Auth configuration from environment
 _AUTH_USER = os.environ.get("USER", "")
@@ -34,6 +36,27 @@ _AUTH_MODE_ATTR = "__quasarr_auth_mode__"
 _AUTH_MODE_PUBLIC = "public"
 _AUTH_MODE_BROWSER = "browser"
 _AUTH_MODE_API_KEY = "api_key"
+
+
+_BROWSER_ACTION_SECRET = secrets.token_bytes(32)
+
+
+def browser_action_token():
+    session = request.get_cookie(_COOKIE_NAME) or ""
+    return hmac.digest(_BROWSER_ACTION_SECRET, session.encode(), "sha256").hex()
+
+
+def require_browser_action(callback):
+    """Require a form token in addition to the route's browser authentication."""
+
+    @wraps(callback)
+    def verified(*args, **kwargs):
+        supplied = request.forms.get("csrf") or ""
+        if not hmac.compare_digest(supplied.encode(), browser_action_token().encode()):
+            abort(403, "Refresh the page and try again.")
+        return callback(*args, **kwargs)
+
+    return verified
 
 
 def is_auth_enabled():
@@ -196,12 +219,12 @@ def _render_login_page(error=None):
     )
 
     # Inline the centered HTML to avoid circular import
-    return f'''<html>
+    return f'''<!doctype html><html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Quasarr - Login</title>
-        <link rel="icon" href="{images.favicon}" type="image/png" sizes="16x16">
+        <link rel="icon" href="{images.favicon}" type="image/webp">
         <style>
             :root {{
                 --bg-color: #ffffff;
@@ -253,11 +276,14 @@ def _render_login_page(error=None):
             .btn-primary:hover {{ background-color: #0b5ed7; }}
             footer {{ text-align: center; font-size: 0.75rem; color: var(--secondary); padding: 0.5rem 0; }}
         </style>
+    {HEAD}
     </head>
-    <body>
+    <body class="login">
+        {HEADER}
         <div class="outer">
             <div class="inner">
                 <h1><img src="{images.logo}" class="logo" alt="Quasarr"/>Quasarr</h1>
+                <h2>Sign in</h2>
                 {error_html}
                 <form method="post" action="/login">
                     <input type="hidden" name="next" value="{next_url}">

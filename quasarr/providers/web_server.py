@@ -1,68 +1,135 @@
-# -*- coding: utf-8 -*-
-# Quasarr
-# Project by https://github.com/rix1337
+"""One listener for the ordered setup steps and the complete Bottle app."""
 
-import time
-from socketserver import TCPServer, ThreadingMixIn
-from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from threading import Event, Thread
+from time import monotonic
 
-temp_server_success = False
+from bottle import Bottle, request, static_file
+from waitress import create_server, wasyncore
 
-
-class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
-    daemon_threads = True
-
-    def server_bind(self):
-        """Override to avoid slow getfqdn() call"""
-        TCPServer.server_bind(self)
-        self.server_name = self.server_address[0]
-        self.server_port = self.server_address[1]
-        self.setup_environ()
+_current = ContextVar("web_server")
+_STATIC = Path(__file__).resolve().parents[1] / "web" / "static"
 
 
-class NoLoggingWSGIRequestHandler(WSGIRequestHandler):
-    def log_message(self, format, *args):
-        pass
+def finish_setup_step():
+    """Only acknowledge the step that received this request."""
+    request.environ["quasarr.complete"] = True
 
-    def handle(self):
-        try:
-            super().handle()
-        except (ConnectionResetError, BrokenPipeError):
-            pass
+
+def setup_step_finished():
+    done = request.environ.get("quasarr.step")
+    return done is not None and done.is_set()
+
+
+def serve_setup(app):
+    return _current.get().serve(app, setup=True)
+
+
+def serve_app(app):
+    _current.get().serve(app, setup=False)
+
+
+@contextmanager
+def web_runtime():
+    server = Server()
+    token = _current.set(server)
+    try:
+        yield server
+    finally:
+        _current.reset(token)
+        server.close()
 
 
 class Server:
-    def __init__(self, wsgi_app, listen="127.0.0.1", port=8080):
-        self.wsgi_app = wsgi_app
-        self.listen = listen
-        self.port = port
-        self.server = make_server(
-            self.listen,
-            self.port,
-            self.wsgi_app,
-            ThreadingWSGIServer,
-            handler_class=NoLoggingWSGIRequestHandler,
+    def __init__(self):
+        self.routes = None
+        self.skipped = None
+        self.channels = {}
+        self.stopping = Event()
+        self.thread = None
+        self.assets = Bottle()
+        self.assets.get("/static/<filename:path>", callback=self.asset)
+
+    @staticmethod
+    def asset(filename):
+        return static_file(
+            filename,
+            root=str(_STATIC),
+            headers={
+                "Cache-Control": "public, max-age=0, must-revalidate",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
-    def serve_temporarily(self):
-        global temp_server_success
-        self.server.timeout = 1
-        try:
-            while not temp_server_success:
-                self.server.handle_request()
-            self.server.handle_request()  # handle the last request
-        except Exception:
-            self.server.server_close()
-            temp_server_success = False
-            return False
-        time.sleep(1)
-        self.server.server_close()
-        temp_server_success = False
-        return True
+    def __call__(self, environ, start_response):
+        if environ["PATH_INFO"].startswith("/static/"):
+            return self.assets(environ, start_response)
+        # A skip POST is followed by a GET that belongs to the previous step.
+        # Keep only that confirmation reachable while the next step starts.
+        if (
+            environ["PATH_INFO"] == "/skip-success"
+            and environ["REQUEST_METHOD"] == "GET"
+        ):
+            skipped = self.skipped
+            if skipped and monotonic() < skipped[1]:
+                environ["quasarr.setup"] = True
+                return skipped[0](environ, start_response)
+        routes = self.routes
+        if routes is None or routes[1].is_set():
+            start_response(
+                "503 Service Unavailable",
+                [("Retry-After", "1"), ("Cache-Control", "no-store")],
+            )
+            return [b""]
+        app, done, setup = routes
+        environ["quasarr.setup"] = setup
+        environ["quasarr.step"] = done
+        result = app(environ, start_response)
+        if environ.get("quasarr.complete") and self.routes is routes:
+            if environ["PATH_INFO"].endswith("/skip"):
+                self.skipped = (app, monotonic() + 30)
+            done.set()
+        return result
 
-    def serve_forever(self):
+    def _run(self):
         try:
-            self.server.serve_forever()
-        except KeyboardInterrupt:
-            self.server.shutdown()
-            self.server.server_close()
+            while self.channels and not self.stopping.is_set():
+                wasyncore.loop(timeout=0.25, map=self.channels, count=1)
+        finally:
+            self.stopping.set()
+            if self.routes is not None:
+                self.routes[1].set()
+
+    def serve(self, app, *, setup):
+        from quasarr.providers import shared_state
+
+        done = Event()
+        self.routes = (app, done, setup)
+        if self.thread is None:
+            # Bottle already reads the forwarding headers supplied by existing
+            # reverse proxies. Preserve the same WSGI environment as before.
+            self.listener = create_server(
+                self,
+                host="0.0.0.0",
+                port=shared_state.values["port"],
+                threads=16,
+                map=self.channels,
+                clear_untrusted_proxy_headers=False,
+            )
+            self.thread = Thread(target=self._run, name="quasarr-web", daemon=True)
+            self.thread.start()
+        if not self.stopping.is_set():
+            done.wait()
+        self.routes = None
+        if self.stopping.is_set():
+            raise RuntimeError("Web listener stopped unexpectedly")
+        return setup
+
+    def close(self):
+        if self.thread is not None:
+            self.stopping.set()
+            self.thread.join()
+            self.listener.task_dispatcher.shutdown()
+            wasyncore.close_all(self.channels)

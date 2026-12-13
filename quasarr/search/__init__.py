@@ -5,7 +5,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from datetime import timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from threading import Lock
 
@@ -22,6 +22,7 @@ from quasarr.providers.log import (
     get_source_logger,
     info,
     trace,
+    trace_enabled,
     warn,
 )
 from quasarr.search.sources import get_sources
@@ -283,6 +284,8 @@ def get_search_results(
     elapsed_time = time.time() - start_time
 
     # Sort results by date (newest first)
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
     def get_date(item):
         try:
             dt = parsedate_to_datetime(item.get("details", {}).get("date", ""))
@@ -290,7 +293,7 @@ def get_search_results(
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt
         except Exception:
-            return parsedate_to_datetime("Thu, 01 Jan 1970 00:00:00 +0000")
+            return epoch
 
     results.sort(key=get_date, reverse=True)
 
@@ -318,7 +321,7 @@ def get_search_results(
     else:
         sliced_results = results
 
-    if sliced_results:
+    if sliced_results and trace_enabled():
         trace(f"First {len(sliced_results)} results sorted by date:")
         for i, res in enumerate(sliced_results):
             details = res.get("details", {})

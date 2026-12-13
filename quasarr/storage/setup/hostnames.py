@@ -11,7 +11,6 @@ import quasarr.providers.sessions.al
 import quasarr.providers.sessions.dd
 import quasarr.providers.sessions.dl
 import quasarr.providers.sessions.nx
-import quasarr.providers.web_server
 from quasarr.constants import (
     SEARCH_CAT_BOOKS,
     SEARCH_CAT_MOVIES,
@@ -20,6 +19,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_CAT_SHOWS_DOCUMENTARY,
 )
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
     render_fail,
@@ -29,7 +29,6 @@ from quasarr.providers.html_templates import (
 from quasarr.providers.log import info
 from quasarr.providers.shared_state import extract_valid_hostname
 from quasarr.providers.utils import extract_allowed_keys, extract_kv_pairs
-from quasarr.providers.web_server import Server
 from quasarr.search.sources.helpers import (
     get_source_metadata,
 )
@@ -211,10 +210,7 @@ def hostnames_config(shared_state):
     info(
         f'No sites added yet. Add one at: "{shared_state.values["external_address"]}".'
     )
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)
 
 
 def hostname_credentials_config(shared_state, shorthand, domain):
@@ -369,12 +365,12 @@ def hostname_credentials_config(shared_state, shorthand, domain):
         elif sh_lower == "sj":
             DataBase("skip_login").update_store("dj", "true")
         info(f'Login for "{sh}" skipped by user choice')
-        quasarr.providers.web_server.temp_server_success = True
+        web_server.finish_setup_step()
         return {"success": True}
 
     @app.post("/api/credentials/<sh>")
     def set_credentials(sh):
-        if quasarr.providers.web_server.temp_server_success:
+        if web_server.setup_step_finished():
             return render_success(f"{sh} credentials already being processed", 5)
 
         user = request.forms.get("user")
@@ -404,7 +400,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 if quasarr.providers.sessions.al.create_and_persist_session(
                     shared_state
                 ):
-                    quasarr.providers.web_server.temp_server_success = True
+                    web_server.finish_setup_step()
                     return render_reconnect_success(
                         f"{sh} credentials set successfully"
                     )
@@ -412,7 +408,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 if quasarr.providers.sessions.dd.create_and_persist_session(
                     shared_state
                 ):
-                    quasarr.providers.web_server.temp_server_success = True
+                    web_server.finish_setup_step()
                     return render_reconnect_success(
                         f"{sh} credentials set successfully"
                     )
@@ -420,7 +416,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 if quasarr.providers.sessions.dl.create_and_persist_session(
                     shared_state
                 ):
-                    quasarr.providers.web_server.temp_server_success = True
+                    web_server.finish_setup_step()
                     return render_reconnect_success(
                         f"{sh} credentials set successfully"
                     )
@@ -428,15 +424,14 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 if quasarr.providers.sessions.nx.create_and_persist_session(
                     shared_state
                 ):
-                    quasarr.providers.web_server.temp_server_success = True
+                    web_server.finish_setup_step()
                     return render_reconnect_success(
                         f"{sh} credentials set successfully"
                     )
             elif sh_lower in ["dj", "sj"]:
-                quasarr.providers.web_server.temp_server_success = True
+                web_server.finish_setup_step()
                 return render_reconnect_success(f"{sh} credentials set successfully")
             else:
-                quasarr.providers.web_server.temp_server_success = False
                 return render_fail(f"Unknown site shorthand! ({sh})")
 
         config.save("user", "")
@@ -449,7 +444,4 @@ def hostname_credentials_config(shared_state, shorthand, domain):
     )
     info(f"If needed register here: 'https://{domain}'")
     info("Please set your credentials now, or skip to allow Quasarr to launch!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)

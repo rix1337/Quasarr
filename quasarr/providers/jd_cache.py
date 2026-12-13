@@ -203,7 +203,7 @@ class JDPackageCache:
             trace(f"Bulk archive detection API FAILED: {type(e).__name__}: {e}")
             return confirmed_archives, False
 
-    def detect_all_archives(self, packages, links):
+    def detect_all_archives(self, packages, links, *, grouped_links=None):
         """
         Detect archives for all packages efficiently.
 
@@ -213,6 +213,7 @@ class JDPackageCache:
         Args:
             packages: List of downloader packages
             links: List of downloader links (for extension fallback)
+            grouped_links: Optional package index for this same snapshot
 
         Returns:
             Set of package UUIDs that should be treated as archives
@@ -238,7 +239,10 @@ class JDPackageCache:
 
         for pkg_uuid in unconfirmed:
             # Fallback 1: Check file extensions
-            if self._has_archive_extension(pkg_uuid, links):
+            candidates = (
+                grouped_links.get(pkg_uuid, ()) if grouped_links is not None else links
+            )
+            if self._has_archive_extension(pkg_uuid, candidates):
                 trace(f"Package {pkg_uuid} confirmed as archive via extension fallback")
                 confirmed_archives.add(pkg_uuid)
             # Fallback 2: If bulk API failed completely, assume archive (safe)

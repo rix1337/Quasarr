@@ -1,0 +1,27 @@
+.hist-card {
+    background: var(--card-bg, #f8f9fa);
+    border: 1px solid var(--card-border, #dee2e6);
+    border-radius: 8px;
+    padding: 15px;
+}
+.hist-wrap { position: relative; }
+.hist-svg { width: 100%; height: auto; display: block; }
+.hist-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.hist-legend button {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: transparent; color: inherit; cursor: pointer;
+    border: 1px solid var(--card-border, #dee2e6); border-radius: 999px;
+    padding: 3px 10px; font-size: 12px;
+}
+.hist-legend button i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.hist-legend button.off { opacity: .4; }
+.hist-legend button.off i { background: transparent !important; border: 1px solid currentColor; }
+.hist-card .stat-subtitle { font-size: 12px; opacity: .7; margin-top: 8px; }
+.hist-tip {
+    position: absolute; top: 0; pointer-events: none; font-size: 12px; line-height: 1.5;
+    background: var(--card-bg, #fff); color: inherit; width: max-content;
+    max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
+    border: 1px solid var(--card-border, #dee2e6); border-radius: 6px;
+    padding: 6px 10px; box-shadow: 0 4px 12px rgba(0,0,0,.15);
+}
+.hist-svg text { fill: currentColor; opacity: .6; font-size: 11px; }

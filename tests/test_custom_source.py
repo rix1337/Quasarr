@@ -375,6 +375,18 @@ class SourceTests(unittest.TestCase):
 
 
 class FetchTests(unittest.TestCase):
+    def test_host_session_only_created_on_cache_miss(self):
+        with (
+            patch.object(custom_source, "_host_sessions", {}),
+            patch.object(custom_source.requests, "Session") as session,
+        ):
+            first = custom_source._host_session("https://one.invalid/list")
+            self.assertIs(
+                first, custom_source._host_session("https://ONE.invalid/item")
+            )
+            self.assertIsNot(first, custom_source._host_session("https://two.invalid/"))
+            self.assertEqual(session.call_count, 2)
+
     URL = f"https://{HOST}/movies/"
     BLOCKED = FetchResult(None, custom_source.BLOCKED_ERROR, 403, blocked=True)
     PAGE = FetchResult("<html></html>", None, 200)

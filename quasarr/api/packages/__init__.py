@@ -2,15 +2,19 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
+import json
+from html import escape
+
 from bottle import redirect, request
 
 import quasarr.providers.html_images as images
 from quasarr.api.jdownloader import get_jdownloader_disconnected_page
 from quasarr.downloads.packages import delete_package, get_packages
 from quasarr.providers import shared_state
-from quasarr.providers.auth import require_api_key
+from quasarr.providers.auth import require_api_key, require_browser_action
 from quasarr.providers.html_templates import render_button, render_centered_html
 from quasarr.storage.categories import get_download_category_emoji
+from quasarr.web.actions import confirm_delete
 
 
 def _get_category_emoji(cat):
@@ -35,18 +39,58 @@ def _format_size(mb=None, bytes_val=None):
     return f"{mb / 1024:.1f} GB"
 
 
-def _escape_js(s):
-    return (
-        s.replace("\\", "\\\\")
-        .replace("'", "\\'")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
+def _package_actions(
+    package_id,
+    name,
+    category,
+    archive,
+    status,
+    size,
+    storage,
+    *,
+    captcha=False,
+    extraction="",
+    eta="",
+    percentage="",
+):
+    details = dict(
+        id=str(package_id),
+        name=name,
+        category=category,
+        isArchive="Yes" if archive else "No",
+        status=status,
+        size=size,
+        storage=storage,
+        isCaptcha=captcha,
+        extractionStatus=extraction,
+        eta=eta,
+        percentage=str(percentage),
     )
+    solve = (
+        '<button class="btn-small primary-thin" data-action="solve">🔓 Solve CAPTCHA</button>'
+        if captcha and package_id
+        else ""
+    )
+    delete = (
+        '<button class="btn-small danger" data-action="delete" aria-label="Delete">🗑️</button>'
+        if package_id
+        else ""
+    )
+    return f"""
+        <div class="package-actions" data-package="{escape(json.dumps(details))}">
+            <button class="btn-small info" data-action="info" aria-label="Package Details">ℹ️</button>
+            {solve}
+            <span class="spacer"></span>
+            {delete}
+        </div>
+    """
 
 
 def _render_queue_item(item):
     filename = item.get("filename", "Unknown")
     percentage = item.get("percentage", 0)
+    if not isinstance(percentage, (int, float)):
+        percentage = float(percentage)
     timeleft = item.get("timeleft", "??:??:??")
     bytes_val = item.get("bytes", 0)
     mb = item.get("mb", 0)
@@ -92,39 +136,22 @@ def _render_queue_item(item):
     else:
         progress_html = f'<div class="progress-track"><div class="progress-fill" style="width: {percentage}%"></div></div>'
 
-    # Interactive info
-    info_onclick = f"showPackageDetails('{nzo_id}', '{_escape_js(display_name)}', '{cat}', '{'Yes' if is_archive else 'No'}', '', '{timeleft}', '{size_str}', '{percentage}', '{status_text}', '{_escape_js(storage)}', {str(is_captcha).lower()})"
-    info_btn = f'<button class="btn-small info" onclick="{info_onclick}">ℹ️</button>'
+    actions = _package_actions(
+        nzo_id,
+        display_name,
+        cat,
+        is_archive,
+        status_text,
+        size_str,
+        storage,
+        captcha=is_captcha,
+        eta=timeleft,
+        percentage=percentage,
+    )
 
-    # Action buttons - Info left, CAPTCHA/Delete right
-    if is_captcha and nzo_id:
-        actions = f"""
-            <div class="package-actions">
-                {info_btn}
-                <button class="btn-small primary-thin" onclick="location.href='/captcha?package_id={nzo_id}'">🔓 Solve CAPTCHA</button>
-                <span class="spacer"></span>
-                <button class="btn-small danger" onclick="confirmDelete('{nzo_id}', '{_escape_js(display_name)}')">🗑️</button>
-            </div>
-        """
-    elif nzo_id:
-        actions = f"""
-            <div class="package-actions">
-                {info_btn}
-                <span class="spacer"></span>
-                <button class="btn-small danger" onclick="confirmDelete('{nzo_id}', '{_escape_js(display_name)}')">🗑️</button>
-            </div>
-        """
-    else:
-        actions = f"""
-            <div class="package-actions">
-                {info_btn}
-                <span class="spacer"></span>
-            </div>
-        """
-
-    cat_html = f'<span title="Category: {cat}">{cat_emoji}</span>'
+    cat_html = f'<span title="Category: {escape(str(cat))}">{cat_emoji}</span>'
     archive_html = (
-        f'<span title="Archive: {is_archive}">{archive_badge}</span>'
+        f'<span title="Archive: {escape(str(is_archive))}">{archive_badge}</span>'
         if is_archive
         else ""
     )
@@ -133,14 +160,14 @@ def _render_queue_item(item):
         <div class="package-card">
             <div class="package-header">
                 <span class="status-emoji">{status_emoji}</span>
-                <span class="package-name">{display_name}</span>
+                <span class="package-name">{escape(str(display_name))}</span>
             </div>
             <div class="package-progress">
                 {progress_html}
                 <span class="progress-percent">{percentage}%</span>
             </div>
             <div class="package-details">
-                <span>⏱️ {timeleft}</span>
+                <span>⏱️ {escape(str(timeleft))}</span>
                 <span>💾 {size_str}</span>
                 {cat_html}
                 {archive_html}
@@ -178,33 +205,25 @@ def _render_history_item(item):
 
     status_emoji = "❌" if is_error else "✅"
     error_html = (
-        f'<div class="package-error">⚠️ {fail_message}</div>' if fail_message else ""
+        f'<div class="package-error">⚠️ {escape(str(fail_message))}</div>'
+        if fail_message
+        else ""
     )
 
-    # Interactive info
-    info_onclick = f"showPackageDetails('{nzo_id}', '{_escape_js(name)}', '{category}', '{'Yes' if is_archive else 'No'}', '{extraction_status}', '', '{size_str}', '', '{status}', '{_escape_js(storage)}', false)"
-    info_btn = f'<button class="btn-small info" onclick="{info_onclick}">ℹ️</button>'
+    actions = _package_actions(
+        nzo_id,
+        name,
+        category,
+        is_archive,
+        status,
+        size_str,
+        storage,
+        extraction=extraction_status,
+    )
 
-    # Delete button for history items
-    if nzo_id:
-        actions = f"""
-            <div class="package-actions">
-                {info_btn}
-                <span class="spacer"></span>
-                <button class="btn-small danger" onclick="confirmDelete('{nzo_id}', '{_escape_js(name)}')">🗑️</button>
-            </div>
-        """
-    else:
-        actions = f"""
-            <div class="package-actions">
-                {info_btn}
-                <span class="spacer"></span>
-            </div>
-        """
-
-    cat_html = f'<span title="Category: {category}">{cat_emoji}</span>'
+    cat_html = f'<span title="Category: {escape(str(category))}">{cat_emoji}</span>'
     archive_html = (
-        f'<span title="Archive Status: {extraction_status}">{archive_emoji}</span>'
+        f'<span title="Archive Status: {escape(str(extraction_status))}">{archive_emoji}</span>'
         if is_archive
         else ""
     )
@@ -213,7 +232,7 @@ def _render_history_item(item):
         <div class="{card_class}">
             <div class="package-header">
                 <span class="status-emoji">{status_emoji}</span>
-                <span class="package-name">{name}</span>
+                <span class="package-name">{escape(str(name))}</span>
             </div>
             <div class="package-details">
                 <span>💾 {size_str}</span>
@@ -249,7 +268,7 @@ def _render_packages_content():
         queue_items = "".join(_render_queue_item(item) for item in quasarr_queue)
         queue_html = f"""
             <div class="section">
-                <h3>⬇️ Downloading</h3>
+                <h3>Downloading <span class="count">{len(quasarr_queue)}</span></h3>
                 <div class="packages-list">{queue_items}</div>
             </div>
         """
@@ -262,7 +281,7 @@ def _render_packages_content():
         )
         history_html = f"""
             <div class="section">
-                <h3>📜 Recent History</h3>
+                <h3>Recent History <span class="count">{min(len(quasarr_history), 10)}</span></h3>
                 <div class="packages-list">{history_items}</div>
             </div>
         """
@@ -313,11 +332,14 @@ def _render_packages_content():
 
 
 def setup_packages_routes(app):
-    @app.get("/packages/delete/<package_id>")
+    app.get("/packages/delete/<package_id>", callback=confirm_delete)
+
+    @app.post("/packages/delete/<package_id>")
+    @require_browser_action
     def delete_package_route(package_id):
 
         # Get optional title parameter
-        package_title = request.query.get("title")
+        package_title = request.forms.getunicode("title") or None
 
         success = delete_package(shared_state, package_id, package_title)
 
@@ -375,8 +397,6 @@ def setup_packages_routes(app):
 
     @app.get("/packages")
     def packages_status():
-        from bottle import request
-
         try:
             device = shared_state.values["device"]
         except KeyError:
@@ -402,7 +422,10 @@ def setup_packages_routes(app):
 
         packages_html = f'''
             <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
-            <h2>Packages</h2>
+            <div class="section-tools"><h2>Packages</h2>
+                <input type="search" id="package-filter" aria-label="Filter packages" placeholder="Filter packages">
+            </div>
+            <p id="no-packages-found" hidden>No matching packages</p>
 
             {status_message}
 
@@ -414,321 +437,10 @@ def setup_packages_routes(app):
 
             <p>{back_btn}</p>
 
-            <style>
-                .packages-container {{ max-width: 600px; margin: 0 auto; }}
-                .section {{ margin: 20px 0; }}
-                .section h3 {{ margin-bottom: 15px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color, #ddd); }}
-                .packages-list {{ display: flex; flex-direction: column; gap: 10px; }}
+            <link rel="stylesheet" href="/static/packages.css">
 
-                .package-card {{
-                    background: var(--card-bg, #f8f9fa);
-                    border: 1px solid var(--card-border, #dee2e6);
-                    border-radius: 8px;
-                    padding: 12px 15px;
-                    transition: transform 0.2s, box-shadow 0.2s;
-                }}
-                .package-card:hover {{ transform: translateY(-1px); box-shadow: 0 2px 8px var(--card-shadow, rgba(0,0,0,0.1)); }}
-                .package-card.error {{ border-color: var(--error-border, #dc3545); background: var(--error-bg, #fff5f5); }}
 
-                .package-header {{ display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }}
-                .status-emoji {{ font-size: 1.2em; flex-shrink: 0; }}
-                .package-name {{ flex: 1; font-weight: 500; word-break: break-word; line-height: 1.3; }}
-                .package-progress {{ display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }}
-                .progress-track {{ flex: 1; height: 8px; background: var(--progress-track, #e0e0e0); border-radius: 4px; overflow: hidden; }}
-                .progress-fill {{ height: 100%; background: var(--progress-fill, #4caf50); border-radius: 4px; min-width: 4px; }}
-                .progress-waiting {{ flex: 1; color: var(--text-muted, #888); font-style: italic; font-size: 0.85em; }}
-                .progress-percent {{ font-weight: bold; min-width: 40px; text-align: right; font-size: 0.9em; }}
-
-                .package-details {{ display: flex; flex-wrap: wrap; gap: 15px; font-size: 0.85em; color: var(--text-muted, #666); }}
-                .package-error {{ margin-top: 8px; padding: 8px; background: var(--error-msg-bg, #ffebee); border-radius: 4px; font-size: 0.85em; color: var(--error-msg-color, #c62828); }}
-
-                .package-actions {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color, #eee); display: flex; gap: 8px; align-items: center; }}
-                .package-actions .spacer {{ flex: 1; }}
-                .package-actions.right-only {{ justify-content: flex-end; }}
-                .btn-small {{ line-height:1; padding: 5px 12px; font-size: 0.8em; border-radius: 4px; cursor: pointer; transition: all 0.2s; }}
-                .btn-small.primary {{ background: var(--btn-primary-bg, #007bff); color: white; border: none; }}
-                .btn-small.primary:hover {{ background: var(--btn-primary-hover, #0056b3); }}
-                .btn-small.danger {{ background: transparent; color: var(--btn-danger-text, #dc3545); border: 1px solid var(--btn-danger-border, #dc3545); }}
-                .btn-small.danger:hover {{ background: var(--btn-danger-hover-bg, #dc3545); color: white; }}
-                .btn-small.info {{ background: transparent; color: var(--btn-info-bg, #17a2b8); border: 1px solid var(--btn-info-bg, #17a2b8); }}
-                .btn-small.info:hover {{ background: var(--btn-info-bg, #17a2b8); color: white; }}
-                .btn-small.primary-thin {{ background: transparent; color: var(--btn-primary-bg, #007bff); border: 1px solid var(--btn-primary-bg, #007bff); }}
-                .btn-small.primary-thin:hover {{ background: var(--btn-primary-bg, #007bff); color: white; }}
-
-                .empty-message {{ color: var(--text-muted, #888); font-style: italic; text-align: center; padding: 20px; }}
-
-                .slow-warning {{
-                    text-align: center;
-                    font-size: 0.85em;
-                    color: #856404;
-                    background: #fff3cd;
-                    border: 1px solid #ffc107;
-                    padding: 8px 12px;
-                    border-radius: 6px;
-                    margin-bottom: 15px;
-                }}
-                @media (prefers-color-scheme: dark) {{
-                    .slow-warning {{
-                        color: #ffc107;
-                        background: #3d3510;
-                        border-color: #665c00;
-                    }}
-                }}
-
-                .other-packages-section {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--border-color, #ddd); }}
-                .other-packages-section.no-separator {{ margin-top: 0; padding-top: 0; border-top: none; }}
-                .other-packages-section summary {{ cursor: pointer; padding: 8px 0; color: var(--text-muted, #666); }}
-                .other-packages-section summary:hover {{ color: var(--link-color, #0066cc); }}
-                .other-packages-content {{ margin-top: 15px; }}
-                .other-packages-content h4 {{ margin: 15px 0 10px 0; font-size: 0.95em; color: var(--text-muted, #666); }}
-
-                /* Status message styling */
-                .status-message {{
-                    padding: 10px 15px;
-                    border-radius: 6px;
-                    margin-bottom: 15px;
-                    font-weight: 500;
-                }}
-                .status-message.success {{
-                    background: var(--success-bg, #d1e7dd);
-                    color: var(--success-color, #198754);
-                    border: 1px solid var(--success-border, #a3cfbb);
-                }}
-                .status-message.error {{
-                    background: var(--error-bg, #f8d7da);
-                    color: var(--error-color, #dc3545);
-                    border: 1px solid var(--error-border, #f1aeb5);
-                }}
-
-                .btn-danger {{ background: transparent; color: var(--btn-danger-bg, #dc3545); border: 1px solid var(--btn-danger-bg, #dc3545); padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500; }}
-                .btn-danger:hover {{ background: var(--btn-danger-bg, #dc3545); color: white; }}
-
-                /* Dark mode */
-                @media (prefers-color-scheme: dark) {{
-                    :root {{
-                        --card-bg: #2d3748; --card-border: #4a5568; --card-shadow: rgba(0,0,0,0.3);
-                        --border-color: #4a5568; --text-muted: #a0aec0;
-                        --progress-track: #4a5568; --progress-fill: #68d391;
-                        --error-border: #fc8181; --error-bg: #3d2d2d; --error-msg-bg: #3d2d2d; --error-msg-color: #fc8181;
-                        --link-color: #63b3ed; --modal-bg: #2d3748; --code-bg: #1a202c;
-                        --btn-primary-bg: #3182ce; --btn-primary-hover: #2c5282;
-                        --btn-danger-text: #fc8181; --btn-danger-border: #fc8181; --btn-danger-hover-bg: #e53e3e;
-                        --success-bg: #1c4532; --success-color: #68d391; --success-border: #276749;
-                        --btn-info-bg: #38b2ac; --btn-info-hover: #319795;
-                    }}
-                }}
-            </style>
-
-            <script>
-                // Background refresh - fetches content via AJAX, waits 5s between refresh cycles
-                let refreshPaused = false;
-                let slowConnection = false;
-                let refreshTimer = null;
-                let isFetching = false;
-                const SCROLL_STORAGE_KEY = 'quasarr_packages_scroll_y';
-
-                function saveScrollPosition() {{
-                    sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY || 0));
-                }}
-
-                function restoreScrollPosition() {{
-                    const saved = Number(sessionStorage.getItem(SCROLL_STORAGE_KEY) || '0');
-                    if (!Number.isFinite(saved)) return;
-
-                    window.scrollTo(0, saved);
-                }}
-
-                async function refreshContent() {{
-                    if (refreshPaused) return;
-                    if (isFetching) return;
-
-                    isFetching = true;
-                    const startTime = Date.now();
-                    const warningEl = document.getElementById('slow-warning');
-
-                    // Save scroll position before refresh
-                    saveScrollPosition();
-
-                    // Show warning after 5s if still loading
-                    const slowTimer = setTimeout(() => {{
-                        slowConnection = true;
-                        if (warningEl) warningEl.style.display = 'block';
-                    }}, 5000);
-
-                    try {{
-                        const response = await quasarrApiFetch('/api/packages/content');
-                        const elapsed = Date.now() - startTime;
-
-                        clearTimeout(slowTimer);
-
-                        // Update slow connection state
-                        if (elapsed < 5000) {{
-                            slowConnection = false;
-                            if (warningEl) warningEl.style.display = 'none';
-                        }} else {{
-                            slowConnection = true;
-                            if (warningEl) warningEl.style.display = 'block';
-                        }}
-
-                        if (response.ok) {{
-                            const html = await response.text();
-                            const container = document.getElementById('packages-content');
-                            if (container && html) {{
-                                container.innerHTML = html;
-                                restoreCollapseState();
-                                // Restore scroll position after content update
-                                restoreScrollPosition();
-                                requestAnimationFrame(restoreScrollPosition);
-                            }}
-                        }}
-                    }} catch (e) {{
-                        clearTimeout(slowTimer);
-                    }} finally {{
-                        isFetching = false;
-                    }}
-                    
-                    // Only schedule next refresh if not paused
-                    if (!refreshPaused) {{
-                        if (refreshTimer) clearTimeout(refreshTimer);
-                        refreshTimer = setTimeout(refreshContent, 5000);
-                    }}
-                }}
-
-                function restoreCollapseState() {{
-                    const otherDetails = document.getElementById('otherPackagesDetails');
-                    const otherSummary = document.getElementById('otherPackagesSummary');
-                    if (otherDetails && otherSummary) {{
-                        const count = otherSummary.textContent.match(/\\d+/)?.[0] || '0';
-                        const plural = count !== '1' ? 's' : '';
-                        if (localStorage.getItem('otherPackagesOpen') === 'true') {{
-                            otherDetails.open = true;
-                            otherSummary.textContent = 'Hide ' + count + ' other package' + plural;
-                        }}
-                        // Re-attach event listener
-                        otherDetails.onclick = null;
-                        otherDetails.addEventListener('toggle', function() {{
-                            localStorage.setItem('otherPackagesOpen', this.open);
-                            const summaryEl = document.getElementById('otherPackagesSummary');
-                            if (summaryEl) {{
-                                summaryEl.textContent = (this.open ? 'Hide ' : 'Show ') + count + ' other package' + plural;
-                            }}
-                        }});
-                    }}
-                }}
-
-                // Initial collapse state setup
-                restoreCollapseState();
-                restoreScrollPosition();
-                window.addEventListener('scroll', saveScrollPosition, {{ passive: true }});
-
-                // Clear status message from URL after display and auto-hide after 5s
-                if (window.location.search.includes('deleted=')) {{
-                    const url = new URL(window.location);
-                    url.searchParams.delete('deleted');
-                    window.history.replaceState({{}}, '', url);
-
-                    // Hide the status message after 5 seconds
-                    const statusMsg = document.querySelector('.status-message');
-                    if (statusMsg) {{
-                        setTimeout(() => {{
-                            statusMsg.style.transition = 'opacity 0.3s';
-                            statusMsg.style.opacity = '0';
-                            setTimeout(() => statusMsg.remove(), 300);
-                        }}, 5000);
-                    }}
-
-                    // Reset refresh - start fresh 5s countdown after delete
-                    setTimeout(refreshContent, 5000);
-                }} else {{
-                    // Normal start - 5s delay
-                    setTimeout(refreshContent, 5000);
-                }}
-
-                // Delete modal
-                let deletePackageId = null;
-                let deletePackageName = null;
-                
-                function confirmDelete(packageId, packageName) {{
-                    // Stop any pending refresh
-                    if (refreshTimer) clearTimeout(refreshTimer);
-                    refreshPaused = true;
-                    
-                    deletePackageId = packageId;
-                    deletePackageName = packageName;
-                    
-                    const content = `
-                        <p class="modal-package-name" style="font-weight: 500; word-break: break-word; padding: 10px; background: var(--code-bg, #f5f5f5); border-radius: 6px; margin: 10px 0;">${{packageName}}</p>
-                        <div class="modal-warning" style="background: var(--error-msg-bg, #ffebee); color: var(--error-msg-color, #c62828); padding: 12px; border-radius: 6px; margin: 15px 0; font-size: 0.9em; text-align: left;">
-                            <strong>⛔ Warning:</strong> This will permanently delete the package AND all associated files from disk. This action cannot be undone!
-                        </div>
-                    `;
-                    
-                    const buttons = `
-                        <button class="btn-secondary" onclick="closeModal()">Back</button>
-                        <button class="btn-danger" onclick="performDelete()">🗑️ Delete Package & Files</button>
-                    `;
-                    
-                    showModal('🗑️ Delete Package?', content, buttons);
-                }}
-                
-                function performDelete() {{
-                    if (deletePackageId) {{
-                        let url = '/packages/delete/' + encodeURIComponent(deletePackageId);
-                        if (deletePackageName) {{
-                            url += '?title=' + encodeURIComponent(deletePackageName);
-                        }}
-                        location.href = url;
-                    }}
-                }}
-                
-                // Show package details modal
-                function showPackageDetails(id, name, category, isArchive, extractionStatus, eta, size, percentage, status, storage, isCaptcha) {{
-                    // Stop any pending refresh
-                    if (refreshTimer) clearTimeout(refreshTimer);
-                    refreshPaused = true;
-                    
-                    let captchaBtn = '';
-                    if (isCaptcha) {{
-                        captchaBtn = `<button class="btn-small primary-thin" onclick="location.href='/captcha?package_id=${{id}}'">🔓 Solve CAPTCHA</button>`;
-                    }}
-                    
-                    const content = `
-                        <div style="text-align: left; padding: 10px;">
-                            <p style="margin-bottom: 8px;"><strong>Name:</strong></p><p style="font-family: monospace; text-align: center; background: var(--code-bg, #eee); padding: 4px; border-radius: 4px; word-break: break-word;">${{name}}</p>
-                            ${{storage ? `<p style="margin-bottom: 4px;"><strong>Storage:</strong></p><p style="margin-bottom: 8px; font-family: monospace; text-align: center; background: var(--code-bg, #eee); padding: 4px; border-radius: 4px; word-break: break-all;">${{storage}}</p>` : ''}}
-                            <p style="margin-bottom: 4px;"><strong>ID:</strong></p><p style="margin-bottom: 8px; font-family: monospace; text-align: center; background: var(--code-bg, #eee); padding: 4px; border-radius: 4px;">${{id}}</p>
-                            <p style="margin-bottom: 8px;"><strong>Status:</strong> ${{status}}</p>
-                            ${{percentage ? `<p style="margin-bottom: 8px;"><strong>Percentage:</strong> ${{percentage}}%</p>` : ''}}
-                            ${{size ? `<p style="margin-bottom: 8px;"><strong>Size:</strong> ${{size}}</p>` : ''}}
-                            ${{eta ? `<p style="margin-bottom: 8px;"><strong>ETA:</strong> ${{eta}}</p>` : ''}}
-                            <p style="margin-bottom: 8px;"><strong>Category:</strong> ${{category}}</p>
-                            <p style="margin-bottom: 8px;"><strong>Archive:</strong> ${{isArchive}}</p>
-                            ${{extractionStatus ? `<p style="margin-bottom: 8px;"><strong>Extraction Status:</strong> ${{extractionStatus}}</p>` : ''}}
-                        </div>
-                    `;
-                    
-                    const buttons = `
-                        <button class="btn-secondary" onclick="closeModal()">Back</button>
-                        ${{captchaBtn}}
-                    `;
-                    
-                    showModal('ℹ️ Package Details', content, buttons);
-                }}
-                
-                // Hook into modal closing to resume refresh
-                document.addEventListener('DOMContentLoaded', function() {{
-                    const baseCloseModal = window.closeModal;
-                    window.closeModal = function() {{
-                        if (baseCloseModal) baseCloseModal();
-                        
-                        // Clear any existing timer to prevent duplicates
-                        if (refreshTimer) clearTimeout(refreshTimer);
-                        
-                        refreshPaused = false;
-                        refreshContent();
-                    }};
-                }});
-            </script>
+        <script src="/static/packages.js"></script>
         '''
 
         return render_centered_html(packages_html)

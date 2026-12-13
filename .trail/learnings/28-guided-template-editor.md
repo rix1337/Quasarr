@@ -1,0 +1,77 @@
+---
+title: Plan the editor around releases people can recognize and verify
+date: 2026-12-13
+author: Quasarr
+touches:
+  - quasarr/storage/setup/custom_sources.py
+  - quasarr/storage/setup/site_editor.py
+  - quasarr/api/config/custom_sources.py
+  - quasarr/providers/html_templates.py
+  - wizard_tester.py
+---
+
+## Decided
+
+Proposed UI plan. Keep the existing editor available throughout rollout. The first milestone is a person who has never heard of a CSS selector setting up one category, recognizing a wrong result and fixing it without losing work. A person who discovers a site needs unsupported login is also succeeding if they understand why and stop safely.
+
+### What the walkthrough established
+
+In a 390 px Chromium viewport, the current wizard ran against synthetic pages with real listing suggestions and preview extraction. Source fetches were substituted, search discovery was deliberately unavailable and nothing was saved. These are reproducible failure cases, not a usability study.
+
+- Paste a Movies listing address on a site whose home page only says Welcome. The path disappears. Movies and TV are selected on the same empty root. The advice to pick a release cannot work on that page.
+- Accept suggestions for a six-item Movies listing, continue past unavailable search, then open a release saying Members only. No links are present. The final review says “Your own userscript collects the links” even though nobody supplied one. The earlier warning disappears. A configured mode is being presented as evidence of success.
+
+### First slice — make the evidence visible
+
+Keep the five steps and existing save semantics. Add a plain-language outcome next to each step and repeat it on review. Give each problem one primary action that returns to the relevant field. Preserve every other answer. Start with the two failures above before extracting templates or changing discovery.
+
+| Evidence | What the person sees | Next action |
+| --- | --- | --- |
+| Root shows no releases | “We checked the home page. It has no releases. You pasted a Movies page.” | Try the pasted page |
+| Six recognizable rows | “We found 6 movies. Does each row show one movie?” | Confirm examples |
+| Search failed | “New releases can still appear. Searching by title hasn’t worked yet.” | Try a title from the list |
+| Search deliberately disabled | “You chose new releases only.” | Set up search |
+| No links visible | “We couldn’t find links on this release. Does the page ask you to sign in?” | Try another release |
+| Browser collection selected | “A browser script is required. Collection hasn’t been verified.” | Review browser setup |
+
+Never infer login, JavaScript or CAPTCHA from zero links. Offer “I see links” to start picking, “The page asks me to sign in” to explain the limitation, and “I need browser collection” for the existing expert route. A link found on a page says nothing about availability. The review should state what works, what remains untested and what saving will enable. Keep partial saves possible with an explicit explanation of limitations. Never silently enable, disable or rewrite an existing source.
+
+### Second slice — guide one real task
+
+1. **Start from a page.** Ask “Which page shows the latest releases?” Accept the existing hostname workflow. Offer the pasted same-site path separately after validation, without forwarding credentials, fragments or private query values. Confirm the category in everyday language. With no menu evidence ask which kind to add first. Offer a matching built-in before custom setup. Explain the difference between adding, importing and editing.
+2. **Recognize one release.** Show a short sample beside the preview with title, destination, size and date where present. Ask the person to choose one familiar title. Highlight the repeated rows and the matching title. If a whole page, menu or duplicate is selected, offer “Choose another title” and undo. Show missing fields honestly. Reveal manual selectors only on request. For RSS use the fixed fields. Add a second category only after checking the first.
+3. **Prove search independently.** Use a distinctive known title and show which result matched. Compare against an unrelated query and unchanged home-page results before claiming success. Use existing checks first. Any new source request requires real traffic evidence. Distinguish title and ID support by category. If discovery fails, let the user intentionally choose feed-only or repair the search. Keep a working feed.
+4. **Follow through to links.** Open the chosen release, show the selected link labels and count, then offer a second, different example. If the first works and the second fails, say “1 of 2 worked” and show the failing example. Separate a wrong detail page from an empty page or a fetch failure. Never test a hoster, initiate a grab or solve a CAPTCHA.
+5. **Review and recover.** Show each category’s outcomes and a before/after summary for edits. Keep JSON, sharing, raw addresses and selectors in advanced controls. Show which built-in steps require code and which can be reset. After saving, reopen the saved definition and compare it with the reviewed draft. Preserve existing onboarding and settings destinations.
+
+### Evidence and recovery rules
+
+Use the production extractor and existing preview API. Keep evidence in memory per category and draft revision. Track untested, checking, example matched, failed, explicitly off and needs browser separately. Record the example and reason. A successful HTTP response alone proves nothing about extracted items.
+
+Changing the site invalidates all evidence. Changing a listing invalidates its dependent examples. Changing only download settings leaves working feed and search evidence intact. Ignore late replies for an older revision. Back, retry and switching examples must preserve input. An expired preview should offer reload and reapply. Keep errors near their control, announce progress, move focus to the first actionable issue and provide keyboard alternatives to pointing. Test narrow screens without relying on hover or color.
+
+### Low-maintenance Web UI sequence
+
+1. Keep Bottle and current routes. Improve labels, recovery and review in place. Separate copy changes from request or extraction changes so each can be reverted independently.
+2. Extract shared CSS and ordinary JavaScript into bundled local files one screen at a time. Start with a simple read-only view. Check authentication, relative URLs, offline startup and standalone packaging. Keep preview content isolated and generated userscripts untouched.
+3. Pilot autoescaped Jinja2 for a small shared layout and outcome component. Keep script-safe JSON serialization. Compare rendered forms, submission payloads and navigation before moving the wizard. Use native JavaScript for picking and draft state. Consider locally bundled HTMX only for simple independent fragments if it removes code. No frontend build service.
+4. Leave package polling cadence unchanged until reading package state is separated from automatic cleanup and startup. Otherwise hiding a tab could change automation.
+
+## Watch out
+
+### Release criteria for a future implementation
+
+Run the old and proposed experience on equivalent unfamiliar examples in alternating order. Recruit at least five first-time users per round. Give goals without naming buttons. Observe silently and record first wrong turn, assistance, time, retries and what each person believes will work. Do not retain source addresses or release data.
+
+- Ask users to add a movie listing, find a known item and explain whether downloads will work. On a supported example target at least four of five unaided completions within ten minutes. Compare with baseline and repeat with fresh users after fixes.
+- Give them an empty home page, an ignored search query and a release without visible links. Require zero false claims of readiness and at least four of five unaided recoveries or correct stops. Record results separately for each failure.
+- Ask them to edit one field on an existing template and cancel, then save and reopen. Check all untouched fields, encrypted identity, category order, hooks, overrides, reset behavior and existing payload compatibility. Repeat with import/export, multiple categories, RSS, keyboard-only and phone layouts.
+- Exercise slow replies, expired previews and backtracking. Compare extracted rows, selected releases and link sets against the legacy path using authorized private evidence before changing any parser or matching rule. Keep synthetic regression cases for the two observed failures. Automated checks supplement observed sessions.
+
+These are proposed thresholds. No novice completion rate has been measured. Keep the legacy path available until both behavioral parity and observed comprehension pass. Roll back the affected view if either fails without migrating saved definitions.
+
+### Browser verification for version 7
+
+With the five configured template-only addresses removed from a private copy, entering each address and choosing the first suggested template saved the intended key and address for DT, FX, MB, NK and SL. A separate custom build reached review on each site. The generic suggestions differed from the shipped rules, including extra categories on MB and NK and search warnings on DT, NK and SL. Keep the matched template prominent and the custom path explicit. A recognized feed alone cannot demonstrate correct search or download behavior.
+
+All 22 built-in definitions produced empty edits on a direct trip to review. Synthetic checks covered the pasted listing path and missing links in the four interface languages. These checks do not measure a new user's comprehension or verify hoster availability.

@@ -15,7 +15,7 @@ from quasarr.constants import (
     PACKAGE_ID_PATTERN,
 )
 from quasarr.providers.jd_cache import JDPackageCache
-from quasarr.providers.log import debug, info, trace
+from quasarr.providers.log import debug, info, trace, trace_enabled
 from quasarr.providers.statistics import StatsHelper
 from quasarr.storage.categories import get_download_category_from_package_id
 
@@ -55,6 +55,14 @@ def is_quasarr_package(package_id):
     if not package_id:
         return False
     return bool(PACKAGE_ID_PATTERN.match(str(package_id)))
+
+
+def _group_links(links):
+    """Keep each device list separate and preserve its comment and mirror order."""
+    grouped = defaultdict(list)
+    for link in links or ():
+        grouped[link.get("packageUUID")].append(link)
+    return grouped
 
 
 def get_links_comment(package, package_links):
@@ -422,21 +430,21 @@ def get_packages(shared_state, _cache=None, auto_start=True):
 
     debug(f"Processing <g>{len(linkgrabber_packages)}</g> linkgrabber packages")
 
+    grabber_groups = _group_links(linkgrabber_links) if linkgrabber_packages else {}
     if linkgrabber_packages:
         for package in linkgrabber_packages:
             package_name = package.get("name", "unknown")
             package_uuid = package.get("uuid")
 
+            package_links = grabber_groups.get(package_uuid, ())
             comment = package.get("comment")
             if not is_quasarr_package(comment):
-                comment = get_links_comment(package, linkgrabber_links)
+                comment = get_links_comment(package, package_links)
             # Validate comment is a real ID - if not, ignore it
             if not is_quasarr_package(comment):
                 comment = None
 
-            link_details = get_links_status(
-                package, linkgrabber_links, is_archive=False
-            )
+            link_details = get_links_status(package, package_links, is_archive=False)
 
             error = link_details["error"]
             offline_mirror_linkids = link_details["offline_mirror_linkids"]
@@ -500,9 +508,10 @@ def get_packages(shared_state, _cache=None, auto_start=True):
     )
 
     if downloader_packages and downloader_links:
+        download_groups = _group_links(downloader_links)
         # ONE bulk API call for all archive detection, with safety fallbacks
         archive_package_uuids = cache.detect_all_archives(
-            downloader_packages, downloader_links
+            downloader_packages, downloader_links, grouped_links=download_groups
         )
         debug(
             f"Archive detection complete - {len(archive_package_uuids)} packages are archives"
@@ -512,9 +521,10 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             package_name = package.get("name", "unknown")
             package_uuid = package.get("uuid")
 
+            package_links = download_groups.get(package_uuid, ())
             comment = package.get("comment")
             if not is_quasarr_package(comment):
-                comment = get_links_comment(package, downloader_links)
+                comment = get_links_comment(package, package_links)
             # Validate comment is a real ID - if not, ignore it
             if not is_quasarr_package(comment):
                 comment = None
@@ -525,7 +535,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             )
             debug(f"Package '{package_name}' is_archive={is_archive}")
 
-            link_details = get_links_status(package, downloader_links, is_archive)
+            link_details = get_links_status(package, package_links, is_archive)
 
             error = link_details["error"]
             finished = link_details["all_finished"]
@@ -770,14 +780,13 @@ def get_packages(shared_state, _cache=None, auto_start=True):
         links_to_start = []
 
         for package in linkgrabber_packages:
-            comment = get_links_comment(package, linkgrabber_links)
+            package_links = grabber_groups.get(package.get("uuid"), ())
+            comment = get_links_comment(package, package_links)
             if is_quasarr_package(comment):
                 package_uuid = package.get("uuid")
                 if package_uuid:
                     package_link_ids = [
-                        link.get("uuid")
-                        for link in linkgrabber_links
-                        if link.get("packageUUID") == package_uuid and link.get("uuid")
+                        link.get("uuid") for link in package_links if link.get("uuid")
                     ]
                     if package_link_ids:
                         debug(
@@ -813,7 +822,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
     )
 
     # Summary overview for quick debugging
-    if downloads["queue"] or downloads["history"]:
+    if (downloads["queue"] or downloads["history"]) and trace_enabled():
         trace("=" * 60)
         trace("PACKAGE SUMMARY")
         trace("=" * 60)

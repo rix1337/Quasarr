@@ -12,7 +12,7 @@ class FakeClient:
     def __init__(self, missing, cutoff):
         self._records = {"missing": missing, "cutoff": cutoff}
 
-    def wanted(self, kind, page=1, page_size=50, timeout=None):
+    def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
         return {"records": self._records.get(kind, []) if page == 1 else []}
 
 
@@ -22,7 +22,7 @@ class PagedClient:
     def __init__(self, pages):
         self._pages = pages
 
-    def wanted(self, kind, page=1, page_size=50, timeout=None):
+    def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
         return {"records": self._pages.get((kind, page), [])}
 
 
@@ -90,7 +90,7 @@ class RadarrWantedTests(unittest.TestCase):
             def __init__(self):
                 self.timeouts = []
 
-            def wanted(self, kind, page=1, page_size=50, timeout=None):
+            def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
                 self.timeouts.append(timeout)
                 return {"records": []}
 
@@ -101,6 +101,17 @@ class RadarrWantedTests(unittest.TestCase):
         self.assertTrue(client.timeouts)
         self.assertLessEqual(client.timeouts[0], 2)
         self.assertGreater(client.timeouts[0], 0)
+
+    def test_one_session_per_page_walk(self):
+        client = radarr_api.RadarrAPIClient("https://arr.invalid", "key")
+        with patch.object(radarr_api.requests, "Session") as factory:
+            session = factory.return_value.__enter__.return_value
+            session.get.return_value.json.return_value = {"records": []}
+            radarr_api.get_wanted_imdb_ids(shared_state_with(client))
+            factory.assert_called_once_with()
+            self.assertEqual(session.get.call_count, 2)
+            self.assertEqual(session.cookies.clear.call_count, 2)
+            factory.return_value.__exit__.assert_called_once()
 
     def test_a_caller_timeout_only_tightens_the_client_timeout(self):
         # The deadline says how much of the caller's budget is left, never that
@@ -124,7 +135,7 @@ class RadarrWantedTests(unittest.TestCase):
         # progress must be able to tell "that was everything" from "that was as
         # far as I got".
         class FailingSecondPage:
-            def wanted(self, kind, page=1, page_size=50, timeout=None):
+            def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
                 if page == 1:
                     return {"records": [{"imdbId": "tt1", "status": "released"}]}
                 return None  # request failed

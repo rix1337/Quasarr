@@ -4,7 +4,7 @@
 
 from bottle import Bottle, request, response
 
-import quasarr.providers.web_server
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_button, render_form
 from quasarr.providers.log import debug, info
 from quasarr.providers.radarr_api import (
@@ -13,7 +13,6 @@ from quasarr.providers.radarr_api import (
     get_tmdb_id,
     set_client,
 )
-from quasarr.providers.web_server import Server
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
@@ -262,7 +261,7 @@ def _save_radarr_form(shared_state):
     refresh_radarr_client(shared_state)
     info(f'Radarr settings saved: "{url}"' if url else "Radarr settings cleared")
 
-    quasarr.providers.web_server.temp_server_success = True
+    web_server.finish_setup_step()
     return render_reconnect_success("Radarr settings saved successfully!")
 
 
@@ -289,7 +288,4 @@ def radarr_config(shared_state, required_sites):
         f'Starting web server for config at: "{shared_state.values["external_address"]}".'
     )
     info("Please enter your Radarr URL and API key now to allow Quasarr to launch!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)

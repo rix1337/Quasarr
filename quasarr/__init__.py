@@ -10,10 +10,9 @@ import time
 
 from dotenv import load_dotenv
 
-import quasarr.providers.web_server
 from quasarr.api import get_api
 from quasarr.constants import FALLBACK_USER_AGENT
-from quasarr.providers import shared_state, version
+from quasarr.providers import shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
     clear_all_hostname_issues,
     record_configured_hostnames,
@@ -80,7 +79,7 @@ def run():
     # a slow /config volume does not affect worker startup.
     multiprocessing.set_start_method("spawn", force=True)
 
-    with multiprocessing.Manager() as manager:
+    with multiprocessing.Manager() as manager, web_server.web_runtime():
         shared_state_dict = manager.dict()
         shared_state_lock = manager.Lock()
         shared_state.set_state(shared_state_dict, shared_state_lock)
@@ -177,8 +176,6 @@ def run():
         # Check credentials for login-required hostnames
         skip_login_db = DataBase("skip_login")
 
-        quasarr.providers.web_server.temp_server_success = False
-
         for site in get_login_required_hostnames():
             hostname = Config("Hostnames").get(site)
             if hostname:
@@ -195,7 +192,6 @@ def run():
                         info(
                             f'"{site.upper()}" credentials missing. Launching setup...'
                         )
-                        quasarr.providers.web_server.temp_server_success = False
                         hostname_credentials_config(
                             shared_state, site.upper(), hostname
                         )

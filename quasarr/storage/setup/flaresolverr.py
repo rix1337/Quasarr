@@ -6,8 +6,8 @@ import re
 
 from bottle import Bottle, request, response
 
-import quasarr.providers.web_server
 from quasarr.constants import FALLBACK_USER_AGENT
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
     render_fail,
@@ -15,7 +15,6 @@ from quasarr.providers.html_templates import (
 )
 from quasarr.providers.log import info
 from quasarr.providers.utils import check_flaresolverr
-from quasarr.providers.web_server import Server
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
@@ -37,7 +36,7 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         info("flaresolverr-next URL cleared and setup skipped")
 
         if is_setup:
-            quasarr.providers.web_server.temp_server_success = True
+            web_server.finish_setup_step()
 
         return render_reconnect_success("flaresolverr-next URL cleared.")
 
@@ -59,7 +58,7 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         info(f'flaresolverr-next URL configured: "{url}"')
 
         if is_setup:
-            quasarr.providers.web_server.temp_server_success = True
+            web_server.finish_setup_step()
 
         return render_reconnect_success("flaresolverr-next URL saved successfully!")
     return render_fail("Could not reach flaresolverr-next!")
@@ -219,7 +218,7 @@ def flaresolverr_config(shared_state):
         DataBase("skip_flaresolverr").update_store("skipped", "true")
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
         info("flaresolverr-next setup skipped by user choice")
-        quasarr.providers.web_server.temp_server_success = True
+        web_server.finish_setup_step()
         return {"success": True}
 
     @app.post("/api/flaresolverr")
@@ -233,7 +232,4 @@ def flaresolverr_config(shared_state):
     info(
         "Please enter your flaresolverr-next URL now, or skip to allow Quasarr to launch!"
     )
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)

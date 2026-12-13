@@ -37,7 +37,7 @@ class SonarrAPIClient:
         self._api_key = api_key
         self._timeout = timeout
 
-    def _get(self, path, params=None, timeout=None):
+    def _get(self, path, params=None, timeout=None, *, session=None):
         # A caller timeout only ever tightens the client's own: it says how much
         # of its budget is left, not that this request may take longer.
         timeout = min(self._timeout, timeout) if timeout else self._timeout
@@ -47,7 +47,7 @@ class SonarrAPIClient:
             "Accept": "application/json",
         }
         try:
-            response = requests.get(
+            response = (session or requests).get(
                 url,
                 headers=headers,
                 params=params,
@@ -83,7 +83,7 @@ class SonarrAPIClient:
             return []
         return self._get("/series/lookup", params={"term": term}) or []
 
-    def wanted(self, kind, page=1, page_size=50, timeout=None):
+    def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
         """Return a wanted episodes page (``kind`` is ``missing`` or ``cutoff``);
         records include the series.
 
@@ -98,6 +98,7 @@ class SonarrAPIClient:
                 "includeSeries": "true",
                 "monitored": "true",
             },
+            session=session,
             timeout=timeout,
         )
 
@@ -186,6 +187,12 @@ def get_wanted_episodes(shared_state, limit=50, deadline=None, status=None):
     if client is None:
         return []
 
+    # Keep sockets local to this page walk. Shared clients cross process boundaries.
+    with requests.Session() as session:
+        return _wanted_pages(client, limit, deadline, status, session)
+
+
+def _wanted_pages(client, limit, deadline, status, session):
     now = datetime.now(timezone.utc)
     episodes = []
     seen = set()
@@ -201,8 +208,10 @@ def get_wanted_episodes(shared_state, limit=50, deadline=None, status=None):
                 page_timeout = deadline - time.time()
                 if page_timeout <= 0:
                     return episodes
+            # Match independent GETs even when a proxy sets cookies.
+            session.cookies.clear()
             page_data = client.wanted(
-                kind, page=page, page_size=limit, timeout=page_timeout
+                kind, page=page, page_size=limit, timeout=page_timeout, session=session
             )
             if page_data is None:
                 return episodes  # request failed: what we have is partial

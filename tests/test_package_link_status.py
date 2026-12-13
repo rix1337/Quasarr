@@ -1,8 +1,15 @@
 # -*- coding: utf-8 -*-
 
 import unittest
+from unittest.mock import patch
 
-from quasarr.downloads.packages import get_links_status, is_not_downloadable
+from quasarr.downloads.packages import (
+    _group_links,
+    get_links_comment,
+    get_links_status,
+    is_not_downloadable,
+)
+from quasarr.providers.jd_cache import JDPackageCache
 
 PACKAGE = {"uuid": 1, "name": "Synthetic.Release.Example"}
 
@@ -20,6 +27,43 @@ def make_link(
         "finished": finished,
         "statusIconKey": status_icon,
     }
+
+
+class PackageGroupingTests(unittest.TestCase):
+    def test_interleaved_packages_match_full_scan(self):
+        links = [
+            dict(
+                make_link(1, "https://a.invalid/f", availability="OFFLINE"),
+                comment="first",
+            ),
+            dict(
+                make_link(2, "https://b.invalid/f"), packageUUID=2, name="example.zip"
+            ),
+            dict(make_link(3, "https://c.invalid/f"), comment="last"),
+        ]
+        groups = _group_links(links)
+        self.assertEqual([link["uuid"] for link in groups[1]], [1, 3])
+        packages = [{"uuid": key} for key in (1, 2, 3, None)]
+        for package in packages:
+            selected = groups.get(package["uuid"], ())
+            self.assertEqual(
+                get_links_comment(package, selected), get_links_comment(package, links)
+            )
+            self.assertEqual(
+                get_links_status(package, selected), get_links_status(package, links)
+            )
+        for success in (True, False):
+            with patch.object(
+                JDPackageCache,
+                "_bulk_detect_archives",
+                side_effect=[(set(), success), (set(), success)],
+            ):
+                expected = JDPackageCache(None).detect_all_archives(packages, links)
+                actual = JDPackageCache(None).detect_all_archives(
+                    packages, links, grouped_links=groups
+                )
+                self.assertEqual(actual, expected)
+                self.assertEqual(actual, {2} if success else {1, 2, 3})
 
 
 class IsNotDownloadableTests(unittest.TestCase):

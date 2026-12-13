@@ -4,6 +4,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from unittest.mock import patch
 
 from quasarr.providers import shared_state
@@ -19,6 +21,71 @@ class SQLiteDatabaseTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmpdir.cleanup()
+
+    def test_count_keys_counts_distinct_packages_not_rows(self):
+        db = DataBase("protected")
+        self.addCleanup(db._conn.close)
+        self.assertEqual(db.count_keys(), 0)
+        db.store("one", "first")
+        db.store("one", "second")
+        db.store("two", "another")
+        self.assertEqual(db.count_keys(), 2)
+
+    def test_index_preserves_existing_multi_value_table(self):
+        with closing(sqlite3.connect(self.dbfile)) as conn:
+            conn.execute("CREATE TABLE imdb_metadata (key, value)")
+            conn.executemany(
+                "INSERT INTO imdb_metadata VALUES (?, ?)",
+                [("a", "first"), ("a", "second")],
+            )
+            conn.commit()
+        db = DataBase("imdb_metadata")
+        self.addCleanup(db._conn.close)
+        self.assertEqual(db.retrieve("a"), "first")
+        self.assertEqual(db.retrieve_all("a"), ["first", "second"])
+        self.assertIn(
+            "idx_imdb_metadata_key",
+            str(
+                db._conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT value FROM imdb_metadata WHERE key=?",
+                    ("a",),
+                ).fetchall()
+            ),
+        )
+        with closing(sqlite3.connect(self.dbfile)) as conn:
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM imdb_metadata").fetchone(), (2,)
+            )
+
+    def test_read_only_legacy_store_can_skip_optional_index(self):
+        with closing(sqlite3.connect(self.dbfile)) as conn:
+            conn.execute("CREATE TABLE failed (key, value)")
+            conn.execute("INSERT INTO failed VALUES ('a','kept')")
+            conn.commit()
+            conn.execute("PRAGMA query_only=ON")
+            with patch.object(DataBase, "_connect_with_retry", return_value=conn):
+                self.assertEqual(DataBase("failed").retrieve("a"), "kept")
+
+    def test_concurrent_increments_and_first_seen_marker(self):
+        def increment(_):
+            db = DataBase("statistics")
+            with closing(db._conn):
+                db.increment("total")
+                db.increment("failed", marker=("failedpkg:example", "today"))
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(increment, range(40)))
+        db = DataBase("statistics")
+        with closing(db._conn):
+            self.assertEqual(db.retrieve("total"), "40")
+            self.assertEqual(db.retrieve("failed"), "1")
+            db._conn.execute(
+                "CREATE TRIGGER stop BEFORE INSERT ON statistics WHEN NEW.key='stop' BEGIN SELECT RAISE(ABORT,'stop'); END"
+            )
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.increment("stop", marker=("failedpkg:other", "today"))
+            self.assertIsNone(db.retrieve("failedpkg:other"))
 
     def test_crud_operations_survive_maintenance(self):
         db = DataBase("example_table")

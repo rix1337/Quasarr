@@ -4,14 +4,13 @@
 
 from bottle import Bottle, request, response
 
-import quasarr.providers.web_server
+from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
     render_fail,
     render_form,
 )
 from quasarr.providers.log import info
-from quasarr.providers.web_server import Server
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
@@ -63,7 +62,7 @@ def save_jdownloader_settings(shared_state, is_setup=False):
             config.save("device", device)
 
             if is_setup:
-                quasarr.providers.web_server.temp_server_success = True
+                web_server.finish_setup_step()
                 return render_reconnect_success("Credentials set")
 
             response.content_type = "application/json"
@@ -203,7 +202,4 @@ def jdownloader_config(shared_state):
     )
     info("If needed register here: 'https://my.jdownloader.org/login.html#register'")
     info("Please set your credentials now, to allow Quasarr to launch!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    return web_server.serve_setup(app)
