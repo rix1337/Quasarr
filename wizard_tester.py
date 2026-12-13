@@ -69,10 +69,10 @@ def run_wizard(page, base, hostname):
     page.wait_for_timeout(500)
     _wait(
         page,
-        "document.getElementById('site-next').textContent !== 'Checking the site…'",
+        "!document.getElementById('site-next').hasAttribute('aria-busy')",
     )
     # a built-in match is reported first; the check sets the site up anyway
-    if page.locator("#site-next").inner_text() == "Set it up anyway":
+    if page.locator("#site-next.btn-secondary").is_visible():
         page.click("#site-next")
         page.wait_for_timeout(500)
         _wait(page, "!document.querySelector('.wizard-step[data-step=feed]').hidden")
@@ -138,7 +138,7 @@ def main():
         if page.locator("#username").count():
             page.fill("#username", os.environ.get("USER", ""))
             page.fill("#password", os.environ.get("PASS", ""))
-            page.click("text=Login")
+            page.click('button[type="submit"]')
             page.wait_for_url("**/sources**")
         sites = page.request.get(f"{args.url}/api/sites", headers=headers).json()
         hosts = {

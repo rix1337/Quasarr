@@ -19,8 +19,12 @@ from quasarr.downloads.linkcrypters.hide import (
 )
 from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.downloads.packages import delete_package
-from quasarr.providers import obfuscated, shared_state
-from quasarr.providers.auth import public_endpoint
+from quasarr.providers import shared_state
+from quasarr.providers.auth import (
+    public_endpoint,
+    require_api_key,
+    require_browser_action,
+)
 from quasarr.providers.html_templates import render_button, render_centered_html
 from quasarr.providers.log import debug, error, info, trace
 from quasarr.providers.notifications import update_release_notification
@@ -32,6 +36,8 @@ from quasarr.storage.categories import (
     get_download_category_mirrors,
 )
 from quasarr.storage.config import Config
+from quasarr.web.actions import confirm_delete
+from quasarr.web.userscript import SCRIPTS, render_userscript
 
 
 def js_single_quoted_string_safe(text):
@@ -791,57 +797,23 @@ def setup_captcha_routes(app):
         response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
         return custom_user_js(hosts)
 
-    @app.get("/captcha/filecrypt.user.js")
-    @public_endpoint
-    def serve_filecrypt_user_js():
-        content = obfuscated.filecrypt_user_js()
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
+    @app.get("/api/captcha/pending")
+    @require_api_key
+    def pending_captchas():
+        response.set_header("Cache-Control", "no-store")
+        return {"count": shared_state.get_db("protected").count_keys()}
 
-    @app.get("/captcha/hide.user.js")
-    @public_endpoint
-    def serve_hide_user_js():
-        content = obfuscated.hide_user_js()
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
+    def register_userscript(name):
+        @app.get(f"/captcha/{name}.user.js")
+        @public_endpoint
+        def serve_userscript():
+            response.content_type = "application/javascript"
+            response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            response.set_header("X-Content-Type-Options", "nosniff")
+            return render_userscript(name)
 
-    @app.get("/captcha/junkies.user.js")
-    @public_endpoint
-    def serve_junkies_user_js():
-        sj = shared_state.values["config"]("Hostnames").get("sj")
-        dj = shared_state.values["config"]("Hostnames").get("dj")
-
-        content = obfuscated.junkies_user_js(sj, dj)
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
-
-    @app.get("/captcha/he.user.js")
-    @public_endpoint
-    def serve_he_user_js():
-        he = shared_state.values["config"]("Hostnames").get("he")
-        content = obfuscated.he_user_js(he)
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
-
-    @app.get("/captcha/keeplinks.user.js")
-    @public_endpoint
-    def serve_keeplinks_user_js():
-        content = obfuscated.keeplinks_user_js()
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
-
-    @app.get("/captcha/tolink.user.js")
-    @public_endpoint
-    def serve_tolink_user_js():
-        content = obfuscated.tolink_user_js()
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return content
+    for name in SCRIPTS:
+        register_userscript(name)
 
     def render_package_selector(current_package_id, current_title=None):
         """Render package title, with dropdown selector if multiple packages available"""
@@ -1221,9 +1193,12 @@ def setup_captcha_routes(app):
                 {render_button("Back", "secondary", {"onclick": "location.href='/'"})}
             </p>''')
 
-    @app.get("/captcha/delete/<package_id>")
+    app.get("/captcha/delete/<package_id>", callback=confirm_delete)
+
+    @app.post("/captcha/delete/<package_id>")
+    @require_browser_action
     def delete_captcha_package(package_id):
-        title = request.query.get("title")
+        title = request.forms.getunicode("title") or None
         success = delete_package(shared_state, package_id, title)
 
         # Check if there are more CAPTCHAs to solve after deletion

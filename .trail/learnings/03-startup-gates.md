@@ -11,7 +11,7 @@ touches:
 
 Keep prerequisite setup blocking and separate from the main API.
 
-Why: Later checks depend on persisted configuration and verified services. Temporary setup servers collect prerequisites without exposing a partially initialized application. Required JDownloader setup cannot be skipped because Quasarr cannot fulfill grabs without it.
+Why: Later checks depend on persisted configuration and verified services. One listener serves only the current setup step until prerequisites are complete. Swapping Bottle applications keeps the port bound without exposing a partially initialized runtime. Required JDownloader setup cannot be skipped because Quasarr cannot fulfill grabs without it.
 
 ## Watch out
 

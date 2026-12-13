@@ -41,6 +41,14 @@ class DataBase(object):
         self._conn = self._connect_with_retry(shared_state.values["dbfile"])
         try:
             self._ensure_table()
+            if self._table in {
+                "imdb_metadata",
+                "imdb_searches",
+                "statistics",
+                "protected",
+                "failed",
+            }:
+                self._ensure_key_index()
         except Exception:
             self._conn.close()
             raise
@@ -211,6 +219,43 @@ class DataBase(object):
 
         self._with_retry(operation)
 
+    def _ensure_key_index(self):
+        # Older stores can have multiple values per key. Index without changing
+        # their rows or imposing a uniqueness constraint.
+        try:
+            self._conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{self._table}_key ON {self._table}(key)"
+            )
+        except sqlite3.OperationalError as exc:
+            if self._is_integrity_error(exc):
+                raise
+            warn(f"Using {self._table} without an optional lookup index: {exc}")
+
+    @with_lock(lock)
+    def increment(self, key, count=1, *, marker=None):
+        """Commit a counter and its optional first-seen marker together."""
+
+        def operation():
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                select = f"SELECT value FROM {self._table} WHERE key=?"
+                insert = f"INSERT INTO {self._table} (key, value) VALUES (?, ?)"
+                if marker is not None:
+                    if self._conn.execute(select, (marker[0],)).fetchone() is not None:
+                        return False
+                    self._conn.execute(insert, marker)
+                row = self._conn.execute(select, (key,)).fetchone()
+                try:
+                    current = int(row[0] or 0) if row else 0
+                except ValueError:
+                    current = 0
+                if row:
+                    self._conn.execute(f"DELETE FROM {self._table} WHERE key=?", (key,))
+                self._conn.execute(insert, (key, str(current + count)))
+                return True
+
+        return self._with_retry(operation)
+
     @with_lock(lock)
     def retrieve(self, key):
         def operation():
@@ -228,6 +273,17 @@ class DataBase(object):
             )
             res = self._conn.execute(query, (key,))
             return [str(r[0]) for r in res]
+
+        return self._with_retry(operation)
+
+    @with_lock(lock)
+    def count_keys(self):
+        """Count packages without loading their payloads."""
+
+        def operation():
+            return self._conn.execute(
+                f"SELECT COUNT(DISTINCT key) FROM {self._table}"
+            ).fetchone()[0]
 
         return self._with_retry(operation)
 

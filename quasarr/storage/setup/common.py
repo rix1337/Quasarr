@@ -12,53 +12,21 @@ from quasarr.providers.html_templates import (
 )
 
 
-def render_reconnect_success(message, countdown_seconds=3):
-    """Render a success page that waits, then polls until the server is back online."""
+def render_reconnect_success(message):
+    """Continue as soon as the next setup step is ready."""
     button_html = render_button(
-        f"Continuing in {countdown_seconds}...",
-        "secondary",
-        {"id": "reconnectBtn", "disabled": "true"},
+        "Continue", "primary", {"id": "reconnectBtn", "onclick": "location.href='/'"}
     )
-
-    script = f"""
+    script = """
         <script>
-            var remaining = {countdown_seconds};
-            var btn = document.getElementById('reconnectBtn');
-
-            var interval = setInterval(function() {{
-                remaining--;
-                btn.innerText = 'Continuing in ' + remaining + '...';
-                if (remaining <= 0) {{
-                    clearInterval(interval);
-                    btn.innerText = 'Reconnecting...';
-                    tryReconnect();
-                }}
-            }}, 1000);
-
-            function tryReconnect() {{
-                var attempts = 0;
-                function attempt() {{
-                    attempts++;
-                    fetch('/', {{ method: 'HEAD', cache: 'no-store' }})
-                    .then(function(response) {{
-                        if (response.ok) {{
-                            btn.innerText = 'Connected! Reloading...';
-                            btn.className = 'btn-primary';
-                            setTimeout(function() {{ window.location.href = '/'; }}, 500);
-                        }} else {{
-                            scheduleRetry();
-                        }}
-                    }})
-                    .catch(function() {{
-                        scheduleRetry();
-                    }});
-                }}
-                function scheduleRetry() {{
-                    btn.innerText = 'Reconnecting... (attempt ' + attempts + ')';
-                    setTimeout(attempt, 1000);
-                }}
-                attempt();
-            }}
+        async function nextStep() {
+            try {
+                const response = await fetch('/', {method: 'HEAD', cache: 'no-store'});
+                if (response.ok) { location.replace('/'); return; }
+            } catch {}
+            setTimeout(nextStep, 750);
+        }
+        setTimeout(nextStep, 650);
         </script>
     """
 

@@ -904,7 +904,9 @@ _host_sessions_lock = threading.Lock()
 def _host_session(url):
     host = (urlparse(url).hostname or "").lower()
     with _host_sessions_lock:
-        return _host_sessions.setdefault(host, _HostSession())
+        if host not in _host_sessions:
+            _host_sessions[host] = _HostSession()
+        return _host_sessions[host]
 
 
 def _fetch_once(

@@ -30,6 +30,14 @@ class FakeDb:
 
     update_store = store
 
+    def increment(self, key, count=1, *, marker=None):
+        if marker is not None:
+            if marker[0] in self.rows:
+                return False
+            self.store(*marker)
+        self.store(key, str(int(self.rows.get(key, 0)) + count))
+        return True
+
     def delete(self, key):
         self.rows.pop(key, None)
 

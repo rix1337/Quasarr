@@ -15,6 +15,7 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "requests>=2.32.5",
     "setuptools>=83.0.0",
+    "waitress>=3.0.2",
     "wcwidth>=0.6.0",
 ]
 authors = [
