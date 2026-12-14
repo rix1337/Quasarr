@@ -77,7 +77,7 @@ def custom_source_wizard_page(key=None, onboarding=False, builtin=None):
     return render_form(
         title,
         body,
-        '<link rel="stylesheet" href="/static/editor.css"><script src="/static/editor.js"></script>'
+        '<link rel="stylesheet" href="/static/editor.css"><script src="/static/search-guide.js"></script><script src="/static/editor.js"></script>'
         + _PART_STYLE,
     )
 
@@ -166,10 +166,14 @@ _WIZARD_HTML = """
       <select id="pasted-kind"></select>
       <button type="button" class="btn-secondary" id="use-page">Check this page</button>
     </div>
+    <fieldset class="feed-kinds">
+      <legend>Which categories do you want?</legend>
+      <div id="feed-categories" class="category-grid"></div>
+      <p class="hint" id="feed-choice" hidden>Select a category, then test the feed to see a few releases.</p>
+    </fieldset>
     <div id="feed-samples" aria-live="polite"></div>
     <div class="wizard-notes" id="feed-notes" aria-live="polite"></div>
-    <details id="feed-options" open><summary>Edit categories and release pages</summary>
-    <div id="feed-categories" class="category-grid"></div>
+    <details id="feed-options" open><summary>Edit release pages and fields</summary>
     <div class="wizard-notes" id="feed-info" aria-live="polite"></div>
     <div id="feed-rows"></div>
     <div class="feed-row inline">
@@ -188,12 +192,19 @@ _WIZARD_HTML = """
   </section>
 
   <section class="wizard-step" data-step="search" hidden>
-    <p class="wizard-lead" id="search-lead">Can the site find a release by name or IMDb ID?</p>
+    <p class="wizard-lead" id="search-lead">Does the search find the right releases?</p>
     <div class="wizard-notes" id="search-notes" aria-live="polite"></div>
-    <div id="search-samples" aria-live="polite"></div>
-    <details id="search-options" open><summary>Edit search and test another example</summary>
+    <div id="search-guide">
+      <p class="hint" id="search-help">Choose a title you recognize or enter one you found on this site. Quasarr looks up IMDb IDs for you.</p>
+      <div id="search-queries"></div>
+      <div class="button-row left">
+        <button type="button" class="btn-secondary" id="search-test">Test search</button>
+        <button type="button" class="btn-secondary" id="feed-only">Use new releases only</button>
+      </div>
+    </div>
+    <details id="search-options"><summary>Search settings and page preview</summary>
     <div class="button-row left">
-      <button type="button" class="btn-primary" id="search-discover">Find the search for me</button>
+      <button type="button" class="btn-primary" id="search-discover">Set up search</button>
     </div>
     <details id="search-manual">
       <summary>Search settings</summary>
@@ -213,26 +224,15 @@ _WIZARD_HTML = """
       <label class="check"><input type="radio" name="w-mode" value="title"> Title</label>
       <label class="check"><input type="radio" name="w-mode" value="off"> No search</label>
     </div>
-    <p class="hint" id="search-mode-hint">Quasarr chooses this on its own: IMDb ID when the feed shows IMDb IDs, otherwise the title
-      of the movie or show in the language below. When the test finds nothing by IMDb ID, it switches to the title.
-      Music and books are always searched by name.</p>
+    <p class="hint" id="search-mode-hint">Movies and shows can use a title or an IMDb ID. Music and books use a name.</p>
     <label for="w-search-language">Titles in</label>
     <select id="w-search-language"></select>
-    <p class="hint">The language of the site's releases. Title searches use the movie or show title in it,
-      as German sites list German titles. Titles in a script Quasarr cannot search, as Cyrillic or Chinese,
-      fall back to the English title.</p>
+    <p class="hint">Choose the language the site uses for movie and show titles.</p>
     <div id="search-results-setup">
-      <h4>Test the search</h4>
-      <p class="hint">Search each kind for something the site lists; its newest release is filled in for you. Movies and
-        shows take an IMDb ID: type a title and press Grab IMDb ID. Results are often laid out differently from the feed;
-        the results page below shows how they are read.</p>
-      <div id="search-queries"></div>
-      <div class="button-row left">
-        <button type="button" class="btn-secondary" id="search-test">Test search</button>
-      </div>
       <div class="feed-row inline">
         <label for="search-page">Results in the preview</label>
         <select id="search-page"></select>
+        <button type="button" class="btn-secondary" id="search-preview">Show results page</button>
       </div>
       <div class="wizard-notes" id="search-layout" aria-live="polite"></div>
       <div class="radio-row" id="search-layouts" hidden>
@@ -242,7 +242,7 @@ _WIZARD_HTML = """
       <div id="search-picker"></div>
     </div>
     </details>
-    <details id="search-report" open><summary>All results and warnings</summary>
+    <details id="search-report"><summary>All results and warnings</summary>
     <div class="results" id="search-results" aria-live="polite"></div></details>
     <div class="button-row">
       <button type="button" class="btn-secondary" data-back>Back</button>
@@ -285,9 +285,11 @@ _WIZARD_HTML = """
       <summary>The links only appear in a browser, after a CAPTCHA or a click</summary>
       <p>Quasarr can hand each release page to a userscript you write. When your app grabs a release, the CAPTCHA page
         opens it in your browser, and your script sends the links back.</p>
-      <p><strong>This needs your own JavaScript.</strong> Install <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">Tampermonkey</a>
-        first, then the <a href="/captcha/custom.user.js" target="_blank">userscript template</a>. The template does not work out of the box:
-        it only connects the page to Quasarr, and you add the code that finds the links. It never updates itself, so your code stays.</p>
+      <p><strong>This needs your own JavaScript.</strong> The template connects the page to Quasarr. You write the code that finds the links. The script never updates itself.</p>
+      <ol>
+        <li><a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">Install Tampermonkey</a></li>
+        <li><a href="/captcha/custom.user.js" target="_blank" rel="noopener noreferrer">Install the userscript template</a></li>
+      </ol>
       <label class="check"><input type="checkbox" id="w-userscript"> OK, I set up my userscript for this site</label>
     </details>
     <div class="button-row">
@@ -301,8 +303,8 @@ _WIZARD_HTML = """
     <dl class="summary" id="summary"></dl>
     <div class="wizard-notes" id="save-notes" aria-live="polite"></div>
     <details class="wizard-more"><summary>Advanced template and export</summary>
-    <p class="hint" id="template-hint">What Quasarr saves, without the hostname. Edit it and apply it to see it in the steps,
-      export it to share it, or contribute it in a pull request.</p>
+    <dl class="summary" id="technical-summary"></dl>
+    <p class="hint" id="template-hint">The exported template leaves out your site address. Apply any edits before saving.</p>
     <textarea id="w-template" rows="14" spellcheck="false" aria-label="Template"></textarea>
     <div class="wizard-notes" id="template-notes" aria-live="polite"></div>
     <div class="button-row left">

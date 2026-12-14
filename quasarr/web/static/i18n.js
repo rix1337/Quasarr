@@ -28,70 +28,81 @@
     window.uiMessage = (key, values) => bind(document.createElement('span'), key, values);
     window.setMessage = bind;
 
+    const originals = new WeakMap();
+    let language = 'en';
+    const skip = 'script,style,pre,code,textarea,iframe,[translate=no],.package-name,.modal-package-name,.site-title,.site-host,#download-release,#w-device,option:not([value]),[contenteditable]';
+    const copy = '[data-message],.site-status,.chip,.form-note,.summary-line,.timeout-slow-mode-value,#jd-status,#global-modal-title,#global-modal-content,.modal-warning,.category-mirrors,.summary dd[data-option],button,summary,h1,h2,h3,h4,label,p,a,dt,legend,th,option,small,strong,b,.note,.hint,.action-label,.status-pill,.notification-toggle-header,.notification-toggle-label,.alert,.slow-warning,.empty-state,.modal-title,.modal-content,.wizard-lead,.feed-row > span,.notification-status,.stat-subtitle,.field-name,.preview-bar span,.alert span,.stats-container,.summary dd[data-label],.summary dd[data-feed],.preview-bar,.site-actions,.sites-lead,.sample-row span,[data-ui]';
+    function translate(value) {
+        const text = value.trim().replace(/\s+/g,' ');
+        if (!text || language === 'en') return value;
+        const prefix = text.match(/^[^\p{L}\p{N}]+/u)?.[0] || '';
+        const phrase = text.slice(prefix.length);
+        const category = phrase.match(/^(Movies|TV shows|Music|Books)(: .*| \(.*\))$/);
+        if (category && dictionary[category[1]]) return value.replace(category[1],dictionary[category[1]]);
+        const template = phrase.match(/^(?:Use the |The )([A-Z]{2})(?: template| template already reads it)$/);
+        if (template) {
+            const pattern = dictionary[phrase.replace(template[1], '{id}')];
+            if (pattern) return pattern.replace('{id}', template[1]);
+        }
+        const edit = phrase.match(/^(Edit (?:Download|Search) Category:) (.+)$/);
+        if (edit) return format(edit[1] + ' {name}', {name:edit[2]});
+        const direct = Object.hasOwn(dictionary, phrase) && dictionary[phrase];
+        if (direct) return value.replace(value.trim(), () => prefix + direct);
+        for (const suffix of ['sites working','connected','disconnected']) {
+            if (phrase.endsWith(' ' + suffix) && dictionary[suffix])
+                return value.replace(new RegExp(suffix + '\\s*$'), dictionary[suffix]);
+        }
+        return value;
+    }
+    function update(node, property, read, write) {
+        const current = read();
+        if (!current) return;
+        const record = originals.get(node) || {};
+        const previous = record[property];
+        const source = previous && current === previous.shown ? previous.source : current;
+        const shown = translate(source);
+        if (shown !== current) write(shown);
+        record[property] = {source, shown};
+        originals.set(node, record);
+    }
+    function localize(root) {
+        if (root.nodeType === Node.TEXT_NODE) root = root.parentElement;
+        if (!root || root.nodeType !== Node.ELEMENT_NODE || root.closest(skip)) return;
+        for (const element of [root, ...root.querySelectorAll(copy + ',[title],[placeholder],[aria-label]')]) {
+            if (element.closest(skip)) continue;
+            if (bindings.has(element)) {
+                bindings.get(element)();
+                continue;
+            }
+            for (const attr of ['title','placeholder','aria-label']) {
+                if (element.hasAttribute(attr)) update(element, attr, () => element.getAttribute(attr), s => element.setAttribute(attr, s));
+            }
+            if (!element.matches(copy)) continue;
+            for (const child of element.childNodes) {
+                if (child.nodeType === Node.TEXT_NODE) update(child, 'text', () => child.data, s => { child.data = s; });
+            }
+        }
+    }
+    // Keep the original text nodes and their translation records while work is pending.
+    window.busyButton = (button, label) => {
+        const children = [...button.childNodes];
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.replaceChildren(uiMessage(label));
+        return () => {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+            button.replaceChildren(...children);
+            localize(button);
+        };
+    };
+
     document.addEventListener('DOMContentLoaded', init);
     function init() {
         const picker = document.getElementById('ui-language');
         const supported = [...picker.options].map(option => option.value);
         const key = 'quasarr.ui.language';
-        const originals = new WeakMap();
-        let language, revision = 0;
-        const skip = 'script,style,pre,code,textarea,iframe,[translate=no],.package-name,.modal-package-name,.site-title,.site-host,.results td,#download-release,#w-device,option:not([value]),[contenteditable]';
-        const copy = '[data-message],.site-status,.chip,.form-note,.summary-line,.timeout-slow-mode-value,#jd-status,#global-modal-title,#global-modal-content,.modal-warning,.category-mirrors,.summary dd[data-option],button,summary,h1,h2,h3,h4,label,p,a,dt,legend,th,option,small,strong,b,.note,.hint,.action-label,.status-pill,.notification-toggle-header,.notification-toggle-label,.alert,.slow-warning,.empty-state,.modal-title,.modal-content,.wizard-lead,.feed-row > span,.notification-status,.stat-subtitle,.field-name,.preview-bar span,.alert span,.stats-container,.summary dd[data-label],.summary dd[data-feed],.preview-bar,.site-actions,.sites-lead,.sample-row span,[data-ui]';
-
-        function translate(value) {
-            const text = value.trim().replace(/\s+/g,' ');
-            if (!text || language === 'en') return value;
-            const prefix = text.match(/^[^\p{L}\p{N}]+/u)?.[0] || '';
-            const phrase = text.slice(prefix.length);
-            const category = phrase.match(/^(Movies|TV shows|Music|Books)(: .*| \(.*\))$/);
-            if (category && dictionary[category[1]]) return value.replace(category[1],dictionary[category[1]]);
-            const template = phrase.match(/^(?:Use the |The )([A-Z]{2})(?: template| template already reads it)$/);
-            if (template) {
-                const pattern = dictionary[phrase.replace(template[1], '{id}')];
-                if (pattern) return pattern.replace('{id}', template[1]);
-            }
-            const edit = phrase.match(/^(Edit (?:Download|Search) Category:) (.+)$/);
-            if (edit) return format(edit[1] + ' {name}', {name:edit[2]});
-            const direct = Object.hasOwn(dictionary, phrase) && dictionary[phrase];
-            if (direct) return value.replace(value.trim(), () => prefix + direct);
-            for (const suffix of ['sites working','connected','disconnected']) {
-                if (phrase.endsWith(' ' + suffix) && dictionary[suffix])
-                    return value.replace(new RegExp(suffix + '\\s*$'), dictionary[suffix]);
-            }
-            return value;
-        }
-
-        function update(node, property, read, write) {
-            const current = read();
-            if (!current) return;
-            const record = originals.get(node) || {};
-            const previous = record[property];
-            const source = previous && current === previous.shown ? previous.source : current;
-            const shown = translate(source);
-            if (shown !== current) write(shown);
-            record[property] = {source, shown};
-            originals.set(node, record);
-        }
-
-        function localize(root) {
-            if (root.nodeType === Node.TEXT_NODE) root = root.parentElement;
-            if (!root || root.nodeType !== Node.ELEMENT_NODE || root.closest(skip)) return;
-            for (const element of [root, ...root.querySelectorAll(copy + ',[title],[placeholder],[aria-label]')]) {
-                if (element.closest(skip)) continue;
-                if (bindings.has(element)) {
-                    bindings.get(element)();
-                    continue;
-                }
-                for (const attr of ['title','placeholder','aria-label']) {
-                    if (element.hasAttribute(attr)) update(element, attr, () => element.getAttribute(attr), s => element.setAttribute(attr, s));
-                }
-                if (!element.matches(copy)) continue;
-                for (const child of element.childNodes) {
-                    if (child.nodeType === Node.TEXT_NODE) update(child, 'text', () => child.data, s => { child.data = s; });
-                }
-            }
-        }
-
+        let revision = 0;
         const observer = new MutationObserver(changes => {
             for (const change of changes) {
                 if (change.type !== 'childList') localize(change.target);

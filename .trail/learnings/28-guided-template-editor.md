@@ -7,6 +7,9 @@ touches:
   - quasarr/storage/setup/site_editor.py
   - quasarr/api/config/custom_sources.py
   - quasarr/providers/html_templates.py
+  - quasarr/web/static/editor.js
+  - quasarr/web/static/search-guide.js
+  - quasarr/search/sources/helpers/custom_suggest.py
   - wizard_tester.py
 ---
 
@@ -16,7 +19,7 @@ Proposed UI plan. Keep the existing editor available throughout rollout. The fir
 
 ### What the walkthrough established
 
-In a 390 px Chromium viewport, the current wizard ran against synthetic pages with real listing suggestions and preview extraction. Source fetches were substituted, search discovery was deliberately unavailable and nothing was saved. These are reproducible failure cases, not a usability study.
+In a 390 px Chromium viewport, the original wizard ran against synthetic pages with real listing suggestions and preview extraction. Source fetches were substituted, search discovery was deliberately unavailable and nothing was saved. These are reproducible failure cases, not a usability study.
 
 - Paste a Movies listing address on a site whose home page only says Welcome. The path disappears. Movies and TV are selected on the same empty root. The advice to pick a release cannot work on that page.
 - Accept suggestions for a six-item Movies listing, continue past unavailable search, then open a release saying Members only. No links are present. The final review says “Your own userscript collects the links” even though nobody supplied one. The earlier warning disappears. A configured mode is being presented as evidence of success.
@@ -70,8 +73,10 @@ Run the old and proposed experience on equivalent unfamiliar examples in alterna
 
 These are proposed thresholds. No novice completion rate has been measured. Keep the legacy path available until both behavioral parity and observed comprehension pass. Roll back the affected view if either fails without migrating saved definitions.
 
-### Browser verification for version 7
+### What counts as a working search
 
-With the five configured template-only addresses removed from a private copy, entering each address and choosing the first suggested template saved the intended key and address for DT, FX, MB, NK and SL. A separate custom build reached review on each site. The generic suggestions differed from the shipped rules, including extra categories on MB and NK and search warnings on DT, NK and SL. Keep the matched template prominent and the custom path explicit. A recognized feed alone cannot demonstrate correct search or download behavior.
+Keep the matched template first. An editable copy of a verified data-only template can retain the original search sections and download rules without inheriting the built-in identity. A site with Python hooks cannot be copied this way. Preserve the separate blank path so testing a known template cannot hide failures in discovery.
 
-All 22 built-in definitions produced empty edits on a direct trip to review. Synthetic checks covered the pasted listing path and missing links in the four interface languages. These checks do not measure a new user's comprehension or verify hoster availability.
+A menu can include unrelated categories. A shared feed can contain only movies on the day someone tests TV. Use the site’s category page for examples without changing the saved feed. Show recognizable titles and keep lookup IDs separate. When the same field already contains every extracted video name, prefer that field. Combining a video extractor with a tag link made albums look like category names on SL.
+
+Check the raw results against the feed before applying release filters. Otherwise a site that ignores the query can appear to return one perfect match. Verify each category against the final settings, including separate search sections. Changing a shared setting invalidates earlier matches. A search match alone says nothing about whether links are available or whether a first-time user understands the editor.
