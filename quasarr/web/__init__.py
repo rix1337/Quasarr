@@ -49,6 +49,7 @@ _ICONS = {
     "arr": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
     "crypter": "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3",
     "notifications": "M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20q2 2 4 0M12 2v2",
+    "warning": "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1",
     "captcha": "M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6",
 }
 
@@ -74,18 +75,20 @@ def header(path=None):
         ("/categories", "categories", "Categories"),
     ]:
         active = ' aria-current="page"' if path == address else ""
-        badge = (
-            '<span id="captcha-badge" class="captcha-count" aria-live="polite" hidden></span>'
-            if address == "/captcha"
-            else ""
-        )
+        badge = ""
+        if name in ("captcha", "sites"):
+            badge = f'<span id="{name}-badge" class="nav-count" aria-live="polite" hidden></span>'
         nav.append(
             f'<a href="{address}"{active}>{icon(name)}<span data-ui>{label}</span>{badge}</a>'
         )
     return _app_bar(f"""
-        <a href="/captcha" class="queue-shortcut" hidden>
+        <a href="/hostnames" class="nav-shortcut sites-shortcut" title="Sites needing attention" hidden>
+            {icon("warning")}<span class="sr-only" data-ui>Sites needing attention</span>
+            <span class="nav-count" aria-live="polite"></span>
+        </a>
+        <a href="/captcha" class="nav-shortcut captcha-shortcut" hidden>
             {icon("captcha")}<span class="sr-only" data-ui>CAPTCHAs</span>
-            <span class="captcha-count" aria-live="polite"></span>
+            <span class="nav-count" aria-live="polite"></span>
         </a>
         <button type="button" class="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-nav ui-language">
             {icon("menu")}{icon("close")}

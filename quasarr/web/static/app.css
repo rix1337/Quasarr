@@ -202,7 +202,7 @@ body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 body.login .inner { padding: clamp(24px,4vw,38px); }
 body.login .outer { min-height: 60vh; }
 
-.menu-toggle, .queue-shortcut { display: none; }
+.menu-toggle, .nav-shortcut { display: none; }
 @media (max-width: 920px) {
     body:has(.primary-nav) { padding: 0; }
     body .app-bar:has(.primary-nav) {
@@ -210,14 +210,14 @@ body.login .outer { min-height: 60vh; }
         padding: 8px 12px 8px 16px; gap: 8px; align-items: center;
     }
     .app-bar:has(.primary-nav) .brand { margin: 0 auto 0 0; }
-    .menu-toggle, .queue-shortcut:not([hidden]) {
+    .menu-toggle, .nav-shortcut:not([hidden]) {
         display: inline-flex; align-items: center; justify-content: center;
         gap: 6px; min-width: 44px; height: 44px; margin: 0; padding: 0;
         border: 0; background: transparent; color: white; text-decoration: none;
     }
-    .queue-shortcut:not([hidden]) { color: #ffcd72; padding-inline: 5px; }
+    .nav-shortcut:not([hidden]) { color: #ffcd72; padding-inline: 5px; }
     .menu-toggle .symbol { width: 24px; height: 24px; }
-    .app-bar:has(.menu-toggle[aria-expanded=true]) .queue-shortcut,
+    .app-bar:has(.menu-toggle[aria-expanded=true]) .nav-shortcut,
     .menu-toggle[aria-expanded=false] .symbol:last-child,
     .menu-toggle[aria-expanded=true] .symbol:first-child,
     .menu-toggle[aria-expanded=false] ~ :is(.primary-nav, .language) { display: none; }
@@ -227,6 +227,11 @@ body.login .outer { min-height: 60vh; }
     body:has(.primary-nav) .outer { padding: 25px 16px; }
     .inner .category-list .category-item { flex-wrap: wrap; }
     .inner .category-list .category-actions { flex-wrap: wrap; }
+}
+@media (max-width: 390px) {
+    body .app-bar:has(.primary-nav) { gap: 2px; padding-inline: 12px 6px; }
+    .app-bar:has(.primary-nav) .brand { gap: 6px; font-size: 1.15rem; }
+    .nav-shortcut:not([hidden]) { padding-inline: 3px; gap: 4px; }
 }
 @media (max-width: 520px) {
     .settings-panels .input-row { flex-wrap: wrap; }
@@ -267,7 +272,7 @@ body:has(.primary-nav) .section-tools h2 { margin: 0; font-weight: 730; letter-s
 }
 .sample-row > .unverified { color: var(--fg-color); border-inline-start: 3px solid #d88a21; padding-inline-start: .6rem; }
 
-.captcha-count:not([hidden]) {
+.nav-count:not([hidden]), #captcha-action .captcha-count {
     background: #ffcd72;
     color: #362600;
     font-weight: 720;
@@ -276,7 +281,7 @@ body:has(.primary-nav) .section-tools h2 { margin: 0; font-weight: 730; letter-s
     border-radius: 12px;
     font-variant-numeric: tabular-nums;
 }
-#captcha-badge { margin-inline-start: auto; }
+.primary-nav .nav-count { margin-inline-start: auto; }
 #captcha-action:not([hidden]) {
     display: flex;
     align-items: center;

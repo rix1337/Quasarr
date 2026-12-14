@@ -33,6 +33,7 @@ def render_overview(
     jd_pass,
     jd_device,
     requirements,
+    issue_count,
     working_count,
     total_count,
     is_flaresolverr_skipped,
@@ -208,6 +209,7 @@ def render_overview(
 
     settings = {
         "requirements": requirements,
+        "issue_count": issue_count,
         "notification_cases": notification_cases_data,
         "timeout_slow_mode_keys": timeout_slow_mode_keys_data,
         "timeout_slow_mode_definitions": timeout_slow_mode_definitions_data,

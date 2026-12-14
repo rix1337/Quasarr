@@ -20,6 +20,7 @@ from quasarr.web.statistics import render_history_charts
 
 class EditorBrowserTests(unittest.TestCase):
     def setUp(self):
+        self.issues = 0
         playwright = self.enterContext(sync_playwright())
         browser = playwright.chromium.launch()
         self.addCleanup(browser.close)
@@ -38,6 +39,9 @@ class EditorBrowserTests(unittest.TestCase):
         if path == "/api/captcha/pending":
             self.assertEqual(route.request.headers.get("x-api-key"), "fixture")
             return route.fulfill(json={"count": self.pending})
+        if path == "/api/sites?view=issues":
+            self.assertEqual(route.request.headers.get("x-api-key"), "fixture")
+            return route.fulfill(json={"success": True, "issue_count": self.issues})
         if path.endswith("/template/changes"):
             return route.fulfill(json={"success": True, "changed": []})
         return route.abort()
@@ -88,7 +92,12 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.route(
             "**/api/sites",
             lambda route: route.fulfill(
-                json={"success": True, "sites": configured, "catalog": []}
+                json={
+                    "success": True,
+                    "sites": configured,
+                    "catalog": [],
+                    "issue_count": len(configured),
+                }
             ),
         )
         self.page.route(
@@ -126,6 +135,9 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.click("#add-check")
         self.page.click("#check-results .btn-primary")
         self.page.locator("#site-requirements").wait_for()
+        self.assertEqual(
+            self.page.locator(".sites-shortcut .nav-count").inner_text(), "1"
+        )
         self.assertTrue(self.page.locator("#add-panel").is_hidden())
         self.assertEqual(
             self.page.locator("#site-requirements a").evaluate_all(
@@ -206,6 +218,28 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertEqual(link.get_attribute("target"), "_blank")
         self.assertEqual(self.page.input_value("#w-hostname"), "demo.invalid")
 
+    def test_site_issues_and_captchas_have_independent_navigation_counts(self):
+        self.pending = 123
+        self.issues = 12
+        self.page.set_viewport_size({"width": 320, "height": 700})
+        self.render_fixture(captcha.empty)
+        sites = self.page.locator(".sites-shortcut")
+        sites.wait_for()
+        self.page.locator(".captcha-shortcut").wait_for()
+        self.assertEqual(sites.get_attribute("href"), "/hostnames")
+        self.assertEqual(sites.get_attribute("title"), "Sitios que requieren atención")
+        self.assertEqual(sites.locator(".nav-count").inner_text(), "12")
+        self.assertLessEqual(self.page.locator(".app-bar").bounding_box()["height"], 64)
+        self.page.click(".menu-toggle")
+        self.assertTrue(sites.is_hidden())
+        self.assertEqual(self.page.locator("#sites-badge").inner_text(), "12")
+        self.page.set_viewport_size({"width": 1200, "height": 800})
+        self.assertTrue(self.page.locator("#sites-badge").is_visible())
+        self.issues = 0
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.page.locator("#sites-badge").wait_for(state="hidden")
+        self.assertEqual(self.page.locator("#captcha-badge").inner_text(), "123")
+
     def test_mobile_navigation_and_arriving_captcha(self):
         self.pending = 0
         self.render_fixture(captcha.empty)
@@ -220,10 +254,10 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         self.page.locator("#queue-arrived a").wait_for()
         self.assertEqual(
-            self.page.locator(".queue-shortcut").get_attribute("href"), "/captcha"
+            self.page.locator(".captcha-shortcut").get_attribute("href"), "/captcha"
         )
         self.assertEqual(
-            self.page.locator(".queue-shortcut .captcha-count").inner_text(), "3"
+            self.page.locator(".captcha-shortcut .nav-count").inner_text(), "3"
         )
         self.page.set_viewport_size({"width": 1200, "height": 800})
         self.assertTrue(menu.is_hidden())
@@ -411,9 +445,9 @@ class EditorBrowserTests(unittest.TestCase):
                 f'<div id="packages-content">{card}</div><script src="/static/packages.js"></script>'
             )
         self.page.goto("https://ui.invalid/")
-        self.page.locator(".queue-shortcut .captcha-count").wait_for()
+        self.page.locator(".captcha-shortcut .nav-count").wait_for()
         self.assertEqual(
-            self.page.locator(".queue-shortcut .captcha-count").inner_text(), "2"
+            self.page.locator(".captcha-shortcut .nav-count").inner_text(), "2"
         )
         self.page.locator('[data-action="info"]').click()
         modal = self.page.locator("#global-modal-content")
@@ -437,7 +471,7 @@ class EditorBrowserTests(unittest.TestCase):
             self.assertEqual(modal.locator("b").count(), 0)
         self.pending = 0
         self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        self.page.locator(".queue-shortcut .captcha-count").wait_for(state="hidden")
+        self.page.locator(".captcha-shortcut .nav-count").wait_for(state="hidden")
         self.assertTrue(modal.is_visible())
 
     def review(self):

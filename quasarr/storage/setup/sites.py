@@ -95,6 +95,11 @@ def _status(key, issues, missing):
     return "ok", "Working"
 
 
+def site_issue_count(sites):
+    """Count each site once, excluding deliberately disabled sites."""
+    return sum(bool(site["missing"]) or site["state"] == "error" for site in sites)
+
+
 def sites_overview(shared_state, onboarding=False):
     """Configured sites (built-in and custom) and the built-in catalog.
 
@@ -372,7 +377,12 @@ def setup_site_routes(app, shared_state, onboarding=False):
     @require_api_key
     def list_sites():
         response.content_type = "application/json"
-        return {"success": True, **sites_overview(shared_state, onboarding)}
+        response.set_header("Cache-Control", "no-store")
+        overview = sites_overview(shared_state, onboarding)
+        result = {"success": True, "issue_count": site_issue_count(overview["sites"])}
+        if request.query.get("view") != "issues":
+            result.update(overview)
+        return result
 
     @app.post("/api/sites/check")
     @require_api_key

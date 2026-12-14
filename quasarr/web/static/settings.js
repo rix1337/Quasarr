@@ -1,7 +1,11 @@
 const settingsConfig = JSON.parse(document.getElementById('settings-config').textContent);
+showSiteIssues(settingsConfig.issue_count);
 renderSiteRequirements(document.getElementById('site-requirements'), settingsConfig.requirements, false);
 
 let siteRevision = 0;
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshSiteHealth();
+});
 async function refreshSiteHealth() {
     const revision = ++siteRevision;
     try {
@@ -9,6 +13,7 @@ async function refreshSiteHealth() {
         const data = await response.json();
         if (revision !== siteRevision) return;
         if (!response.ok || !data.success) throw new Error();
+        showSiteIssues(data.issue_count);
         renderSiteRequirements(document.getElementById('site-requirements'), data.sites, false);
         const health = document.getElementById('site-health');
         const total = data.sites.length;

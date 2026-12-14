@@ -22,6 +22,20 @@ function showCountdown(label, seconds, complete) {
     const expanded = () => toggle.getAttribute('aria-expanded') === 'true';
     const setOpen = value => toggle.setAttribute('aria-expanded', String(value));
     toggle.addEventListener('click', () => setOpen(!expanded()));
+    const sites = document.querySelector('.sites-shortcut');
+    if (document.getElementById('sites')) {
+        sites.href = '#sites';
+    } else if (document.getElementById('wizard')) {
+        sites.target = '_blank';
+        sites.rel = 'noopener';
+    }
+    // Sites and Overview already load the assessment used for their checklists.
+    if (!document.getElementById('site-requirements') && browserKey) {
+        refreshSiteIssues();
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) refreshSiteIssues();
+        });
+    }
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && expanded() && toggle.offsetWidth) {
             setOpen(false);
@@ -121,18 +135,13 @@ function showCountdown(label, seconds, complete) {
 (() => {
     const badge = document.getElementById('captcha-badge');
     if (!badge) return;
-    const shortcut = document.querySelector('.queue-shortcut');
     const action = document.getElementById('captcha-action');
     const empty = document.getElementById('queue-empty');
     let timer, pending = false;
     function display(count) {
         if (!Number.isSafeInteger(count) || count < 0) return;
         const text = String(count);
-        if (badge.textContent !== text) badge.textContent = text;
-        badge.hidden = count === 0;
-        const mobileCount = shortcut.querySelector('.captcha-count');
-        if (mobileCount.textContent !== text) mobileCount.textContent = text;
-        shortcut.hidden = count === 0;
+        showNavCount('captcha', count);
         if (empty) {
             empty.hidden = count > 0;
             document.getElementById('queue-arrived').hidden = count === 0;

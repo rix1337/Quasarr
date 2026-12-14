@@ -71,6 +71,7 @@
         el('button', {className: 'link-button', type: 'button', text: 'Try Again', onclick: load})]);
       return false;
     }
+    showSiteIssues(data.issue_count);
     state.sites = data.sites;
     state.catalog = data.catalog;
     renderSites();
