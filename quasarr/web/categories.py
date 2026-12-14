@@ -4,37 +4,42 @@
 import json
 from html import escape
 
-from bottle import response
-
 from quasarr.constants import (
     DOWNLOAD_CATEGORIES,
     RECOMMENDED_HOSTERS,
     SHARE_HOSTERS,
 )
-from quasarr.providers.html_templates import json_for_script, render_button, render_form
-from quasarr.providers.utils import (
-    get_search_capability_category,
-    has_source_capability_for_category,
-)
-from quasarr.search.sources import get_sources
-from quasarr.search.sources.helpers import get_hostnames
-from quasarr.storage.categories import (
-    get_download_categories,
-    get_download_category_mirrors,
-    get_search_categories,
-    get_search_category_sources,
-    get_search_category_ui_heading,
-    get_search_category_whitelist_owner,
-)
+from quasarr.providers.html_templates import render_form
+from quasarr.web.layout import json_for_script
 
 
-def categories_ui():
-    """Web UI page for managing categories."""
-    response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-    response.set_header("Pragma", "no-cache")
-    response.set_header("Expires", "0")
+def get_search_category_ui_heading(name):
+    """
+    Return UI-only heading text for search categories without changing API names.
 
-    categories = get_download_categories()
+    Standalone TV special categories are displayed without the "TV/" prefix
+    in the categories web UI heading.
+    """
+    if not isinstance(name, str):
+        return ""
+    if name.startswith("TV/"):
+        return name.split("/", 1)[1]
+    return name
+
+
+def render_categories(
+    *,
+    categories,
+    mirrors_by_category,
+    default_search_cats,
+    custom_search_cats,
+    grouped_default_subcategories,
+    sorted_search_cats,
+    sources_by_category,
+    capabilities,
+    supported_categories_per_source,
+    hostnames,
+):
     default_download_categories = [
         cat for cat in DOWNLOAD_CATEGORIES if cat in categories
     ]
@@ -52,7 +57,7 @@ def categories_ui():
         emoji = (
             DOWNLOAD_CATEGORIES[cat]["emoji"] if cat in DOWNLOAD_CATEGORIES else "📁"
         )
-        mirrors = get_download_category_mirrors(cat)
+        mirrors = mirrors_by_category[cat]
         mirrors_str = ", ".join(mirrors) if mirrors else "All"
         download_data = escape(json.dumps([cat, mirrors]))
         item_css_class = (
@@ -75,7 +80,7 @@ def categories_ui():
 
         download_list_items += f"""
         <div class="{item_css_class}">
-            <span class="category-emoji">{emoji}</span>
+            <span class="category-emoji">{escape(str(emoji))}</span>
             <div class="category-details">
                 <span class="category-name">{escape(str(cat))}</span>
                 <span class="category-mirrors">Mirrors: {escape(str(mirrors_str))}</span>
@@ -89,40 +94,6 @@ def categories_ui():
 
     # Generate list items for Search Categories
     search_list_items = ""
-    all_search_categories = get_search_categories()
-    # Sort by ID
-    sorted_search_cats = sorted(all_search_categories.items(), key=lambda x: int(x[0]))
-
-    supported_categories_union = set()
-    for source in get_sources().values():
-        supported_categories_union.update(source.supported_categories)
-
-    # filter search categories so that any categories without any supporting sources are removed
-    sorted_search_cats = [
-        (cat_id, details)
-        for cat_id, details in sorted_search_cats
-        if has_source_capability_for_category(cat_id, supported_categories_union)
-    ]
-
-    default_search_cats = []
-    custom_search_cats = []
-    grouped_default_subcategories = {}
-
-    for cat_id, details in sorted_search_cats:
-        cat_id = int(cat_id)
-        if cat_id >= 100000:
-            custom_search_cats.append((cat_id, details))
-            continue
-
-        owner_cat_id = get_search_category_whitelist_owner(cat_id)
-        if owner_cat_id != cat_id:
-            grouped_default_subcategories.setdefault(owner_cat_id, []).append(
-                (cat_id, details)
-            )
-            continue
-
-        default_search_cats.append((cat_id, details))
-
     default_search_cats.sort(key=lambda x: int(x[0]))
     custom_search_cats.sort(key=lambda x: int(x[0]))
     for owner_cat_id in grouped_default_subcategories:
@@ -144,7 +115,7 @@ def categories_ui():
     ]
     base_category_options = "".join(
         [
-            f'<option value="{int(cat_id)}">{details["name"]} ({int(cat_id)})</option>'
+            f'<option value="{int(cat_id)}">{escape(str(details["name"]))} ({int(cat_id)})</option>'
             for cat_id, details in selectable_base_categories
         ]
     )
@@ -156,8 +127,8 @@ def categories_ui():
         name = details["name"]
         heading_name = get_search_category_ui_heading(name)
         emoji = details["emoji"]
-        search_sources = get_search_category_sources(cat_id)
-        base_source_category_id = get_search_capability_category(cat_id) or cat_id
+        search_sources = sources_by_category[cat_id]
+        base_source_category_id = capabilities[cat_id]
         search_sources_str = (
             ", ".join([s.upper() for s in search_sources]) if search_sources else "All"
         )
@@ -183,7 +154,7 @@ def categories_ui():
 
         search_list_items += f"""
         <div class="category-item">
-            <span class="category-emoji">{emoji}</span>
+            <span class="category-emoji">{escape(str(emoji))}</span>
             <div class="category-details">
                 <span class="category-name">{escape(str(heading_name))}</span>
                 <span class="category-mirrors">Hostnames: {escape(str(search_sources_str))}</span>
@@ -201,8 +172,8 @@ def categories_ui():
         cat_id = int(cat_id)
         name = details["name"]
         emoji = details["emoji"]
-        search_sources = get_search_category_sources(cat_id)
-        base_source_category_id = get_search_capability_category(cat_id) or cat_id
+        search_sources = sources_by_category[cat_id]
+        base_source_category_id = capabilities[cat_id]
         search_sources_str = (
             ", ".join([s.upper() for s in search_sources]) if search_sources else "All"
         )
@@ -221,7 +192,7 @@ def categories_ui():
         try:
             custom_base_type = int(custom_base_type)
         except (TypeError, ValueError):
-            custom_base_type = get_search_capability_category(cat_id) or cat_id
+            custom_base_type = capabilities[cat_id]
 
         custom_pills = [f"Custom ({cat_id} -> {custom_base_type})"]
         custom_pills_html = "".join(
@@ -233,7 +204,7 @@ def categories_ui():
 
         search_list_items += f"""
         <div class="category-item custom-category-item">
-            <span class="category-emoji">{emoji}</span>
+            <span class="category-emoji">{escape(str(emoji))}</span>
             <div class="category-details">
                 <span class="category-name">{escape(str(name))}</span>
                 <span class="category-mirrors">Hostnames: {escape(str(search_sources_str))}</span>
@@ -248,19 +219,13 @@ def categories_ui():
         </div>
         """
 
-    # Prepare hosters list for JS
-    supported_categories_per_source = {
-        source.initials: source.supported_categories
-        for source in get_sources().values()
-    }
-
     download_add_form_html = ""
     if can_add_download_category:
         download_add_form_html = """
         <div class="add-category-form category-list">
             <div class="category-item">
                 <input type="text" id="newCategoryName" placeholder="New category name (a-z, 0-9, _)" pattern="[a-z0-9_]+" title="Lowercase letters, numbers and underscores only">
-                <button class="btn-primary" onclick="addCategory()">Add</button>
+                <button class="btn-primary" id="category-add">Add</button>
             </div>
         </div>
         """
@@ -270,11 +235,11 @@ def categories_ui():
         search_add_form_html = f"""
         <div class="add-category-form category-list">
             <div class="category-item">
-                <select id="newSearchCategoryBase" style="flex: 1;">
+                <select id="newSearchCategoryBase">
                     <option value="" disabled selected>Select Base Category Type</option>
                     {base_category_options}
                 </select>
-                <button class="btn-primary" onclick="addSearchCategory()">Add Custom Category</button>
+                <button class="btn-primary" id="search-category-add">Add Custom Category</button>
             </div>
         </div>
         """
@@ -306,9 +271,9 @@ def categories_ui():
     {search_add_form_html}
     </section>
 
-    <p>{render_button("Back", "secondary", {"onclick": "location.href='/'"})}</p>
+    <p><a href="/">Back</a></p>
 
-    <script type="application/json" id="categories-config">{json_for_script(dict(ALL_HOSTERS=SHARE_HOSTERS, TIER1_HOSTERS=RECOMMENDED_HOSTERS, HOSTNAMES=get_hostnames(), SUPPORTED_CATEGORIES_PER_SOURCE=supported_categories_per_source))}</script>
+    <script type="application/json" id="categories-config">{json_for_script(dict(ALL_HOSTERS=SHARE_HOSTERS, TIER1_HOSTERS=RECOMMENDED_HOSTERS, HOSTNAMES=hostnames, SUPPORTED_CATEGORIES_PER_SOURCE=supported_categories_per_source))}</script>
     <script src="/static/categories.js"></script>
     """
     return render_form("Categories", form_html)

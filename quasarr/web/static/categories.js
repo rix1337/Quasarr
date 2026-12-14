@@ -18,11 +18,11 @@ function addCategory() {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to add category: ' + error.message);
+        showModal('Error', 'Failed to add category: ' + error.message);
     });
 }
 
@@ -42,11 +42,11 @@ function addSearchCategory() {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to add search category: ' + error.message);
+        showModal('Error', 'Failed to add search category: ' + error.message);
     });
 }
 
@@ -56,45 +56,39 @@ function editCategory(name, currentMirrors) {
     const unselected = ALL_HOSTERS.filter(h => !selected.includes(h));
     const ordered = selected.concat(unselected);
 
-    let rows = '';
-    ordered.forEach(hoster => {
-        const isChecked = currentMirrors.includes(hoster);
-        const isTier1 = TIER1_HOSTERS.includes(hoster);
-        const tierClass = isTier1 ? 'tier1' : '';
-        const selectedClass = isChecked ? 'selected' : '';
-        const star = isTier1 ? '<span class="mirror-star">⭐</span>' : '';
-
-        rows += '<div class="mirror-row ' + tierClass + ' ' + selectedClass + '">' +
-                '<span class="mirror-rank"></span>' +
-                '<label class="mirror-row-label">' +
-                '<input type="checkbox" class="mirror-checkbox" value="' + hoster + '" ' + (isChecked ? 'checked' : '') + ' onchange="reflowMirrors()">' +
-                star +
-                '<span class="mirror-label">' + hoster + '</span>' +
-                '</label>' +
-                '<span class="mirror-move">' +
-                '<button type="button" class="mirror-move-btn" onclick="moveMirror(this, -1)" aria-label="Move up" title="Move up">⬆️</button>' +
-                '<button type="button" class="mirror-move-btn" onclick="moveMirror(this, 1)" aria-label="Move down" title="Move down">⬇️</button>' +
-                '</span>' +
-                '</div>';
-    });
-
-    const content = '<div class="warning-box">' +
-                    '<strong>⚠️ Heads up:</strong> the mirror-whitelist only affects downloads, not search. ' +
-                    'If you enable specific mirrors, a release must include one of them or its download fails.' +
-                    '</div>' +
-                    '<p class="mirror-hint">' +
-                    'Tap a mirror to enable it. Enabled mirrors move to the top and form a priority list. ' +
-                    'The topmost found mirror is auto-decrypted. Use ⬆️ / ⬇️ to reorder. ⭐ marks recommended mirrors.' +
-                    '</p>' +
-                    '<div class="mirrors-sortable" id="mirrorSortable">' +
-                    rows +
-                    '</div>';
-
-    showModal('Edit Download Category: ' + name, content,
-        '<button class="btn-secondary" onclick="closeModal()">Cancel</button>' +
-        '<button class="btn-primary" id="category-confirm">Save</button>'
-    );
-    document.getElementById('category-confirm').onclick = () => performEditCategory(name);
+    const content = uiNode('div');
+    const rows = uiNode('div', 'mirrors-sortable');
+    rows.id = 'mirrorSortable';
+    for (const hoster of ordered) {
+        const recommended = TIER1_HOSTERS.includes(hoster);
+        const row = uiNode('div', 'mirror-row');
+        row.classList.toggle('tier1', recommended);
+        const label = uiNode('label', 'mirror-row-label');
+        const input = uiNode('input', 'mirror-checkbox');
+        input.type = 'checkbox';
+        input.value = hoster;
+        input.checked = currentMirrors.includes(hoster);
+        input.onchange = reflowMirrors;
+        label.append(input);
+        if (recommended) label.append(uiNode('span', 'mirror-star', '★'));
+        label.append(uiNode('span', 'mirror-label', hoster));
+        const move = uiNode('span', 'mirror-move');
+        for (const [direction, title, symbol] of [[-1, 'Move up', '↑'], [1, 'Move down', '↓']]) {
+            const button = uiNode('button', 'mirror-move-btn', symbol);
+            button.type = 'button';
+            button.title = title;
+            button.setAttribute('aria-label', title);
+            button.onclick = () => moveMirror(button, direction);
+            move.append(button);
+        }
+        row.append(uiNode('span', 'mirror-rank'), label, move);
+        rows.append(row);
+    }
+    content.append(uiNode('p', 'warning-box', 'If you select mirrors, downloads require at least one of them. Search results stay the same.'),
+        uiNode('p', 'mirror-hint', 'Use the arrows to set the order. Quasarr tries the first available mirror. A star marks a recommended mirror.'), rows);
+    showModal('Edit Download Category: ' + name, content, [
+        modalButton('Cancel'), modalButton('Save', () => performEditCategory(name), 'primary', 'category-confirm')
+    ]);
     reflowMirrors();
 }
 
@@ -131,7 +125,7 @@ function moveMirror(btn, dir) {
 }
 
 function editSearchCategory(catId, name, currentSearchSources, baseCategoryId) {
-    let searchPills = '';
+    const grid = uiNode('div', 'mirrors-grid');
     HOSTNAMES.forEach(source => {
         if (SUPPORTED_CATEGORIES_PER_SOURCE[source]) {
             const parsedBaseCategoryId = parseInt(baseCategoryId, 10);
@@ -140,29 +134,21 @@ function editSearchCategory(catId, name, currentSearchSources, baseCategoryId) {
             if (!supportsCategory) return; // Skip sources that don't support this category
         }
 
-        const isChecked = currentSearchSources.includes(source);
-        const selectedClass = isChecked ? 'selected' : '';
-
-        searchPills += '<label class="mirror-pill ' + selectedClass + '" onclick="this.classList.toggle(\'selected\')">' +
-                 '<input type="checkbox" class="search-source-checkbox" value="' + source + '" ' + (isChecked ? 'checked' : '') + ' onchange="this.parentElement.classList.toggle(\'selected\', this.checked)">' +
-                 source.toUpperCase() +
-                 '</label>';
+        const label = uiNode('label', 'mirror-pill');
+        const input = uiNode('input', 'search-source-checkbox');
+        input.type = 'checkbox';
+        input.value = source;
+        input.checked = currentSearchSources.includes(source);
+        label.classList.toggle('selected', input.checked);
+        input.onchange = () => label.classList.toggle('selected', input.checked);
+        label.append(input, source.toUpperCase());
+        grid.append(label);
     });
-
-    const content = '<h4>Hostname-Whitelist:</h4>' +
-                    '<div class="warning-box">' +
-                    '<strong>⚠️ Warning:</strong><br>This affects search results.<br>' +
-                    'If specific hostnames are set, only these will be searched.' +
-                    '</div>' +
-                    '<div class="mirrors-grid">' +
-                    searchPills +
-                    '</div>';
-
-    showModal('Edit Search Category: ' + name, content,
-        '<button class="btn-secondary" onclick="closeModal()">Cancel</button>' +
-        '<button class="btn-primary" id="category-confirm">Save</button>'
-    );
-    document.getElementById('category-confirm').onclick = () => performEditSearchCategory(catId);
+    const content = uiNode('div');
+    content.append(uiNode('p', 'warning-box', 'Select sites to limit this search. Leave all sites unchecked to search every supported site.'), grid);
+    showModal('Edit Search Category: ' + name, content, [
+        modalButton('Cancel'), modalButton('Save', () => performEditSearchCategory(catId), 'primary', 'category-confirm')
+    ]);
 }
 
 function performEditCategory(name) {
@@ -183,11 +169,11 @@ function performEditCategory(name) {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to update category: ' + error.message);
+        showModal('Error', 'Failed to update category: ' + error.message);
     });
 }
 
@@ -209,28 +195,24 @@ function performEditSearchCategory(catId) {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to update search category: ' + error.message);
+        showModal('Error', 'Failed to update search category: ' + error.message);
     });
 }
 
 function deleteCategory(name) {
-    showMessage('Delete Category?', uiText('Are you sure you want to delete category "{name}"?', {name: name}),
-        '<button class="btn-secondary" onclick="closeModal()">Cancel</button>' +
-        '<button class="btn-danger" id="category-confirm">Delete</button>'
+    showModal('Delete Category?', uiText('Are you sure you want to delete category "{name}"?', {name: name}),
+        [modalButton('Cancel'), modalButton('Delete', () => performDeleteCategory(name), 'danger', 'category-confirm')]
     );
-    document.getElementById('category-confirm').onclick = () => performDeleteCategory(name);
 }
 
 function deleteSearchCategory(catId) {
-    showMessage('Delete Search Category?', uiText('Are you sure you want to delete search category "{name}"?', {name: catId}),
-        '<button class="btn-secondary" onclick="closeModal()">Cancel</button>' +
-        '<button class="btn-danger" id="category-confirm">Delete</button>'
+    showModal('Delete Search Category?', uiText('Are you sure you want to delete search category "{name}"?', {name: catId}),
+        [modalButton('Cancel'), modalButton('Delete', () => performDeleteSearchCategory(catId), 'danger', 'category-confirm')]
     );
-    document.getElementById('category-confirm').onclick = () => performDeleteSearchCategory(catId);
 }
 
 function performDeleteCategory(name) {
@@ -243,11 +225,11 @@ function performDeleteCategory(name) {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to delete category: ' + error.message);
+        showModal('Error', 'Failed to delete category: ' + error.message);
     });
 }
 
@@ -261,11 +243,11 @@ function performDeleteSearchCategory(catId) {
         if (data.success) {
             window.location.reload();
         } else {
-            showMessage('Error', data.message);
+            showModal('Error', data.message);
         }
     })
     .catch(error => {
-        showMessage('Error', 'Failed to delete search category: ' + error.message);
+        showModal('Error', 'Failed to delete search category: ' + error.message);
     });
 }
 
@@ -275,3 +257,6 @@ for (const button of document.querySelectorAll('[data-category-action]')) {
         categoryActions[button.dataset.categoryAction](...JSON.parse(button.dataset.args));
     });
 }
+
+document.getElementById('category-add')?.addEventListener('click', addCategory);
+document.getElementById('search-category-add')?.addEventListener('click', addSearchCategory);

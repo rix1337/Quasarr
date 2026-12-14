@@ -13,6 +13,7 @@ from quasarr.storage.setup.common import (
     render_reconnect_success,
     setup_auth,
 )
+from quasarr.web.setup import arr_client_selection_form
 
 
 def split_arr_required_sites(radarr_required_sites, sonarr_required_sites):
@@ -41,22 +42,6 @@ def missing_arr_client_requirement(
     return None
 
 
-def _arr_client_selection_form_html(radarr_required_sites, sonarr_required_sites):
-    radarr_sites = ", ".join(sorted(site.upper() for site in radarr_required_sites))
-    sonarr_sites = ", ".join(sorted(site.upper() for site in sonarr_required_sites))
-    return f"""
-    <p>Your sites support both movie and TV searches. Quasarr needs one
-    *arr client to launch, but does not require both.</p>
-    <p>Choose the client you use. You can configure the other later in Settings.</p>
-    <form action="/api/arr/client" method="post">
-        <p><button type="submit" name="client" value="radarr">Use Radarr</button>
-        <small>Required by: {radarr_sites}</small></p>
-        <p><button type="submit" name="client" value="sonarr">Use Sonarr</button>
-        <small>Required by: {sonarr_sites}</small></p>
-    </form>
-    """
-
-
 def select_arr_client_config(
     shared_state, radarr_required_sites, sonarr_required_sites
 ):
@@ -70,9 +55,7 @@ def select_arr_client_config(
     def arr_client_form():
         return render_form(
             "Choose your *arr client",
-            _arr_client_selection_form_html(
-                radarr_required_sites, sonarr_required_sites
-            ),
+            arr_client_selection_form(radarr_required_sites, sonarr_required_sites),
         )
 
     @app.post("/api/arr/client")

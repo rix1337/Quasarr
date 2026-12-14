@@ -50,11 +50,8 @@
     justify-content: center;
 }
 .category-badge {
-    font-size: 0.78em;
-    border: 1px solid var(--border-color, #dee2e6);
-    border-radius: 999px;
-    padding: 0.15rem 0.5rem;
-    background: var(--card-bg, #ffffff);
+    font-size: .82em;
+    color: var(--text-muted);
 }
 .category-actions {
     display: flex;
@@ -244,3 +241,5 @@ p.description {
     color: var(--text-muted);
     font-size: 0.9em;
 }
+
+#newSearchCategoryBase { flex: 1; }

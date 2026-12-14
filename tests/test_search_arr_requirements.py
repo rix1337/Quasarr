@@ -6,7 +6,6 @@ from quasarr.constants import SEARCH_CAT_BOOKS, SEARCH_CAT_MOVIES, SEARCH_CAT_SH
 from quasarr.providers.utils import is_site_usable
 from quasarr.search import get_search_results
 from quasarr.storage.setup.arr import (
-    _arr_client_selection_form_html,
     missing_arr_client_requirement,
     split_arr_required_sites,
 )
@@ -18,6 +17,7 @@ from quasarr.storage.setup.sonarr import (
     _configured_required_sites as sonarr_required_sites,
 )
 from quasarr.storage.setup.sonarr import _sonarr_setup_form_html, is_sonarr_skipped
+from quasarr.web.setup import arr_client_selection_form
 
 
 class SearchArrRequirementTests(unittest.TestCase):
@@ -118,7 +118,7 @@ class SearchArrRequirementTests(unittest.TestCase):
             self.assertTrue(is_sonarr_skipped())
 
     def test_dual_category_setup_lets_user_choose_one_arr_client(self):
-        html = _arr_client_selection_form_html(["aa"], ["bb"])
+        html = arr_client_selection_form(["aa"], ["bb"])
 
         self.assertIn('value="radarr"', html)
         self.assertIn('value="sonarr"', html)

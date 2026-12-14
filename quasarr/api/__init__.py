@@ -8,6 +8,7 @@ from bottle import Bottle
 from quasarr.api.arr import setup_arr_routes
 from quasarr.api.captcha import setup_captcha_routes
 from quasarr.api.config import setup_config
+from quasarr.api.config.pages import overview
 from quasarr.api.packages import setup_packages_routes
 from quasarr.api.sponsors_helper import setup_sponsors_helper_routes
 from quasarr.api.statistics import setup_statistics
@@ -20,7 +21,6 @@ from quasarr.providers.auth import (
 )
 from quasarr.providers.html_templates import render_success
 from quasarr.web.actions import confirm_action
-from quasarr.web.overview import render_overview
 
 
 def get_api(shared_state_dict, shared_state_lock):
@@ -43,7 +43,7 @@ def create_app():
     setup_statistics(app, shared_state)
     setup_sponsors_helper_routes(app)
     setup_packages_routes(app)
-    app.get("/", name="index", callback=render_overview)
+    app.get("/", name="index", callback=overview)
 
     @app.get("/regenerate-api-key")
     def confirm_regeneration():

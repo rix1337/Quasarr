@@ -2,11 +2,12 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
+
 from bottle import Bottle, request, response
 
 from quasarr.i18n import translate
 from quasarr.providers import web_server
-from quasarr.providers.html_templates import render_button, render_form
+from quasarr.providers.html_templates import render_form
 from quasarr.providers.log import debug, info
 from quasarr.providers.sonarr_api import (
     SonarrAPIClient,
@@ -21,6 +22,7 @@ from quasarr.storage.setup.common import (
     setup_auth,
 )
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.setup import arr_settings_form
 
 SKIP_SONARR_TABLE = "skip_sonarr"
 VERIFICATION_IMDB_ID = "tt0055662"
@@ -203,41 +205,7 @@ def _sonarr_setup_form_html(required_sites):
     config = Config("Sonarr")
     current_url = config.get("url") or ""
     current_api_key = config.get("api_key") or ""
-    site_list = ", ".join(sorted(s.upper() for s in required_sites))
-
-    return f"""
-    <p>One or more configured hostnames ({site_list}) require Sonarr to look up
-    series metadata. Provide your Sonarr URL and API key below.</p>
-
-    <form action="/api/sonarr/save" method="post" onsubmit="return handleSubmit(this)">
-        <label for="url">Sonarr URL</label>
-        <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8989" value="{current_url}" required><br>
-        <label for="api_key">Sonarr API Key</label>
-        <input type="password" id="api_key" name="api_key" placeholder="Sonarr API key" value="{current_api_key}" required><br>
-        <div class="button-row">
-            {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
-        </div>
-    </form>
-    <script>
-    var formSubmitted = false;
-    function handleSubmit(form) {{
-        if (formSubmitted) return false;
-        formSubmitted = true;
-        var btn = document.getElementById('submitBtn');
-        if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-        return true;
-    }}
-    </script>
-    <style>
-        .button-row {{
-            display: flex;
-            gap: 0.75rem;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-top: 1rem;
-        }}
-    </style>
-    """
+    return arr_settings_form("Sonarr", required_sites, current_url, current_api_key)
 
 
 def _save_sonarr_form(shared_state):
@@ -271,7 +239,7 @@ def _save_sonarr_form(shared_state):
 
 
 def sonarr_config(shared_state, required_sites):
-    """Temporary web server prompting the user to configure Sonarr."""
+    """Setup step prompting the user to configure Sonarr."""
     app = Bottle()
     add_no_cache_headers(app)
     setup_auth(app)

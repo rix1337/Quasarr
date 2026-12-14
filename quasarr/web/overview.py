@@ -6,20 +6,13 @@
 from html import escape
 
 import quasarr.providers.html_images as images
-from quasarr.api.jdownloader import get_jdownloader_status
 from quasarr.constants import (
     LINK_PROTECTION_NAMES,
     NOTIFICATION_PROVIDERS,
     TIMEOUT_SLOW_MODE_DEFINITIONS,
     TIMEOUT_SLOW_MODE_MULTIPLIER,
 )
-from quasarr.providers import shared_state
-from quasarr.providers.auth import (
-    show_logout_link,
-)
-from quasarr.providers.hostname_issues import get_all_hostname_issues
 from quasarr.providers.html_templates import (
-    json_for_script,
     render_button,
     render_centered_html,
 )
@@ -27,74 +20,32 @@ from quasarr.providers.notifications.helpers.notification_types import (
     get_notification_type_label,
     get_user_configurable_notification_types,
 )
-from quasarr.search.sources.helpers import (
-    get_login_required_hostnames,
-    get_radarr_required_hostnames,
-    get_sonarr_required_hostnames,
-)
-from quasarr.storage.config import Config
-from quasarr.storage.custom_sources import get_custom_sources
-from quasarr.storage.setup.arr import missing_arr_client_requirement
-from quasarr.storage.setup.radarr import is_radarr_configured
-from quasarr.storage.setup.sonarr import is_sonarr_configured
-from quasarr.storage.sqlite_database import DataBase
 from quasarr.web import icon
+from quasarr.web.layout import json_for_script
 
 
-def render_overview():
-    pending = shared_state.get_db("protected").count_keys()
-    api_key = Config("API").get("key")
-
-    # Get JDownloader status and modal script
-    jd_status = get_jdownloader_status(shared_state)
-
-    # Get JDownloader config for the inline form
-    jd_config = Config("JDownloader")
-    jd_user = jd_config.get("user") or ""
-    jd_pass = jd_config.get("password") or ""
-    jd_device = jd_config.get("device") or ""
-
-    # Calculate hostname status
-    hostnames_config = Config("Hostnames")
-    skip_login_db = DataBase("skip_login")
-    hostname_issues = get_all_hostname_issues()
-
-    working_count = 0
-    total_count = 0
-
-    radarr_required = set(get_radarr_required_hostnames())
-    radarr_ok = is_radarr_configured(shared_state)
-    sonarr_required = set(get_sonarr_required_hostnames())
-    sonarr_ok = is_sonarr_configured(shared_state)
-
-    for site_key in shared_state.values["sites"]:
-        shorthand = site_key.lower()
-        current_value = hostnames_config.get(shorthand)
-
-        # Skip unset hostnames and skipped logins
-        if not current_value:
-            continue
-        if shorthand in get_login_required_hostnames():
-            skip_val = skip_login_db.retrieve(shorthand)
-            if skip_val and str(skip_val).lower() == "true":
-                continue
-        # This hostname counts toward total
-        total_count += 1
-
-        # Check if it's working (no issues and dependencies met)
-        if shorthand in hostname_issues:
-            continue
-        if missing_arr_client_requirement(
-            shorthand, radarr_required, sonarr_required, radarr_ok, sonarr_ok
-        ):
-            continue
-        working_count += 1
-
-    for custom_key in get_custom_sources():
-        total_count += 1
-        if custom_key not in hostname_issues:
-            working_count += 1
-
+def render_overview(
+    *,
+    pending,
+    api_key,
+    jd_status,
+    jd_user,
+    jd_pass,
+    jd_device,
+    working_count,
+    total_count,
+    is_flaresolverr_skipped,
+    flaresolverr_url,
+    radarr_url,
+    radarr_api_key,
+    sonarr_url,
+    sonarr_api_key,
+    notification_settings,
+    timeout_slow_mode_settings,
+    crypters_enabled,
+    internal_address,
+    logout,
+):
     # Determine status
     if total_count == 0:
         hostname_status_class = "error"
@@ -109,42 +60,26 @@ def render_overview():
         hostname_status_class = "success"
         hostname_status_text = f"{working_count}/{total_count} sites working"
 
-    # Status bars
+    device = escape(jd_status["device_name"])
+    connection = "connected" if jd_status["connected"] else "disconnected"
     status_bars = f"""
-        <div class="status-bar">
-            <span class="status-pill {jd_status["status_class"]}"
-                  title="JDownloader Status">
-                <span class="service-name" translate="no">JDownloader</span>
-                {jd_status["status_text"].removeprefix("✅ ").removeprefix("❌ ")}
-            </span>
-            <span class="status-pill {hostname_status_class}"
-                  title="Sites status">
-                <span class="service-name" data-ui>Sites</span>
-                {hostname_status_text}
-            </span>
-        </div>
+        <dl class="service-health">
+            <div class="{"success" if jd_status["connected"] else "error"}">
+                <dt translate="no">JDownloader</dt>
+                <dd><span translate="no">{device}</span> <span data-ui>{connection}</span></dd>
+            </div>
+            <div class="{hostname_status_class}">
+                <dt>Sites</dt>
+                <dd data-ui>{hostname_status_text}</dd>
+            </div>
+        </dl>
     """
-
-    # FlareSolverr status
-    skip_flaresolverr_db = DataBase("skip_flaresolverr")
-    is_flaresolverr_skipped = skip_flaresolverr_db.retrieve("skipped")
-    flaresolverr_url = Config("FlareSolverr").get("url") or ""
-
-    # Radarr settings
-    radarr_config = Config("Radarr")
-    radarr_url = radarr_config.get("url") or ""
-    radarr_api_key = radarr_config.get("api_key") or ""
-
-    # Sonarr settings
-    sonarr_config = Config("Sonarr")
-    sonarr_url = sonarr_config.get("url") or ""
-    sonarr_api_key = sonarr_config.get("api_key") or ""
 
     flaresolverr_warning = ""
     if is_flaresolverr_skipped:
         flaresolverr_warning = """
-        <div class="alert alert-warning" style="margin-bottom: 15px; padding: 10px;">
-            <span style="font-size: 0.9em;">⚠️ flaresolverr-next setup was skipped. Some sites may not work.</span>
+        <div class="alert alert-warning">
+            <span>flaresolverr-next setup was skipped. Some sites may not work.</span>
         </div>
         """
 
@@ -156,7 +91,6 @@ def render_overview():
         for notification_type in get_user_configurable_notification_types()
     ]
 
-    notification_settings = shared_state.values.get("notification_settings", {})
     notification_toggles = notification_settings.get("toggles")
     if not isinstance(notification_toggles, dict):
         notification_toggles = {provider: {} for provider in NOTIFICATION_PROVIDERS}
@@ -184,7 +118,6 @@ def render_overview():
         }
         for timeout_key, timeout_data in TIMEOUT_SLOW_MODE_DEFINITIONS.items()
     }
-    timeout_slow_mode_settings = shared_state.values.get("timeout_slow_mode", {})
     if not isinstance(timeout_slow_mode_settings, dict):
         timeout_slow_mode_settings = {}
 
@@ -249,7 +182,6 @@ def render_overview():
         + "</div>"
     )
 
-    crypters_enabled = shared_state.values.get("crypters_enabled") or {}
     link_protection_cells = [
         '<div class="notification-toggle-header">Crypter</div>',
         '<div class="notification-toggle-header toggle-cell">Enabled</div>',
@@ -281,8 +213,6 @@ def render_overview():
         "link_protection_keys": link_protection_keys_data,
     }
     info = f"""
-    <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
-
     <h2 class="overview">Overview</h2>
     <a id="captcha-action" href="/captcha" {"hidden" if not pending else ""}>
         {icon("captcha")}<strong data-ui>CAPTCHA required</strong>
@@ -300,12 +230,12 @@ def render_overview():
         <details id="apiDetails">
             <summary id="apiSummary">{icon("api")}<span data-ui>API</span></summary>
             <div class="api-settings">
-                <p class="api-hint">Use these settings for <strong>Newznab Indexer</strong> and <strong>SABnzbd Download Client</strong> in Radarr/Sonarr</p>
+                <p class="api-hint">In Radarr or Sonarr, use these settings for both the Newznab indexer and the SABnzbd download client.</p>
 
                 <div class="input-group">
                     <label>URL</label>
                     <div class="input-row">
-                        <input id="urlInput" type="text" readonly value="{escape(str(shared_state.values["internal_address"]))}" />
+                        <input id="urlInput" type="text" readonly value="{escape(str(internal_address))}" />
                         <button id="copyUrl" type="button">Copy</button>
                     </div>
                 </div>
@@ -319,21 +249,20 @@ def render_overview():
                     </div>
                 </div>
 
-                <p style="margin-top: 15px;">
-                    {render_button("Regenerate API Key", "secondary", {"onclick": "confirmRegenerateApiKey()"})}
+                <p class="settings-action">
+                    <button type="button" class="btn-secondary" id="confirmRegenerateApiKey">Regenerate API Key</button>
                 </p>
 
                 <div class="timeout-slow-mode-section">
                     <label class="timeout-slow-mode-heading">Timeouts</label>
                     <p class="api-hint">
-                        By default, Quasarr uses strict request timeouts so manual searches stay within a reasonable timeframe.
-                        Enable slow mode only if you are willing to wait longer on slow sites.
+                        Slow mode gives a site more time to respond. Manual searches may take longer.
                     </p>
                     <div class="notification-toggle-list">
                         {timeout_slow_mode_rows}
                     </div>
-                    <div id="timeout-slow-mode-status" class="notification-status"></div>
-                    <p class="timeout-slow-mode-actions">{render_button("Save Timeout Settings", "primary", {"onclick": "saveTimeoutSlowModeSettings()", "type": "button", "id": "timeoutSlowModeSaveBtn"})}</p>
+                    <div id="timeout-slow-mode-status" class="settings-status" role="status"></div>
+                    <p class="timeout-slow-mode-actions"><button type="button" class="btn-primary" id="timeoutSlowModeSaveBtn">Save Timeout Settings</button></p>
                 </div>
             </div>
         </details>
@@ -358,20 +287,20 @@ def render_overview():
                             <input type="password" id="jd-pass" placeholder="Password" value="{escape(str(jd_pass))}">
                         </div>
                     </div>
-                    <div id="jd-status" style="margin-bottom: 10px; font-size: 0.9em; min-height: 1.2em;"></div>
-                    <p>{render_button("Verify Credentials", "primary", {"onclick": "verifyJDCredentials()"})}</p>
+                    <div id="jd-status" class="settings-status" role="status"></div>
+                    <p><button type="button" class="btn-primary" id="verifyJDCredentials">Verify Credentials</button></p>
                 </div>
 
-                <div id="jd-device-section" style="display:none; margin-top: 15px; border-top: 1px solid var(--card-border, #dee2e6); padding-top: 15px;">
+                <div id="jd-device-section" hidden>
                     <input type="hidden" id="jd-current-device" value="{escape(str(jd_device))}">
                     <div class="input-group">
                         <label>Select Instance</label>
                         <div class="input-row">
-                            <select id="jd-device-select" style="flex:1; padding:8px; border-radius:4px; border:1px solid var(--input-border, #ced4da); background:var(--input-bg, #e9ecef); color:var(--fg-color, #212529);"></select>
+                            <select id="jd-device-select" translate="no"></select>
                         </div>
                     </div>
-                    <div id="jd-save-status" style="margin-bottom: 10px; font-size: 0.9em; min-height: 1.2em;"></div>
-                    <p>{render_button("Save", "primary", {"onclick": "saveJDSettings()"})}</p>
+                    <div id="jd-save-status" class="settings-status" role="status"></div>
+                    <p><button type="button" class="btn-primary" id="saveJDSettings">Save</button></p>
                 </div>
             </div>
         </details>
@@ -387,7 +316,7 @@ def render_overview():
                     must be running and reachable to Quasarr for some sites to work.
                 </p>
 
-                <form action="/api/flaresolverr" method="post" onsubmit="return handleFlareSolverrSubmit(this)">
+                <form action="/api/flaresolverr" method="post" data-setup>
                     <div class="input-group">
                         <label for="fsUrl">URL</label>
                         <div class="input-row">
@@ -409,7 +338,7 @@ def render_overview():
                 </p>
 
                 <div class="notification-provider-card">
-                    <h4>🎬 Radarr</h4>
+                    <h4>Radarr</h4>
                     <p class="api-hint">Look up movie metadata via Radarr's API.</p>
                     <div class="input-group">
                         <label for="radarrUrl">URL</label>
@@ -423,15 +352,15 @@ def render_overview():
                             <input type="password" id="radarrApiKey" placeholder="Radarr API key" value="{escape(str(radarr_api_key))}">
                         </div>
                     </div>
-                    <div id="radarr-save-status" class="notification-status"></div>
+                    <div id="radarr-save-status" class="settings-status" role="status"></div>
                     <p>
-                        {render_button("Save Radarr Settings", "primary", {"onclick": "saveRadarrSettings()", "type": "button", "id": "radarrSaveBtn"})}
-                        {render_button("Clear", "secondary", {"onclick": "confirmClearRadarrSettings()", "type": "button", "id": "radarrClearBtn"})}
+                        <button type="button" class="btn-primary" id="radarrSaveBtn">Save Radarr Settings</button>
+                        <button type="button" class="btn-secondary" id="radarrClearBtn">Clear</button>
                     </p>
                 </div>
 
                 <div class="notification-provider-card">
-                    <h4>📺 Sonarr</h4>
+                    <h4>Sonarr</h4>
                     <p class="api-hint">Look up series metadata via Sonarr's API.</p>
                     <div class="input-group">
                         <label for="sonarrUrl">URL</label>
@@ -445,10 +374,10 @@ def render_overview():
                             <input type="password" id="sonarrApiKey" placeholder="Sonarr API key" value="{escape(str(sonarr_api_key))}">
                         </div>
                     </div>
-                    <div id="sonarr-save-status" class="notification-status"></div>
+                    <div id="sonarr-save-status" class="settings-status" role="status"></div>
                     <p>
-                        {render_button("Save Sonarr Settings", "primary", {"onclick": "saveSonarrSettings()", "type": "button", "id": "sonarrSaveBtn"})}
-                        {render_button("Clear", "secondary", {"onclick": "confirmClearSonarrSettings()", "type": "button", "id": "sonarrClearBtn"})}
+                        <button type="button" class="btn-primary" id="sonarrSaveBtn">Save Sonarr Settings</button>
+                        <button type="button" class="btn-secondary" id="sonarrClearBtn">Clear</button>
                     </p>
                 </div>
             </div>
@@ -463,10 +392,10 @@ def render_overview():
                     {link_protection_rows}
                 </div>
                 <p class="api-hint setting-row-hint">
-                    If a crypter stops working, switch it off here. New grabs that only have links from it will fail, so *arr can try another release. Packages already waiting for a CAPTCHA stay in the queue.
+                    If you disable a crypter, your apps can try another release when all links use that crypter. Packages already waiting for a CAPTCHA stay in the queue.
                 </p>
-                <div id="crypter-status" class="notification-status"></div>
-                <p>{render_button("Save Kill Switches", "primary", {"onclick": "saveCrypterSettings()", "type": "button", "id": "crypterSaveBtn"})}</p>
+                <div id="crypter-status" class="settings-status" role="status"></div>
+                <p><button type="button" class="btn-primary" id="crypterSaveBtn">Save Kill Switches</button></p>
             </div>
         </details>
     </div>
@@ -476,7 +405,7 @@ def render_overview():
             <summary id="notificationsSummary">{icon("notifications")}<span data-ui>Notifications</span></summary>
             <div class="api-settings">
                 <p class="api-hint">
-                    It is recommended to configure one provider below for an optimal user experience.
+                    Choose where to receive notifications.
                 </p>
 
                 <div class="notification-provider-card">
@@ -490,8 +419,8 @@ def render_overview():
                     <div class="notification-toggle-list">
                         {discord_toggle_rows}
                     </div>
-                    <div id="notification-discord-status" class="notification-status"></div>
-                    <p>{render_button("Send Discord Test", "secondary", {"onclick": "sendNotificationTest('discord')", "type": "button"})}</p>
+                    <div id="notification-discord-status" class="settings-status" role="status"></div>
+                    <p>{render_button("Send Discord Test", "secondary", {"data-test-provider": "discord", "type": "button"})}</p>
                 </div>
 
                 <div class="notification-provider-card">
@@ -511,8 +440,8 @@ def render_overview():
                     <div class="notification-toggle-list">
                         {telegram_toggle_rows}
                     </div>
-                    <div id="notification-telegram-status" class="notification-status"></div>
-                    <p>{render_button("Send Telegram Test", "secondary", {"onclick": "sendNotificationTest('telegram')", "type": "button"})}</p>
+                    <div id="notification-telegram-status" class="settings-status" role="status"></div>
+                    <p>{render_button("Send Telegram Test", "secondary", {"data-test-provider": "telegram", "type": "button"})}</p>
                 </div>
 
                 <div class="notification-provider-card">
@@ -532,12 +461,12 @@ def render_overview():
                     <div class="notification-toggle-list">
                         {pushover_toggle_rows}
                     </div>
-                    <div id="notification-pushover-status" class="notification-status"></div>
-                    <p>{render_button("Send Pushover Test", "secondary", {"onclick": "sendNotificationTest('pushover')", "type": "button"})}</p>
+                    <div id="notification-pushover-status" class="settings-status" role="status"></div>
+                    <p>{render_button("Send Pushover Test", "secondary", {"data-test-provider": "pushover", "type": "button"})}</p>
                 </div>
 
-                <div id="notification-save-status" class="notification-status"></div>
-                <p>{render_button("Save Notification Settings", "primary", {"onclick": "saveNotificationSettings()", "type": "button", "id": "notificationSaveBtn"})}</p>
+                <div id="notification-save-status" class="settings-status" role="status"></div>
+                <p><button type="button" class="btn-primary" id="notificationSaveBtn">Save Notification Settings</button></p>
             </div>
         </details>
     </div>
@@ -557,5 +486,5 @@ def render_overview():
     <script src="/static/settings.js"></script>
     """
     # Add logout link for form auth
-    logout_html = '<a href="/logout">Logout</a>' if show_logout_link() else ""
+    logout_html = '<a href="/logout">Logout</a>' if logout else ""
     return render_centered_html(info, footer_content=logout_html)

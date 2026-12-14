@@ -5,7 +5,6 @@
 import base64
 import hashlib
 import hmac
-import html
 import json
 import os
 import secrets
@@ -15,10 +14,9 @@ from urllib.parse import urlsplit
 
 from bottle import abort, redirect, request, response
 
-import quasarr.providers.html_images as images
 from quasarr.providers.version import get_version
 from quasarr.storage.config import Config
-from quasarr.web import HEAD, HEADER
+from quasarr.web.login import render_login
 
 # Auth configuration from environment
 _AUTH_USER = os.environ.get("USER", "")
@@ -209,95 +207,8 @@ def _normalize_next_url(next_url):
 
 def _render_login_page(error=None):
     """Render login form page using Quasarr styling."""
-    error_html = (
-        f'<p style="color: #dc3545; margin-bottom: 1rem;"><b>{html.escape(str(error))}</b></p>'
-        if error
-        else ""
-    )
-    next_url = html.escape(
-        _normalize_next_url(request.query.get("next", "/")), quote=True
-    )
-
-    # Inline the centered HTML to avoid circular import
-    return f'''<!doctype html><html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Quasarr - Login</title>
-        <link rel="icon" href="{images.favicon}" type="image/webp">
-        <style>
-            :root {{
-                --bg-color: #ffffff;
-                --fg-color: #212529;
-                --card-bg: #ffffff;
-                --card-shadow: rgba(0, 0, 0, 0.1);
-                --primary: #0d6efd;
-                --secondary: #6c757d;
-                --spacing: 1rem;
-            }}
-            @media (prefers-color-scheme: dark) {{
-                :root {{
-                    --bg-color: #181a1b;
-                    --fg-color: #f1f1f1;
-                    --card-bg: #242526;
-                    --card-shadow: rgba(0, 0, 0, 0.5);
-                }}
-            }}
-            *, *::before, *::after {{ box-sizing: border-box; }}
-            html, body {{
-                margin: 0; padding: 0; width: 100%; height: 100%;
-                background-color: var(--bg-color); color: var(--fg-color);
-                font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-                line-height: 1.6; display: flex; flex-direction: column; min-height: 100vh;
-            }}
-            .outer {{ flex: 1; display: flex; justify-content: center; align-items: center; padding: var(--spacing); }}
-            .inner {{
-                background-color: var(--card-bg); border-radius: 1rem;
-                box-shadow: 0 0.5rem 1.5rem var(--card-shadow);
-                padding: calc(var(--spacing) * 2); text-align: center; width: 100%; max-width: 400px;
-            }}
-            .logo {{ height: 64px; width: 64px; vertical-align: middle; margin-right: 0.5rem; filter: invert(1); }}
-            @media (prefers-color-scheme: dark) {{
-                .logo {{ filter: none; }}
-            }}
-            h1 {{ margin: 0 0 1rem 0; font-size: 1.75rem; }}
-            h2 {{ margin: 0 0 1.5rem 0; font-size: 1.25rem; font-weight: 500; }}
-            label {{ display: block; text-align: left; margin-bottom: 0.25rem; font-weight: 500; }}
-            input[type="text"], input[type="password"] {{
-                width: 100%; padding: 0.5rem; margin-bottom: 1rem;
-                border: 1px solid var(--secondary); border-radius: 0.5rem;
-                font-size: 1rem; background: var(--card-bg); color: var(--fg-color);
-            }}
-            .btn-primary {{
-                background-color: var(--primary); color: #fff; border: 1.5px solid #0856c7;
-                padding: 0.5rem 1.5rem; font-size: 1rem; border-radius: 0.5rem;
-                font-weight: 500; cursor: pointer; width: 100%;
-            }}
-            .btn-primary:hover {{ background-color: #0b5ed7; }}
-            footer {{ text-align: center; font-size: 0.75rem; color: var(--secondary); padding: 0.5rem 0; }}
-        </style>
-    {HEAD}
-    </head>
-    <body class="login">
-        {HEADER}
-        <div class="outer">
-            <div class="inner">
-                <h1><img src="{images.logo}" class="logo" alt="Quasarr"/>Quasarr</h1>
-                <h2>Sign in</h2>
-                {error_html}
-                <form method="post" action="/login">
-                    <input type="hidden" name="next" value="{next_url}">
-                    <label for="username">Username</label>
-                    <input type="text" id="username" name="username" autocomplete="username" required>
-                    <label for="password">Password</label>
-                    <input type="password" id="password" name="password" autocomplete="current-password" required>
-                    <button type="submit" class="btn-primary">Login</button>
-                </form>
-            </div>
-        </div>
-        <footer>Quasarr v.{get_version()}</footer>
-    </body>
-    </html>'''
+    next_url = _normalize_next_url(request.query.get("next", "/"))
+    return render_login(next_url, error, get_version())
 
 
 def _handle_login_post():

@@ -1,14 +1,7 @@
-window.QUASARR_API_KEY = JSON.parse(document.getElementById('browser-key').textContent);
+const browserKey = JSON.parse(document.getElementById('browser-key').textContent);
 
 document.addEventListener('DOMContentLoaded', function() {
-    const h1 = document.querySelector('h1');
-    if (h1) {
-        h1.onclick = function() {
-            window.location.href = '/';
-        };
-    }
-
-    if (window.QUASARR_API_KEY) {
+    if (browserKey) {
         document.querySelectorAll('form[action^="/api"]').forEach(function(form) {
             if (form.querySelector('input[name="apikey"]')) {
                 return;
@@ -17,68 +10,73 @@ document.addEventListener('DOMContentLoaded', function() {
             const input = document.createElement('input');
             input.type = 'hidden';
             input.name = 'apikey';
-            input.value = window.QUASARR_API_KEY;
+            input.value = browserKey;
             form.appendChild(input);
         });
     }
 });
 
 function quasarrApiFetch(path, options) {
-    const requestOptions = options ? { ...options } : {};
+    const url = new URL(path, location.href);
+    if (url.origin !== location.origin) throw new TypeError('Expected a local Quasarr endpoint');
+    const requestOptions = {...options, mode: 'same-origin'};
     const headers = new Headers(requestOptions.headers || {});
 
-    if (window.QUASARR_API_KEY && !headers.has('X-API-Key')) {
-        headers.set('X-API-Key', window.QUASARR_API_KEY);
+    if (browserKey && !headers.has('X-API-Key')) {
+        headers.set('X-API-Key', browserKey);
     }
 
     requestOptions.headers = headers;
-    return fetch(path, requestOptions);
+    return fetch(url, requestOptions);
 }
-function showModal(title, content, buttonsHtml) {
-    let overlay = document.getElementById('global-modal-overlay');
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'global-modal-overlay';
-        overlay.className = 'status-modal-overlay';
-        overlay.innerHTML = `
-            <div class="status-modal">
-                <h3 id="global-modal-title"></h3>
-                <div id="global-modal-content"></div>
-                <div class="btn-row" id="global-modal-buttons"></div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
+// Build dialogs from text and DOM nodes. Callers never pass executable markup.
+function uiNode(tag, className = '', text = '') {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = text;
+    return node;
+}
 
-        overlay.addEventListener('click', function(e) {
-            if (e.target === overlay) closeModal();
-        });
-    }
+function modalButton(text, handler = closeModal, style = 'secondary', id = '') {
+    const button = uiNode('button', 'btn-' + style, text);
+    if (id) button.id = id;
+    button.type = 'button';
+    button.addEventListener('click', handler);
+    return button;
+}
 
-    document.getElementById('global-modal-title').textContent = title;
-    const panel = document.getElementById('global-modal-content');
-    if (content instanceof Node) panel.replaceChildren(content);
-    else panel.innerHTML = content;
-
-    let btns = buttonsHtml || '<button class="btn-secondary" onclick="closeModal()">Close</button>';
-    document.getElementById('global-modal-buttons').innerHTML = btns;
-
-    // Small timeout to allow CSS transition
-    requestAnimationFrame(() => {
-        overlay.classList.add('active');
-    });
+function showModal(title, content, buttons = [modalButton('Close')]) {
+    closeModal();
+    const dialog = uiNode('dialog', 'status-modal');
+    dialog.id = 'global-modal-overlay';
+    dialog.setAttribute('aria-labelledby', 'global-modal-title');
+    const heading = uiNode('h3', '', title);
+    heading.id = 'global-modal-title';
+    const panel = uiNode('div');
+    panel.id = 'global-modal-content';
+    panel.append(content);
+    const actions = uiNode('div', 'btn-row');
+    actions.id = 'global-modal-buttons';
+    actions.append(...buttons);
+    dialog.append(heading, panel, actions);
+    dialog.onclick = event => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    };
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    return dialog;
 }
 
 function closeModal() {
-    const overlay = document.getElementById('global-modal-overlay');
-    if (overlay) {
-        overlay.classList.remove('active');
-        setTimeout(() => {
-            if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-        }, 200);
+    const dialog = document.getElementById('global-modal-overlay');
+    if (dialog) {
+        dialog.close();
+        dialog.remove();
     }
-}
-function showMessage(title, text, buttons) {
-    showModal(title, document.createTextNode(text), buttons);
 }
 
 function submitBrowserAction(path, title = '') {

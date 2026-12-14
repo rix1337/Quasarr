@@ -1,3 +1,22 @@
+(() => {
+    const toggle = document.querySelector('.menu-toggle');
+    if (!toggle) return;
+    const bar = toggle.closest('header');
+    const expanded = () => toggle.getAttribute('aria-expanded') === 'true';
+    const setOpen = value => toggle.setAttribute('aria-expanded', String(value));
+    toggle.addEventListener('click', () => setOpen(!expanded()));
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && expanded() && toggle.offsetWidth) {
+            setOpen(false);
+            toggle.focus();
+        }
+    });
+    document.addEventListener('click', event => {
+        if (!bar.contains(event.target)) setOpen(false);
+    });
+    window.matchMedia('(max-width: 920px)').addEventListener('change', () => setOpen(false));
+})();
+
 // Keep the original forms mounted as the viewport changes, including unsaved edits.
 (() => {
     const menu = document.getElementById('settings-menu');
@@ -69,13 +88,22 @@
 (() => {
     const badge = document.getElementById('captcha-badge');
     if (!badge) return;
+    const shortcut = document.querySelector('.queue-shortcut');
     const action = document.getElementById('captcha-action');
+    const empty = document.getElementById('queue-empty');
     let timer, pending = false;
     function display(count) {
         if (!Number.isSafeInteger(count) || count < 0) return;
         const text = String(count);
         if (badge.textContent !== text) badge.textContent = text;
         badge.hidden = count === 0;
+        const mobileCount = shortcut.querySelector('.captcha-count');
+        if (mobileCount.textContent !== text) mobileCount.textContent = text;
+        shortcut.hidden = count === 0;
+        if (empty) {
+            empty.hidden = count > 0;
+            document.getElementById('queue-arrived').hidden = count === 0;
+        }
         if (action) {
             action.querySelector('.captcha-count').textContent = text;
             action.hidden = count === 0;
@@ -83,7 +111,7 @@
     }
     async function refresh() {
         clearTimeout(timer);
-        if (document.hidden || pending || !window.QUASARR_API_KEY) return;
+        if (document.hidden || pending || !browserKey) return;
         pending = true;
         const controller = new AbortController();
         const abort = setTimeout(() => controller.abort(), 10000);
@@ -104,6 +132,6 @@
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     if (action) {
         display(Number(action.querySelector('.captcha-count').textContent));
-        if (window.QUASARR_API_KEY) timer = setTimeout(refresh, 30000);
+        if (browserKey) timer = setTimeout(refresh, 30000);
     } else refresh();
 })();

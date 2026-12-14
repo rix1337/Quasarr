@@ -4,7 +4,9 @@
 
 from html import escape
 
-from quasarr.providers.html_templates import json_for_script
+import quasarr.providers.html_images as images
+from quasarr.providers.html_templates import render_centered_html
+from quasarr.web.layout import json_for_script
 
 
 def _chart(chart_id, label, empty, days, series, meta, details=None):
@@ -78,3 +80,36 @@ def render_history_charts(history):
     <h3>🌐 Sites</h3>{issues}
     <script src="/static/history.js"></script>
     """
+
+
+def render_statistics(history, has_errors):
+    report_button = ""
+    if has_errors:
+        report_button = '<a href="/statistics/report-site-errors" target="_blank" rel="noopener">Report site errors</a>'
+
+    stats_html = f"""
+    <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
+    <h2>Statistics</h2>
+    <div class="stats-container">
+        {render_history_charts(history)}
+    </div>
+
+    <p>
+        <a href="/">Back</a>
+        {report_button}
+    </p>
+
+
+    """
+
+    return render_centered_html(stats_html)
+
+
+def no_site_errors(version):
+    return render_centered_html(
+        f"""
+    <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
+    <p>No site errors logged by v{escape(version)}.</p>
+    <p><a href="/statistics">Back</a></p>
+    """
+    )

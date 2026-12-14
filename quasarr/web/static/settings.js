@@ -75,114 +75,85 @@ function confirmRegenerateApiKey() {
     showModal(
         'Regenerate API Key?',
         'Are you sure you want to regenerate the API Key? This will invalidate the current key.',
-        `<button class="btn-secondary" onclick="closeModal()">Cancel</button>
-         <button class="btn-primary" onclick="submitBrowserAction('/regenerate-api-key')">Regenerate</button>`
+        [modalButton('Cancel'), modalButton('Regenerate', () => submitBrowserAction('/regenerate-api-key'), 'primary')]
     );
 }
 
-function handleFlareSolverrSubmit(form) {
-    var btn = document.getElementById('fsSubmitBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-    return true;
+function setStatus(id, message, state = 'pending') {
+    const element = document.getElementById(id);
+    element.dataset.state = state;
+    setMessage(element, message);
 }
 
-function verifyJDCredentials() {
-    var user = document.getElementById('jd-user').value;
-    var pass = document.getElementById('jd-pass').value;
-    var statusDiv = document.getElementById('jd-status');
+const deviceSection = document.getElementById('jd-device-section');
+const jdUser = document.getElementById('jd-user');
+const jdPass = document.getElementById('jd-pass');
 
-    statusDiv.textContent = 'Verifying...';
-    statusDiv.style.color = 'var(--text-muted, #666)';
+function resetVerification() {
+    deviceSection.hidden = true;
+    setStatus('jd-status', '');
+    setStatus('jd-save-status', '');
+}
+jdUser.addEventListener('input', resetVerification);
+jdPass.addEventListener('input', resetVerification);
 
-    quasarrApiFetch('/api/jdownloader/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user: user, pass: pass })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            var select = document.getElementById('jd-device-select');
-            select.innerHTML = '';
-            var currentDevice = document.getElementById('jd-current-device').value;
-            data.devices.forEach(device => {
-                var opt = document.createElement('option');
-                opt.value = device;
-                opt.textContent = device;
-                if (device === currentDevice) {
-                    opt.selected = true;
-                }
-                select.appendChild(opt);
-            });
-
-            document.getElementById('jd-device-section').style.display = 'block';
-            statusDiv.textContent = '✅ Credentials verified';
-            statusDiv.style.color = 'var(--status-success-color, #2e7d32)';
-        } else {
-            statusDiv.textContent = '❌ ' + (data.message || 'Verification failed');
-            statusDiv.style.color = 'var(--status-error-color, #c62828)';
-            document.getElementById('jd-device-section').style.display = 'none';
+async function verifyJDCredentials() {
+    const user = jdUser.value;
+    const pass = jdPass.value;
+    const button = document.getElementById('verifyJDCredentials');
+    button.disabled = true;
+    resetVerification();
+    setStatus('jd-status', 'Verifying...');
+    try {
+        const response = await quasarrApiFetch('/api/jdownloader/verify', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({user, pass})
+        });
+        const data = await response.json();
+        if (jdUser.value !== user || jdPass.value !== pass) return;
+        if (!data.success) {
+            setStatus('jd-status', data.message || 'Verification failed', 'error');
+            return;
         }
-    })
-    .catch(error => {
-        statusDiv.textContent = '❌ Error: ' + error.message;
-        statusDiv.style.color = 'var(--status-error-color, #c62828)';
-    });
+        const current = document.getElementById('jd-current-device').value;
+        const select = document.getElementById('jd-device-select');
+        select.replaceChildren(...data.devices.map(name => new Option(name, name, false, name === current)));
+        deviceSection.hidden = false;
+        setStatus('jd-status', 'Credentials verified', 'success');
+    } catch (error) {
+        if (jdUser.value === user && jdPass.value === pass) setStatus('jd-status', error.message, 'error');
+    } finally {
+        button.disabled = false;
+    }
 }
 
-function saveJDSettings() {
-    var user = document.getElementById('jd-user').value;
-    var pass = document.getElementById('jd-pass').value;
-    var device = document.getElementById('jd-device-select').value;
-    var statusDiv = document.getElementById('jd-save-status');
-
-    statusDiv.textContent = 'Saving...';
-    statusDiv.style.color = 'var(--text-muted, #666)';
-
-    quasarrApiFetch('/api/jdownloader/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user: user, pass: pass, device: device })
-    })
-    .then(response => response.json())
-    .then(data => {
+async function saveJDSettings() {
+    const button = document.getElementById('saveJDSettings');
+    const device = document.getElementById('jd-device-select').value;
+    button.disabled = true;
+    setStatus('jd-save-status', 'Saving...');
+    try {
+        const response = await quasarrApiFetch('/api/jdownloader/save', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({user: jdUser.value, pass: jdPass.value, device})
+        });
+        const data = await response.json();
+        setStatus('jd-save-status', data.message, data.success ? 'success' : 'error');
         if (data.success) {
-            statusDiv.textContent = '✅ ' + data.message;
-            statusDiv.style.color = 'var(--status-success-color, #2e7d32)';
-            setTimeout(function() {
-                window.location.reload();
-            }, 1000);
-        } else {
-            statusDiv.textContent = '❌ ' + data.message;
-            statusDiv.style.color = 'var(--status-error-color, #c62828)';
+            setTimeout(() => window.location.reload(), 1500);
+            return;
         }
-    })
-    .catch(error => {
-        statusDiv.textContent = '❌ Error: ' + error.message;
-        statusDiv.style.color = 'var(--status-error-color, #c62828)';
-    });
+    } catch (error) {
+        setStatus('jd-save-status', error.message, 'error');
+    }
+    button.disabled = false;
 }
 
 var notificationCases = settingsConfig.notification_cases;
 var timeoutSlowModeKeys = settingsConfig.timeout_slow_mode_keys;
 var timeoutSlowModeDefinitions = settingsConfig.timeout_slow_mode_definitions;
-
-function setNotificationStatus(elementId, message, isSuccess) {
-    var statusElement = document.getElementById(elementId);
-    if (!statusElement) {
-        return;
-    }
-
-    statusElement.textContent = message || '';
-    if (!message) {
-        statusElement.style.color = '';
-        return;
-    }
-
-    statusElement.style.color = isSuccess
-        ? 'var(--status-success-color, #2e7d32)'
-        : 'var(--status-error-color, #c62828)';
-}
 
 function collectNotificationPayload() {
     var payload = {
@@ -211,7 +182,7 @@ function collectNotificationPayload() {
 
 async function persistNotificationSettings(showSuccessMessage) {
     var saveButton = document.getElementById('notificationSaveBtn');
-    setNotificationStatus('notification-save-status', 'Saving notification settings...', true);
+    setStatus('notification-save-status', 'Saving notification settings...');
 
     if (saveButton) {
         saveButton.disabled = true;
@@ -231,14 +202,14 @@ async function persistNotificationSettings(showSuccessMessage) {
         }
 
         if (showSuccessMessage) {
-            setNotificationStatus('notification-save-status', '✅ ' + data.message, true);
+            setStatus('notification-save-status', data.message, 'success');
         } else {
-            setNotificationStatus('notification-save-status', '', true);
+            setStatus('notification-save-status', '');
         }
 
         return { success: true, data: data };
     } catch (error) {
-        setNotificationStatus('notification-save-status', '❌ ' + error.message, false);
+        setStatus('notification-save-status', error.message, 'error');
         return { success: false, error: error.message };
     } finally {
         if (saveButton) {
@@ -255,15 +226,15 @@ async function saveNotificationSettings() {
 async function sendNotificationTest(provider) {
     var statusId = 'notification-' + provider + '-status';
 
-    setNotificationStatus(statusId, 'Saving settings before test...', true);
+    setStatus(statusId, 'Saving settings before test...');
 
     var saveResult = await persistNotificationSettings(false);
     if (!saveResult.success) {
-        setNotificationStatus(statusId, '❌ Save failed. Fix settings and retry.', false);
+        setStatus(statusId, 'Save failed. Fix settings and retry.', 'error');
         return;
     }
 
-    setNotificationStatus(statusId, 'Sending test message...', true);
+    setStatus(statusId, 'Sending test message...');
 
     try {
         var response = await quasarrApiFetch('/api/notifications/test', {
@@ -277,9 +248,9 @@ async function sendNotificationTest(provider) {
             throw new Error(data.message || 'Failed to send test message');
         }
 
-        setNotificationStatus(statusId, '✅ ' + data.message, true);
+        setStatus(statusId, data.message, 'success');
     } catch (error) {
-        setNotificationStatus(statusId, '❌ ' + error.message, false);
+        setStatus(statusId, error.message, 'error');
     }
 }
 
@@ -287,7 +258,7 @@ async function saveRadarrSettings() {
     var saveButton = document.getElementById('radarrSaveBtn');
     var urlInput = document.getElementById('radarrUrl');
     var apiKeyInput = document.getElementById('radarrApiKey');
-    setNotificationStatus('radarr-save-status', 'Saving Radarr settings...', true);
+    setStatus('radarr-save-status', 'Saving Radarr settings...');
 
     if (saveButton) {
         saveButton.disabled = true;
@@ -307,9 +278,9 @@ async function saveRadarrSettings() {
         if (!response.ok || !data.success) {
             throw new Error(data.message || 'Failed to save Radarr settings');
         }
-        setNotificationStatus('radarr-save-status', '✅ ' + data.message, true);
+        setStatus('radarr-save-status', data.message, 'success');
     } catch (error) {
-        setNotificationStatus('radarr-save-status', '❌ ' + error.message, false);
+        setStatus('radarr-save-status', error.message, 'error');
     } finally {
         if (saveButton) {
             saveButton.disabled = false;
@@ -322,8 +293,7 @@ function confirmClearRadarrSettings() {
     showModal(
         'Clear Radarr Settings?',
         'This removes the saved Radarr URL and API key. Sites that require Radarr will stop working until you configure it again.',
-        `<button class="btn-secondary" onclick="closeModal()">Cancel</button>
-         <button class="btn-primary" onclick="closeModal(); clearRadarrSettings();">Clear</button>`
+        [modalButton('Cancel'), modalButton('Clear', () => { closeModal(); clearRadarrSettings(); }, 'primary')]
     );
 }
 
@@ -332,7 +302,7 @@ async function clearRadarrSettings() {
     var saveButton = document.getElementById('radarrSaveBtn');
     var urlInput = document.getElementById('radarrUrl');
     var apiKeyInput = document.getElementById('radarrApiKey');
-    setNotificationStatus('radarr-save-status', 'Clearing Radarr settings...', true);
+    setStatus('radarr-save-status', 'Clearing Radarr settings...');
 
     if (clearButton) {
         clearButton.disabled = true;
@@ -352,9 +322,9 @@ async function clearRadarrSettings() {
         }
         if (urlInput) { urlInput.value = ''; }
         if (apiKeyInput) { apiKeyInput.value = ''; }
-        setNotificationStatus('radarr-save-status', '✅ Radarr settings cleared', true);
+        setStatus('radarr-save-status', 'Radarr settings cleared', 'success');
     } catch (error) {
-        setNotificationStatus('radarr-save-status', '❌ ' + error.message, false);
+        setStatus('radarr-save-status', error.message, 'error');
     } finally {
         if (clearButton) {
             clearButton.disabled = false;
@@ -368,7 +338,7 @@ async function saveSonarrSettings() {
     var saveButton = document.getElementById('sonarrSaveBtn');
     var urlInput = document.getElementById('sonarrUrl');
     var apiKeyInput = document.getElementById('sonarrApiKey');
-    setNotificationStatus('sonarr-save-status', 'Saving Sonarr settings...', true);
+    setStatus('sonarr-save-status', 'Saving Sonarr settings...');
 
     if (saveButton) {
         saveButton.disabled = true;
@@ -388,9 +358,9 @@ async function saveSonarrSettings() {
         if (!response.ok || !data.success) {
             throw new Error(data.message || 'Failed to save Sonarr settings');
         }
-        setNotificationStatus('sonarr-save-status', '✅ ' + data.message, true);
+        setStatus('sonarr-save-status', data.message, 'success');
     } catch (error) {
-        setNotificationStatus('sonarr-save-status', '❌ ' + error.message, false);
+        setStatus('sonarr-save-status', error.message, 'error');
     } finally {
         if (saveButton) {
             saveButton.disabled = false;
@@ -403,8 +373,7 @@ function confirmClearSonarrSettings() {
     showModal(
         'Clear Sonarr Settings?',
         'This removes the saved Sonarr URL and API key. Sites that require Sonarr will stop working until you configure it again.',
-        `<button class="btn-secondary" onclick="closeModal()">Cancel</button>
-         <button class="btn-primary" onclick="closeModal(); clearSonarrSettings();">Clear</button>`
+        [modalButton('Cancel'), modalButton('Clear', () => { closeModal(); clearSonarrSettings(); }, 'primary')]
     );
 }
 
@@ -413,7 +382,7 @@ async function clearSonarrSettings() {
     var saveButton = document.getElementById('sonarrSaveBtn');
     var urlInput = document.getElementById('sonarrUrl');
     var apiKeyInput = document.getElementById('sonarrApiKey');
-    setNotificationStatus('sonarr-save-status', 'Clearing Sonarr settings...', true);
+    setStatus('sonarr-save-status', 'Clearing Sonarr settings...');
 
     if (clearButton) {
         clearButton.disabled = true;
@@ -433,9 +402,9 @@ async function clearSonarrSettings() {
         }
         if (urlInput) { urlInput.value = ''; }
         if (apiKeyInput) { apiKeyInput.value = ''; }
-        setNotificationStatus('sonarr-save-status', '✅ Sonarr settings cleared', true);
+        setStatus('sonarr-save-status', 'Sonarr settings cleared', 'success');
     } catch (error) {
-        setNotificationStatus('sonarr-save-status', '❌ ' + error.message, false);
+        setStatus('sonarr-save-status', error.message, 'error');
     } finally {
         if (clearButton) {
             clearButton.disabled = false;
@@ -485,7 +454,7 @@ function bindTimeoutSlowModePreview() {
 
 async function saveTimeoutSlowModeSettings() {
     var saveButton = document.getElementById('timeoutSlowModeSaveBtn');
-    setNotificationStatus('timeout-slow-mode-status', 'Saving timeout settings...', true);
+    setStatus('timeout-slow-mode-status', 'Saving timeout settings...');
 
     if (saveButton) {
         saveButton.disabled = true;
@@ -515,9 +484,9 @@ async function saveTimeoutSlowModeSettings() {
             });
         }
 
-        setNotificationStatus('timeout-slow-mode-status', '✅ ' + data.message, true);
+        setStatus('timeout-slow-mode-status', data.message, 'success');
     } catch (error) {
-        setNotificationStatus('timeout-slow-mode-status', '❌ ' + error.message, false);
+        setStatus('timeout-slow-mode-status', error.message, 'error');
     } finally {
         if (saveButton) {
             saveButton.disabled = false;
@@ -532,7 +501,7 @@ async function saveCrypterSettings() {
     var checkboxes = keys.map(function(key) {
         return document.getElementById('crypter-enabled-' + key);
     });
-    setNotificationStatus('crypter-status', 'Saving...', true);
+    setStatus('crypter-status', 'Saving...');
 
     if (saveButton) {
         saveButton.disabled = true;
@@ -560,9 +529,9 @@ async function saveCrypterSettings() {
         keys.forEach(function(key, index) {
             if (checkboxes[index]) checkboxes[index].checked = !!data.enabled[key];
         });
-        setNotificationStatus('crypter-status', '✅ ' + data.message, true);
+        setStatus('crypter-status', data.message, 'success');
     } catch (error) {
-        setNotificationStatus('crypter-status', '❌ ' + error.message, false);
+        setStatus('crypter-status', error.message, 'error');
     } finally {
         if (saveButton) {
             saveButton.disabled = false;
@@ -575,3 +544,17 @@ async function saveCrypterSettings() {
 }
 
 bindTimeoutSlowModePreview();
+
+document.getElementById('confirmRegenerateApiKey').addEventListener('click', () => confirmRegenerateApiKey());
+document.getElementById('timeoutSlowModeSaveBtn').addEventListener('click', () => saveTimeoutSlowModeSettings());
+document.getElementById('verifyJDCredentials').addEventListener('click', () => verifyJDCredentials());
+document.getElementById('saveJDSettings').addEventListener('click', () => saveJDSettings());
+document.getElementById('radarrSaveBtn').addEventListener('click', () => saveRadarrSettings());
+document.getElementById('radarrClearBtn').addEventListener('click', () => confirmClearRadarrSettings());
+document.getElementById('sonarrSaveBtn').addEventListener('click', () => saveSonarrSettings());
+document.getElementById('sonarrClearBtn').addEventListener('click', () => confirmClearSonarrSettings());
+document.getElementById('crypterSaveBtn').addEventListener('click', () => saveCrypterSettings());
+document.getElementById('notificationSaveBtn').addEventListener('click', () => saveNotificationSettings());
+for (const button of document.querySelectorAll('[data-test-provider]')) {
+    button.addEventListener('click', () => sendNotificationTest(button.dataset.testProvider));
+}
