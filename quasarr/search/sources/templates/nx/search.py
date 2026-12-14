@@ -15,6 +15,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -65,7 +66,12 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_MUSIC:
             stype = "audio"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         url = site_url(shared_state, self.initials, "api_feed", type=stype)
@@ -78,7 +84,7 @@ class Source(AbstractSearchSource):
             r.raise_for_status()
             feed = r.json()
         except Exception as e:
-            warn(f"Error loading feed: {e}")
+            warn(translate("Error loading feed: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
             return releases
 
@@ -141,11 +147,11 @@ class Source(AbstractSearchSource):
                     )
 
             except Exception as e:
-                warn(f"Error parsing feed: {e}")
+                warn(translate("Error parsing feed: {e}", e=e))
                 mark_hostname_issue(self.initials, "feed", e)
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -179,7 +185,12 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_MUSIC:
             valid_type = "audio"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         imdb_id = is_imdb_id(search_string)
@@ -188,7 +199,12 @@ class Source(AbstractSearchSource):
                 shared_state, imdb_id, "de", search_category
             )
             if not search_string:
-                info(f"Could not extract title from IMDb-ID {imdb_id}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id}",
+                        imdb_id=imdb_id,
+                    )
+                )
                 return releases
             search_string = html.unescape(search_string)
             if not season:
@@ -207,7 +223,7 @@ class Source(AbstractSearchSource):
             r.raise_for_status()
             feed = r.json()
         except Exception as e:
-            warn(f"Error loading search: {e}")
+            warn(translate("Error loading search: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
             return releases
 
@@ -282,7 +298,7 @@ class Source(AbstractSearchSource):
                         )
 
             except Exception as e:
-                warn(f"Error parsing search: {e}")
+                warn(translate("Error parsing search: {e}", e=e))
                 mark_hostname_issue(
                     self.initials,
                     "search",
@@ -290,7 +306,7 @@ class Source(AbstractSearchSource):
                 )
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)

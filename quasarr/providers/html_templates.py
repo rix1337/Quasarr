@@ -6,6 +6,7 @@ import json
 import time
 
 import quasarr.providers.html_images as images
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     browser_action_token,
@@ -43,7 +44,11 @@ def render_centered_html(inner_content, footer_content=""):
     if shared_state.values.get("helper_active", False):
         last_seen = shared_state.values.get("helper_last_seen", 0)
         if time.time() - last_seen > 300:
-            warn("SponsorsHelper last seen more than 5 minutes ago. Deactivating...")
+            warn(
+                translate(
+                    "SponsorsHelper last seen more than 5 minutes ago. Deactivating..."
+                )
+            )
             shared_state.update("helper_active", False)
 
     if shared_state.values.get("helper_active", False):

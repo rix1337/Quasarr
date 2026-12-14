@@ -19,6 +19,7 @@ from quasarr.downloads.sources.helpers.anime_title import (
     ReleaseInfo,
     guess_release_title,
 )
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import info
 from quasarr.providers.utils import sanitize_string
@@ -119,7 +120,11 @@ class Source(AbstractDownloadSource):
             )
             response.raise_for_status()
         except Exception as e:
-            info(f"Could not load release page for {title}: {e}")
+            info(
+                translate(
+                    "Could not load release page for {title}: {e}", title=title, e=e
+                )
+            )
             mark_hostname_issue(Source.initials, "download", e)
             return {"links": [], "imdb_id": None}
 
@@ -150,7 +155,11 @@ class Source(AbstractDownloadSource):
 
             return {"links": links, "imdb_id": None, "title": resolved_title}
         except Exception as e:
-            info(f"Could not parse release page for {title}: {e}")
+            info(
+                translate(
+                    "Could not parse release page for {title}: {e}", title=title, e=e
+                )
+            )
             mark_hostname_issue(Source.initials, "download", e)
             return {"links": [], "imdb_id": None}
 

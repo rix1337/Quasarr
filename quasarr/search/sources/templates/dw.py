@@ -8,6 +8,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, info
 
@@ -76,7 +77,10 @@ def download(site, shared_state, url, mirrors, title, password):
         download_buttons = content.find_all("button", {"class": "show_link"})
     except Exception as e:
         info(
-            f"Site has been updated. Grabbing download links for {title} not possible!"
+            translate(
+                "Site has been updated. Grabbing download links for {title} not possible!",
+                title=title,
+            )
         )
         mark_hostname_issue(site.initials, "download", e)
         return {"links": []}
@@ -119,13 +123,22 @@ def download(site, shared_state, url, mirrors, title, password):
                 )  # align with expected mirror name
                 if mirrors and not any(m.lower() in hoster.lower() for m in mirrors):
                     debug(
-                        f'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!'
+                        translate(
+                            'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!',
+                            hoster=hoster,
+                            mirrors=mirrors,
+                        )
                     )
                     continue
 
                 download_links.append([link, hoster])
     except Exception as e:
-        info(f"Site has been updated. Parsing download links for {title} not possible!")
+        info(
+            translate(
+                "Site has been updated. Parsing download links for {title} not possible!",
+                title=title,
+            )
+        )
         mark_hostname_issue(site.initials, "download", e)
 
     if download_links:

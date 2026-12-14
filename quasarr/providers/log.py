@@ -13,6 +13,8 @@ from filelock import FileLock, Timeout
 from loguru import logger
 from wcwidth import wcswidth, wrap
 
+from quasarr.i18n import translate
+
 if TYPE_CHECKING:
     from loguru import Message
 
@@ -191,11 +193,15 @@ class _Logger:
 
                 if self.level <= 10:
                     self.logger_alt.debug(
-                        f"Log formatting error: {e} | Original message: {msg}"
+                        translate(
+                            "Log formatting error: {e} | Original message: {msg}",
+                            e=e,
+                            msg=msg,
+                        )
                     )
         except Exception:
             # Fallback: just print to stderr if logging fails completely
-            print(f"LOGGING FAILURE: {msg}", file=sys.stderr)
+            print(translate("LOGGING FAILURE: {msg}", msg=msg), file=sys.stderr)
 
     def crit(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self._log(50, msg, *args, **kwargs)
@@ -325,7 +331,10 @@ def configure_error_log(config_path: str | Path) -> int:
                 with os.fdopen(fd, "ab") as stream:
                     stream.write(entry)
         except (OSError, Timeout) as exc:
-            print(f"Could not write Quasarr.error.log: {exc}", file=sys.stderr)
+            print(
+                translate("Could not write Quasarr.error.log: {exc}", exc=exc),
+                file=sys.stderr,
+            )
 
     return logger.add(
         write_error,
@@ -356,7 +365,12 @@ def _init():
         colorize=os.getenv("LOG_COLOR", "1").lower() in ["1", "true", "yes"],
         level=5,
     )
-    trace("Initialized logger with subsequent indent of " + str(_subsequent_indent))
+    trace(
+        translate(
+            "Initialized logger with subsequent indent of {indent}",
+            indent=str(_subsequent_indent),
+        )
+    )
 
 
 _init()

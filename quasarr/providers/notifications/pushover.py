@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import requests
 
 from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.abstract_notification_formatter import (
     AbstractNotificationFormatter,
@@ -155,7 +156,12 @@ def send(shared_state, message, silent=True, notification_type=None):
         return False
 
     if not isinstance(message, NotificationMessage):
-        info(f"Invalid Pushover notification payload: {type(message).__name__}")
+        info(
+            translate(
+                "Invalid Pushover notification payload: {type_name}",
+                type_name=type(message).__name__,
+            )
+        )
         return False
 
     formatter = PushoverNotificationFormatter()
@@ -175,7 +181,11 @@ def send(shared_state, message, silent=True, notification_type=None):
         try:
             files = _build_attachment(shared_state, message.image_url)
         except Exception:
-            info("Pushover poster unavailable; sending notification without attachment")
+            info(
+                translate(
+                    "Pushover poster unavailable; sending notification without attachment"
+                )
+            )
 
     try:
         response = requests.post(
@@ -185,16 +195,16 @@ def send(shared_state, message, silent=True, notification_type=None):
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
         if response.status_code != 200:
-            info("Pushover notification failed with HTTP error")
+            info(translate("Pushover notification failed with HTTP error"))
             return False
         try:
             result = response.json()
         except ValueError:
             result = {}
         if not isinstance(result, dict) or result.get("status") != 1:
-            info("Pushover notification failed with API error")
+            info(translate("Pushover notification failed with API error"))
             return False
         return True
     except requests.RequestException:
-        info("Pushover notification request failed")
+        info(translate("Pushover notification request failed"))
         return False

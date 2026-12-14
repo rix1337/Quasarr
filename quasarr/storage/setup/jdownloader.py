@@ -4,6 +4,7 @@
 
 from bottle import Bottle, request, response
 
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
@@ -197,9 +198,15 @@ def jdownloader_config(shared_state):
         return save_jdownloader_settings(shared_state, is_setup=True)
 
     info(
-        f"My-JDownloader-Credentials not set. "
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            'My-JDownloader-Credentials not set. Starting web server for config at: "{external_address}".',
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info("If needed register here: 'https://my.jdownloader.org/login.html#register'")
-    info("Please set your credentials now, to allow Quasarr to launch!")
+    info(
+        translate(
+            "If needed register here: 'https://my.jdownloader.org/login.html#register'"
+        )
+    )
+    info(translate("Please set your credentials now, to allow Quasarr to launch!"))
     return web_server.serve_setup(app)

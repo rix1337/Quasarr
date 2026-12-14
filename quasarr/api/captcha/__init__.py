@@ -19,6 +19,7 @@ from quasarr.downloads.linkcrypters.hide import (
 )
 from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.downloads.packages import delete_package
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     public_endpoint,
@@ -73,7 +74,11 @@ def setup_captcha_routes(app):
             protected_release = json.loads(raw_data) if raw_data else None
         except Exception as e:
             info(
-                f'Error reading protected package "{package_id}" for manual failure: {e}'
+                translate(
+                    'Error reading protected package "{package_id}" for manual failure: {e}',
+                    package_id=package_id,
+                    e=e,
+                )
             )
         if isinstance(protected_release, dict) and protected_release.get("title"):
             title = protected_release["title"]
@@ -82,7 +87,11 @@ def setup_captcha_routes(app):
             shared_state.get_db("protected").delete(package_id)
         except Exception as e:
             info(
-                f'Error deleting protected package "{package_id}" after manual failure: {e}'
+                translate(
+                    'Error deleting protected package "{package_id}" after manual failure: {e}',
+                    package_id=package_id,
+                    e=e,
+                )
             )
         update_release_notification(
             shared_state,
@@ -254,25 +263,27 @@ def setup_captcha_routes(app):
                 for link in prioritized_links
             )
             if has_userscript_links:
-                debug("Redirecting to the page for the user's own userscript")
+                debug(
+                    translate("Redirecting to the page for the user's own userscript")
+                )
                 redirect(f"/captcha/custom?data={quote(encoded_payload)}")
             elif has_hide_links:
-                debug("Redirecting to Hide page")
+                debug(translate("Redirecting to Hide page"))
                 redirect(f"/captcha/hide?data={quote(encoded_payload)}")
             elif has_junkies_links:
-                debug("Redirecting to Junkies CAPTCHA")
+                debug(translate("Redirecting to Junkies CAPTCHA"))
                 redirect(f"/captcha/junkies?data={quote(encoded_payload)}")
             elif has_he_links:
-                debug("Redirecting to HE CAPTCHA")
+                debug(translate("Redirecting to HE CAPTCHA"))
                 redirect(f"/captcha/he?data={quote(encoded_payload)}")
             elif has_keeplinks_links:
-                debug("Redirecting to KeepLinks CAPTCHA")
+                debug(translate("Redirecting to KeepLinks CAPTCHA"))
                 redirect(f"/captcha/keeplinks?data={quote(encoded_payload)}")
             elif has_tolink_links:
-                debug("Redirecting to ToLink CAPTCHA")
+                debug(translate("Redirecting to ToLink CAPTCHA"))
                 redirect(f"/captcha/tolink?data={quote(encoded_payload)}")
             else:
-                debug("Redirecting to FileCrypt CAPTCHA")
+                debug(translate("Redirecting to FileCrypt CAPTCHA"))
                 redirect(f"/captcha/filecrypt?data={quote(encoded_payload)}")
 
             return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
@@ -1085,7 +1096,7 @@ def setup_captcha_routes(app):
             try:
                 decoded = urlsafe_b64decode(compressed_links)
             except Exception as e:
-                info(f"Base64 decode error: {e}")
+                info(translate("Base64 decode error: {e}", e=e))
                 return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
                 <p><b>Error:</b> Failed to decode data: {str(e)}</p>
                 <p>
@@ -1098,12 +1109,16 @@ def setup_captcha_routes(app):
                     decoded, -15
                 )  # -15 = raw deflate, no zlib header
             except Exception as e:
-                trace(f"Decompression error: {e}, trying with header...")
+                trace(translate("Decompression error: {e}, trying with header...", e=e))
                 try:
                     # Fallback: try with zlib header
                     decompressed = zlib.decompress(decoded)
                 except Exception as e2:
-                    info(f"Decompression failed without and with header: {e2}")
+                    info(
+                        translate(
+                            "Decompression failed without and with header: {e2}", e2=e2
+                        )
+                    )
                     return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
                     <p><b>Error:</b> Failed to decompress data: {str(e)}</p>
                     <p>
@@ -1123,7 +1138,11 @@ def setup_captcha_routes(app):
                 links.append(link)
 
             debug(
-                f"Quick transfer received <green>{len(links)}</green> links for package <y>{package_id}</y>"
+                translate(
+                    "Quick transfer received <green>{count}</green> links for package <y>{package_id}</y>",
+                    count=len(links),
+                    package_id=package_id,
+                )
             )
 
             # Get package info
@@ -1164,7 +1183,10 @@ def setup_captcha_routes(app):
                 StatsHelper(shared_state).increment_captcha_decryptions_manual()
 
                 info(
-                    f"Quick transfer successful: <g>{len(final_links)}</g> links processed"
+                    translate(
+                        "Quick transfer successful: <g>{count}</g> links processed",
+                        count=len(final_links),
+                    )
                 )
 
                 return render_captcha_success_page(title, len(final_links), package_id)
@@ -1186,7 +1208,7 @@ def setup_captcha_routes(app):
         except HTTPResponse:
             raise
         except Exception as e:
-            error(f"Quick transfer error: {e}")
+            error(translate("Quick transfer error: {e}", e=e))
             return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
             <p><b>Error:</b> {str(e)}</p>
             <p>
@@ -1265,7 +1287,9 @@ def setup_captcha_routes(app):
 
             # Process links input
             if links_input:
-                info(f"Processing direct links bypass for {title}")
+                info(
+                    translate("Processing direct links bypass for {title}", title=title)
+                )
                 raw_links = [
                     link.strip() for link in links_input.split("\n") if link.strip()
                 ]
@@ -1276,8 +1300,11 @@ def setup_captcha_routes(app):
                 ]
 
                 info(
-                    f"Received <green>{len(links)}</green> valid direct download links "
-                    f"(from <y>{len(raw_links)}</y> provided)"
+                    translate(
+                        "Received <green>{count}</green> valid direct download links (from <y>{count_2}</y> provided)",
+                        count=len(links),
+                        count_2=len(raw_links),
+                    )
                 )
             else:
                 return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
@@ -1330,7 +1357,7 @@ def setup_captcha_routes(app):
             # a package solved meanwhile, as by a second click, answers with its own page
             raise
         except Exception as e:
-            info(f"Bypass submission error: {e}")
+            info(translate("Bypass submission error: {e}", e=e))
             return render_centered_html(f'''<h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
             <p><b>Error:</b> {str(e)}</p>
             <p>

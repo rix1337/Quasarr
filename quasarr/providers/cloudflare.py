@@ -15,6 +15,7 @@ from quasarr.constants import (
     DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
     SESSION_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import SiteUnreachableError
 from quasarr.providers.log import debug, warn
 from quasarr.providers.utils import is_flaresolverr_available
@@ -69,7 +70,12 @@ def _schedule_session_cleanup(flaresolverr_url, session_id):
             except Exception:
                 _session_cleanup_worker_running = False
                 _session_cleanup_pending.pop(key, None)
-                warn(f"Could not start FlareSolverr session cleanup: {session_id}")
+                warn(
+                    translate(
+                        "Could not start FlareSolverr session cleanup: {session_id}",
+                        session_id=session_id,
+                    )
+                )
         _session_cleanup_condition.notify()
 
 
@@ -112,7 +118,12 @@ def _session_cleanup_worker():
         if remaining <= 0:
             with _session_cleanup_condition:
                 _session_cleanup_pending.pop(key, None)
-            warn(f"Timed out cleaning up FlareSolverr session: {session_id}")
+            warn(
+                translate(
+                    "Timed out cleaning up FlareSolverr session: {session_id}",
+                    session_id=session_id,
+                )
+            )
             continue
 
         try:
@@ -289,8 +300,9 @@ class LazyFlareSolverrSession:
 
             if _mark_cloudflare_gated(url):
                 debug(
-                    "Detected Cloudflare protection. Routing this host through "
-                    "FlareSolverr for 24 hours."
+                    translate(
+                        "Detected Cloudflare protection. Routing this host through FlareSolverr for 24 hours."
+                    )
                 )
 
         if not is_flaresolverr_available(self.shared_state):
@@ -359,12 +371,20 @@ def update_session_via_flaresolverr(
 
     # Check if FlareSolverr is available
     if not is_flaresolverr_available(shared_state):
-        info("FlareSolverr is not configured. Cannot bypass Cloudflare protection.")
+        info(
+            translate(
+                "FlareSolverr is not configured. Cannot bypass Cloudflare protection."
+            )
+        )
         return False
 
     flaresolverr_url = shared_state.values["config"]("FlareSolverr").get("url")
     if not flaresolverr_url:
-        info("Cannot proceed without FlareSolverr. Please configure it in the web UI!")
+        info(
+            translate(
+                "Cannot proceed without FlareSolverr. Please configure it in the web UI!"
+            )
+        )
         return False
 
     fs_payload = {
@@ -381,7 +401,7 @@ def update_session_via_flaresolverr(
         )
         resp.raise_for_status()
     except requests.exceptions.RequestException as e:
-        info(f"Could not reach FlareSolverr: {e}")
+        info(translate("Could not reach FlareSolverr: {e}", e=e))
         return {
             "status_code": None,
             "headers": {},
@@ -431,7 +451,7 @@ def ensure_session_cf_bypassed(
     try:
         resp = session.get(url, headers=headers, timeout=timeout)
     except requests.RequestException as e:
-        info(f"Initial GET failed: {e}")
+        info(translate("Initial GET failed: {e}", e=e))
         return None, None, None
 
     # If page is protected, try FlareSolverr
@@ -439,26 +459,34 @@ def ensure_session_cf_bypassed(
         # Check if FlareSolverr is available before attempting bypass
         if not is_flaresolverr_available(shared_state):
             info(
-                "Cloudflare protection detected but FlareSolverr is not configured. "
-                "Please configure FlareSolverr in the web UI to access this site."
+                translate(
+                    "Cloudflare protection detected but FlareSolverr is not configured. Please configure FlareSolverr in the web UI to access this site."
+                )
             )
             return None, None, None
 
         debug(
-            "Encountered Cloudflare protection. Solving challenge with FlareSolverr..."
+            translate(
+                "Encountered Cloudflare protection. Solving challenge with FlareSolverr..."
+            )
         )
         flaresolverr_result = update_session_via_flaresolverr(
             info, shared_state, session, url, timeout=timeout
         )
         if not flaresolverr_result:
-            info("FlareSolverr did not return a result.")
+            info(translate("FlareSolverr did not return a result."))
             return None, None, None
 
         # update session and possibly user-agent
         session = flaresolverr_result.get("session", session)
         user_agent = flaresolverr_result.get("user_agent")
         if user_agent and user_agent != shared_state.values.get("user_agent"):
-            info("Updating User-Agent from FlareSolverr solution: " + user_agent)
+            info(
+                translate(
+                    "Updating User-Agent from FlareSolverr solution: {user_agent}",
+                    user_agent=user_agent,
+                )
+            )
             shared_state.update("user_agent", user_agent)
             headers = {"User-Agent": shared_state.values["user_agent"]}
 
@@ -466,11 +494,11 @@ def ensure_session_cf_bypassed(
         try:
             resp = session.get(url, headers=headers, timeout=timeout)
         except requests.RequestException as e:
-            info(f"GET after FlareSolverr failed: {e}")
+            info(translate("GET after FlareSolverr failed: {e}", e=e))
             return None, None, None
 
         if resp.status_code == 403 or is_cloudflare_challenge(resp.text):
-            info("Could not bypass Cloudflare protection with FlareSolverr!")
+            info(translate("Could not bypass Cloudflare protection with FlareSolverr!"))
             return None, None, None
 
     return session, headers, resp

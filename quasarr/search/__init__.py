@@ -16,6 +16,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS,
     SEARCH_FANOUT_DEADLINE_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers.imdb_metadata import get_imdb_metadata
 from quasarr.providers.log import (
     debug,
@@ -78,13 +79,13 @@ def get_search_results(
         from quasarr.providers.radarr_api import get_client as get_radarr_client
 
         if get_radarr_client(shared_state) is None:
-            warn("Movie search unavailable: Radarr is not configured")
+            warn(translate("Movie search unavailable: Radarr is not configured"))
             return []
     elif base_search_category == SEARCH_CAT_SHOWS:
         from quasarr.providers.sonarr_api import get_client as get_sonarr_client
 
         if get_sonarr_client(shared_state) is None:
-            warn("TV search unavailable: Sonarr is not configured")
+            warn(translate("TV search unavailable: Sonarr is not configured"))
             return []
 
     # Anchored before metadata warming: sources derive their own budget from this,
@@ -119,7 +120,11 @@ def get_search_results(
 
     if whitelisted_sources:
         debug(
-            f"Using whitelist for category <g>{search_category}</g>: {', '.join([s.upper() for s in whitelisted_sources])}"
+            translate(
+                "Using whitelist for category <g>{search_category}</g>: {value}",
+                search_category=search_category,
+                value=", ".join([s.upper() for s in whitelisted_sources]),
+            )
         )
 
     search_executor = SearchExecutor(deadline=deadline)
@@ -131,7 +136,7 @@ def get_search_results(
 
     # Use base_search_category for logic branching
     if imdb_id:
-        stype = f"IMDb-ID <y>{imdb_id}</y>"
+        stype = translate("IMDb-ID <y>{imdb_id}</y>", imdb_id=imdb_id)
 
         if season:
             stype += f" <g>S{season}</g>"
@@ -149,27 +154,35 @@ def get_search_results(
                     getattr(source, "custom_hostname", None)
                     or config.get(source.initials)
                 ):
-                    source_logger.trace("Hostname missing in config")
+                    source_logger.trace(translate("Hostname missing in config"))
                     continue
 
                 if capability_category not in source.supported_categories:
                     source_logger.trace(
-                        f"Category <g>{capability_category}</g> not supported"
+                        translate(
+                            "Category <g>{capability_category}</g> not supported",
+                            capability_category=capability_category,
+                        )
                     )
                     continue
 
                 if whitelisted_sources and source.initials not in whitelisted_sources:
                     source_logger.trace(
-                        f"Category <g>{search_category}</g> not whitelisted"
+                        translate(
+                            "Category <g>{search_category}</g> not whitelisted",
+                            search_category=search_category,
+                        )
                     )
                     continue
 
                 if not source.supports_imdb:
-                    source_logger.warn("IMDb ID unsupported")
+                    source_logger.warn(translate("IMDb ID unsupported"))
                     continue
 
                 if episode and not season and not source.supports_absolute_numbering:
-                    source_logger.trace("Search with absolute EP number unsupported")
+                    source_logger.trace(
+                        translate("Search with absolute EP number unsupported")
+                    )
                     continue
 
                 kwargs = {
@@ -180,7 +193,7 @@ def get_search_results(
 
                 if episode_date:
                     if not source.supports_date_numbering:
-                        source_logger.trace("Search with date unsupported")
+                        source_logger.trace(translate("Search with date unsupported"))
                         continue
 
                     kwargs["episode_date"] = episode_date
@@ -194,11 +207,19 @@ def get_search_results(
                 )
         else:
             warn(
-                f"{stype} is not supported for <d>{request_from}</d>, category: {search_category} (Base: {base_search_category})"
+                translate(
+                    "{stype} is not supported for <d>{request_from}</d>, category: {search_category} (Base: {base_search_category})",
+                    stype=stype,
+                    request_from=request_from,
+                    search_category=search_category,
+                    base_search_category=base_search_category,
+                )
             )
 
     elif search_phrase:
-        stype = f"Search-Phrase <b>{search_phrase}</b>"
+        stype = translate(
+            "Search-Phrase <b>{search_phrase}</b>", search_phrase=search_phrase
+        )
         if base_search_category in [SEARCH_CAT_BOOKS, SEARCH_CAT_MUSIC]:
             args = (shared_state, start_time, behavior_search_category)
             kwargs = {"search_string": search_phrase}
@@ -209,23 +230,29 @@ def get_search_results(
                     getattr(source, "custom_hostname", None)
                     or config.get(source.initials)
                 ):
-                    source_logger.trace("Hostname missing in config")
+                    source_logger.trace(translate("Hostname missing in config"))
                     continue
 
                 if capability_category not in source.supported_categories:
                     source_logger.trace(
-                        f"Category <g>{capability_category}</g> not supported"
+                        translate(
+                            "Category <g>{capability_category}</g> not supported",
+                            capability_category=capability_category,
+                        )
                     )
                     continue
 
                 if whitelisted_sources and source.initials not in whitelisted_sources:
                     source_logger.trace(
-                        f"Category <g>{search_category}</g> not whitelisted"
+                        translate(
+                            "Category <g>{search_category}</g> not whitelisted",
+                            search_category=search_category,
+                        )
                     )
                     continue
 
                 if not source.supports_phrase:
-                    source_logger.warn("Search phrase unsupported")
+                    source_logger.warn(translate("Search phrase unsupported"))
                     continue
 
                 search_executor.add(
@@ -237,11 +264,17 @@ def get_search_results(
                 )
         else:
             warn(
-                f"{stype} is not supported for <d>{request_from}</d>, category: {search_category} (Base: {base_search_category})"
+                translate(
+                    "{stype} is not supported for <d>{request_from}</d>, category: {search_category} (Base: {base_search_category})",
+                    stype=stype,
+                    request_from=request_from,
+                    search_category=search_category,
+                    base_search_category=base_search_category,
+                )
             )
 
     else:
-        stype = "<b>Feed</b> search"
+        stype = translate("<b>Feed</b> search")
         args = (shared_state, start_time, behavior_search_category)
         kwargs = {}
         use_pagination = False
@@ -251,18 +284,24 @@ def get_search_results(
             if not (
                 getattr(source, "custom_hostname", None) or config.get(source.initials)
             ):
-                source_logger.trace("Hostname missing in config")
+                source_logger.trace(translate("Hostname missing in config"))
                 continue
 
             if capability_category not in source.supported_categories:
                 source_logger.trace(
-                    f"Category <g>{capability_category}</g> not supported"
+                    translate(
+                        "Category <g>{capability_category}</g> not supported",
+                        capability_category=capability_category,
+                    )
                 )
                 continue
 
             if whitelisted_sources and source.initials not in whitelisted_sources:
                 source_logger.trace(
-                    f"Category <g>{search_category}</g> not whitelisted"
+                    translate(
+                        "Category <g>{search_category}</g> not whitelisted",
+                        search_category=search_category,
+                    )
                 )
                 continue
 
@@ -276,7 +315,13 @@ def get_search_results(
                 cache_category=cache_key_category,
             )
 
-    debug(f"Starting <g>{len(search_executor.searches)}</g> searches for {stype}")
+    debug(
+        translate(
+            "Starting <g>{count}</g> searches for {stype}",
+            count=len(search_executor.searches),
+            stype=stype,
+        )
+    )
 
     # Unpack the new return values (all_cached, min_ttl)
     results, status_bar, all_cached, min_ttl = search_executor.run_all()
@@ -308,7 +353,11 @@ def get_search_results(
     filtered_out_count = len(results) - len(filtered_results)
     if filtered_out_count > 0:
         debug(
-            f"Filtered out <r>{filtered_out_count}</r> releases by title rules for category <g>{search_category}</g>"
+            translate(
+                "Filtered out <r>{filtered_out_count}</r> releases by title rules for category <g>{search_category}</g>",
+                filtered_out_count=filtered_out_count,
+                search_category=search_category,
+            )
         )
     results = filtered_results
 
@@ -322,7 +371,11 @@ def get_search_results(
         sliced_results = results
 
     if sliced_results and trace_enabled():
-        trace(f"First {len(sliced_results)} results sorted by date:")
+        trace(
+            translate(
+                "First {count} results sorted by date:", count=len(sliced_results)
+            )
+        )
         for i, res in enumerate(sliced_results):
             details = res.get("details", {})
             trace(f"{i + 1}. {details.get('date')} | {details.get('title')}")
@@ -333,13 +386,23 @@ def get_search_results(
 
     # Logic to switch between "Time taken" and "from cache"
     if all_cached:
-        time_info = f"from cache ({int(min_ttl)}s left)"
+        time_info = translate("from cache ({remaining}s left)", remaining=int(min_ttl))
     else:
-        time_info = f"Time taken: {elapsed_time:.2f} seconds"
+        time_info = translate(
+            "Time taken: {elapsed_time:.2f} seconds", elapsed_time=elapsed_time
+        )
 
     info(
-        f"Providing releases <g>{log_start}-{log_end}</g> of <g>{total_count}</g> to <d>{request_from}</d> "
-        f"for {stype}{status_bar} <blue>{time_info}</blue>"
+        translate(
+            "Providing releases <g>{log_start}-{log_end}</g> of <g>{total_count}</g> to <d>{request_from}</d> for {stype}{status_bar} <blue>{time_info}</blue>",
+            log_start=log_start,
+            log_end=log_end,
+            total_count=total_count,
+            request_from=request_from,
+            stype=stype,
+            status_bar=status_bar,
+            time_info=time_info,
+        )
     )
 
     return sliced_results
@@ -414,7 +477,7 @@ class SearchExecutor:
 
                 if cached_result is not None:
                     get_source_logger(source_name).debug(
-                        f"Using cached result with cache_key '{key}'"
+                        translate("Using cached result with cache_key '{key}'", key=key)
                     )
                     results.extend(cached_result)
 
@@ -432,7 +495,9 @@ class SearchExecutor:
                             f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
                         )
                         get_source_logger(source_name).warn(
-                            "Not started, this request is already out of time"
+                            translate(
+                                "Not started, this request is already out of time"
+                            )
                         )
                         continue
 
@@ -455,7 +520,7 @@ class SearchExecutor:
                             badge = f"<bg green><black>{source_name.upper()}</black></bg green>"
                         else:
                             get_source_logger(source_name).debug(
-                                "❌ No results returned"
+                                translate("❌ No results returned")
                             )
                             badge = f"<bg black><white>{source_name.upper()}</white></bg black>"
 
@@ -468,7 +533,9 @@ class SearchExecutor:
                         results_badges[index] = (
                             f"<bg red><white>{source_name.upper()}</white></bg red>"
                         )
-                        get_source_logger(source_name).warn(f"Search error: {e}")
+                        get_source_logger(source_name).warn(
+                            translate("Search error: {e}", e=e)
+                        )
 
                 try:
                     for future in as_completed(
@@ -491,8 +558,10 @@ class SearchExecutor:
                             f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
                         )
                         get_source_logger(source_name).warn(
-                            f"Dropped from this response after "
-                            f"{SEARCH_FANOUT_DEADLINE_SECONDS}s"
+                            translate(
+                                "Dropped from this response after {search_fanout_deadline_seconds}s",
+                                search_fanout_deadline_seconds=SEARCH_FANOUT_DEADLINE_SECONDS,
+                            )
                         )
 
             if results_badges or skipped_badges:

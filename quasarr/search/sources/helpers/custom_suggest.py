@@ -21,6 +21,7 @@ import soupsieve
 from bs4 import BeautifulSoup, Tag
 
 from quasarr.constants import CODEC_REGEX, RESOLUTION_REGEX, SEASON_EP_REGEX
+from quasarr.i18n import translate
 from quasarr.providers.log import debug
 from quasarr.search.sources.helpers.custom_source import (
     _SIZE_REGEX,
@@ -1649,12 +1650,24 @@ def _run_trials(shared_state, hostname, trials):
             try:
                 rows = future.result()
             except Exception as e:
-                debug(f"{key.upper()} did not read {hostname}: {e}")
+                debug(
+                    translate(
+                        "{key} did not read {hostname}: {e}",
+                        key=key.upper(),
+                        hostname=hostname,
+                        e=e,
+                    )
+                )
                 continue
             if rows:
                 found.append({"key": key.upper(), "name": name, "rows": rows})
     except TimeoutError:
-        debug(f"Not every built-in site answered for {hostname} in time")
+        debug(
+            translate(
+                "Not every built-in site answered for {hostname} in time",
+                hostname=hostname,
+            )
+        )
     # a slow site keeps running on its own; the answer does not wait for it
     pool.shutdown(wait=False, cancel_futures=True)
     return found

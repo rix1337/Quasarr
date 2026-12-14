@@ -7,6 +7,7 @@ import re
 from bottle import request, response
 
 from quasarr.constants import NOTIFICATION_PROVIDERS, QUASARR_AVATAR
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.message_builder import (
     build_notification_message,
@@ -257,7 +258,7 @@ def send_notification_test(shared_state):
         try:
             sent = discord.send(shared_state, message, silent=False)
         except Exception as e:
-            info(f"Discord test notification error: {e}")
+            info(translate("Discord test notification error: {e}", e=e))
             return {
                 "success": False,
                 "message": f"Failed to send Discord test message: {e}",
@@ -293,7 +294,7 @@ def send_notification_test(shared_state):
         try:
             sent = pushover.send(shared_state, message, silent=False)
         except Exception as e:
-            info(f"Pushover test notification error: {e}")
+            info(translate("Pushover test notification error: {e}", e=e))
             return {
                 "success": False,
                 "message": f"Failed to send Pushover test message: {e}",
@@ -328,7 +329,7 @@ def send_notification_test(shared_state):
         if not sent:
             telegram_destination = telegram.inspect_destination(shared_state)
     except Exception as e:
-        info(f"Telegram test notification error: {e}")
+        info(translate("Telegram test notification error: {e}", e=e))
         return {
             "success": False,
             "message": f"Failed to send Telegram test message: {e}",

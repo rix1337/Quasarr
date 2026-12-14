@@ -11,6 +11,7 @@ from json import dumps, loads
 import requests
 from bs4 import BeautifulSoup
 
+from quasarr.i18n import translate
 from quasarr.providers.log import debug, warn
 
 
@@ -77,7 +78,7 @@ class TitleCleaner:
 
             return clean_title
         except Exception as e:
-            debug(f"Error cleaning title '{title}': {e}")
+            debug(translate("Error cleaning title '{title}': {e}", title=title, e=e))
             return title
 
 
@@ -120,16 +121,16 @@ class IMDbHTML:
             if response.status_code == 200 and response.text:
                 if IMDbHTML._parse_localized_title(response.text, language):
                     return response.text
-                debug("IMDb direct HTML had no proven localized title")
+                debug(translate("IMDb direct HTML had no proven localized title"))
         except Exception as e:
-            debug(f"IMDb HTML request failed for {url}: {e}")
+            debug(translate("IMDb HTML request failed for {url}: {e}", url=url, e=e))
 
         # Browser fallback preserves the old AKA parsing path when direct HTML
         # is unavailable. FlareSolverr cannot reliably set localization headers.
         if deadline is not None and time.time() >= deadline:
             # It allows 60s on its own and the caller stopped waiting, so this
             # is the one stage worth giving up rather than starting.
-            debug("Skipped IMDb FlareSolverr fallback: caller out of time")
+            debug(translate("Skipped IMDb FlareSolverr fallback: caller out of time"))
             return None
 
         flaresolverr_url = _get_config("FlareSolverr").get("url")
@@ -159,9 +160,13 @@ class IMDbHTML:
                     )
                     if IMDbHTML._parse_localized_title(solution_html, language):
                         return solution_html
-                    debug("IMDb FlareSolverr HTML had no proven localized title")
+                    debug(
+                        translate(
+                            "IMDb FlareSolverr HTML had no proven localized title"
+                        )
+                    )
         except Exception as e:
-            debug(f"FlareSolverr request failed for {url}: {e}")
+            debug(translate("FlareSolverr request failed for {url}: {e}", url=url, e=e))
 
         return None
 
@@ -411,7 +416,13 @@ class IMDbHTML:
                 if title:
                     return title
             except Exception as e:
-                debug(f"IMDb HTML localized title parsing failed for {imdb_id}: {e}")
+                debug(
+                    translate(
+                        "IMDb HTML localized title parsing failed for {imdb_id}: {e}",
+                        imdb_id=imdb_id,
+                        e=e,
+                    )
+                )
 
         return None
 
@@ -453,7 +464,13 @@ def _get_cached_metadata(imdb_id):
         metadata = loads(cached_data)
         return metadata
     except Exception as e:
-        debug(f"Error retrieving IMDb metadata from DB for {imdb_id}: {e}")
+        debug(
+            translate(
+                "Error retrieving IMDb metadata from DB for {imdb_id}: {e}",
+                imdb_id=imdb_id,
+                e=e,
+            )
+        )
         return None
 
 
@@ -592,7 +609,13 @@ def _update_cache(imdb_id, key, value, language=None):
 
         db.update_store(imdb_id, dumps(metadata))
     except Exception as e:
-        debug(f"Error updating IMDb metadata cache for {imdb_id}: {e}")
+        debug(
+            translate(
+                "Error updating IMDb metadata cache for {imdb_id}: {e}",
+                imdb_id=imdb_id,
+                e=e,
+            )
+        )
 
 
 def get_poster_link(shared_state, imdb_id, search_category=None):
@@ -600,7 +623,11 @@ def get_poster_link(shared_state, imdb_id, search_category=None):
     if imdb_metadata and imdb_metadata.get("poster_link"):
         return imdb_metadata.get("poster_link")
 
-    debug(f"Could not get poster for {imdb_id} from Radarr or Sonarr")
+    debug(
+        translate(
+            "Could not get poster for {imdb_id} from Radarr or Sonarr", imdb_id=imdb_id
+        )
+    )
     return None
 
 
@@ -638,7 +665,12 @@ def get_localized_title(
             return _normalize_localized_title(localized, language)
 
     if out_of_time():
-        debug(f"Skipped localized-title lookup for {imdb_id}: caller out of time")
+        debug(
+            translate(
+                "Skipped localized-title lookup for {imdb_id}: caller out of time",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
     title = IMDbHTML.get_localized_title(imdb_id, language, deadline=deadline)
@@ -647,7 +679,13 @@ def get_localized_title(
         _update_cache(imdb_id, "localized", sanitized_title, language)
         return _normalize_localized_title(sanitized_title, language)
 
-    warn(f"Could not get localized title for {imdb_id} in {language}")
+    warn(
+        translate(
+            "Could not get localized title for {imdb_id} in {language}",
+            imdb_id=imdb_id,
+            language=language,
+        )
+    )
     return None
 
 
@@ -700,7 +738,7 @@ def get_imdb_id_from_title(shared_state, title, language="de"):
         pass
 
     if not imdb_id:
-        debug(f"No IMDb-ID found for {title}")
+        debug(translate("No IMDb-ID found for {title}", title=title))
 
     return imdb_id
 

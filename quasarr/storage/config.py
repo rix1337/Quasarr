@@ -39,6 +39,7 @@ from Cryptodome.Cipher import AES
 from Cryptodome.Random import get_random_bytes
 from Cryptodome.Util.Padding import pad, unpad
 
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error, info, warn
 from quasarr.search.sources.helpers import get_hostnames
@@ -200,10 +201,10 @@ class Config(object):
                 self._set_default_config(self._section)
             self.__config__ = self._read_config(self._section)
         except configparser.DuplicateSectionError:
-            print("Duplicate Section in Config File")
+            print(translate("Duplicate Section in Config File"))
             raise
         except Exception as e:
-            print(f"Unknown error while reading config file: {e}")
+            print(translate("Unknown error while reading config file: {e}", e=e))
             raise
 
     def _set_default_config(self, section):
@@ -254,7 +255,11 @@ class Config(object):
             shutil.copy2(configfile, backupfile)
         except Exception as e:
             warn(
-                f'Unsupported INI key cleanup skipped: could not create backup "{backupfile}": {e}'
+                translate(
+                    'Unsupported INI key cleanup skipped: could not create backup "{backupfile}": {e}',
+                    backupfile=backupfile,
+                    e=e,
+                )
             )
             return {}
 
@@ -277,14 +282,26 @@ class Config(object):
         except Exception as e:
             shutil.copy2(backupfile, configfile)
             warn(
-                f"Unsupported INI key cleanup failed verification and was reverted: {e}"
+                translate(
+                    "Unsupported INI key cleanup failed verification and was reverted: {e}",
+                    e=e,
+                )
             )
             return {}
 
         removed_count = sum(len(keys) for keys in prune_plan.values())
         info(
-            f"Pruned {removed_count} unsupported INI key{'s' if removed_count != 1 else ''}. "
-            f'Backup saved to "{backupfile}".'
+            translate(
+                'Pruned {removed_count} unsupported INI keys. Backup saved to "{backupfile}".',
+                removed_count=removed_count,
+                backupfile=backupfile,
+            )
+            if removed_count != 1
+            else translate(
+                'Pruned {removed_count} unsupported INI key. Backup saved to "{backupfile}".',
+                removed_count=removed_count,
+                backupfile=backupfile,
+            )
         )
         return prune_plan
 
@@ -350,9 +367,12 @@ class Config(object):
                     # The stored ciphertext is left untouched so restoring the
                     # right Quasarr.db still recovers the value.
                     error(
-                        f'Could not decrypt "{key}" in section "{self._section}" of Quasarr.ini: {e}. '
-                        "It was encrypted with a different Quasarr.db. Restore the Quasarr.db that "
-                        "belongs to this Quasarr.ini, or set the value again in the Web UI."
+                        translate(
+                            'Could not decrypt "{key}" in section "{_section}" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.',
+                            key=key,
+                            _section=self._section,
+                            e=e,
+                        )
                     )
                     return ""
                 final_payload = "".join(

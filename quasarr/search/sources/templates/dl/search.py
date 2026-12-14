@@ -22,6 +22,7 @@ from quasarr.constants import (
     SHARE_HOSTERS_LOWERCASE,
     XXX_REGEX,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -83,17 +84,24 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_MUSIC:
             forum = "forum_music"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         if not host:
-            debug("hostname not configured")
+            debug(translate("hostname not configured"))
             return releases
 
         try:
             sess = retrieve_and_validate_session(shared_state)
             if not sess:
-                warn(f"Could not retrieve valid session for {host}")
+                warn(
+                    translate("Could not retrieve valid session for {host}", host=host)
+                )
                 return releases
 
             forum_url = site_url(shared_state, self.initials, forum)
@@ -106,7 +114,7 @@ class Source(AbstractSearchSource):
             items = soup.select("div.structItem.structItem--thread")
 
             if not items:
-                debug("No entries found in Forum")
+                debug(translate("No entries found in Forum"))
                 return releases
 
             for item in items:
@@ -173,16 +181,16 @@ class Source(AbstractSearchSource):
                     )
 
                 except Exception as e:
-                    debug(f"error parsing Forum item: {e}")
+                    debug(translate("error parsing Forum item: {e}", e=e))
                     continue
 
         except Exception as e:
-            warn(f"Forum feed error: {e}")
+            warn(translate("Forum feed error: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
             invalidate_session(shared_state)
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -234,7 +242,11 @@ class Source(AbstractSearchSource):
 
             if search_response.status_code != 200:
                 debug(
-                    f"[Page {page_num}] returned status {search_response.status_code}"
+                    translate(
+                        "[Page {page_num}] returned status {status_code}",
+                        page_num=page_num,
+                        status_code=search_response.status_code,
+                    )
                 )
                 return page_releases, None, ()
 
@@ -244,16 +256,27 @@ class Source(AbstractSearchSource):
                 match = re.search(r"/search/(\d+)/", search_response.url)
                 if match:
                     extracted_search_id = match.group(1)
-                    trace(f"[Page 1] Extracted search ID: {extracted_search_id}")
+                    trace(
+                        translate(
+                            "[Page 1] Extracted search ID: {extracted_search_id}",
+                            extracted_search_id=extracted_search_id,
+                        )
+                    )
 
             soup = BeautifulSoup(search_response.text, "html.parser")
             result_items = soup.select("li.block-row")
 
             if not result_items:
-                trace(f"[Page {page_num}] found 0 results")
+                trace(translate("[Page {page_num}] found 0 results", page_num=page_num))
                 return page_releases, extracted_search_id, ()
 
-            trace(f"[Page {page_num}] found {len(result_items)} results")
+            trace(
+                translate(
+                    "[Page {page_num}] found {count} results",
+                    page_num=page_num,
+                    count=len(result_items),
+                )
+            )
 
             raw_page_signature = []
             for item in result_items:
@@ -400,12 +423,18 @@ class Source(AbstractSearchSource):
                     )
 
                 except Exception as e:
-                    debug(f"[Page {page_num}] error parsing item: {e}")
+                    debug(
+                        translate(
+                            "[Page {page_num}] error parsing item: {e}",
+                            page_num=page_num,
+                            e=e,
+                        )
+                    )
 
             return page_releases, extracted_search_id, raw_page_signature
 
         except Exception as e:
-            warn(f"[Page {page_num}] error: {e}")
+            warn(translate("[Page {page_num}] error: {e}", page_num=page_num, e=e))
             mark_hostname_issue(self.initials, "search", e)
             return page_releases, None, ()
 
@@ -432,7 +461,7 @@ class Source(AbstractSearchSource):
         if imdb_id:
             title = get_localized_title(shared_state, imdb_id, "de", search_category)
             if not title:
-                info(f"no title for IMDb {imdb_id}")
+                info(translate("no title for IMDb {imdb_id}", imdb_id=imdb_id))
                 return releases
             search_string = title
             if not season and episode_date is None:
@@ -455,15 +484,21 @@ class Source(AbstractSearchSource):
         max_search_duration = 15 if episode_date else 7
 
         trace(
-            f"Starting sequential paginated search for '{search_string}' "
-            f"(Season: {season}, Episode: {episode}) - "
-            f"max {max_search_duration}s"
+            translate(
+                "Starting sequential paginated search for '{search_string}' (Season: {season}, Episode: {episode}) - max {max_search_duration}s",
+                search_string=search_string,
+                season=season,
+                episode=episode,
+                max_search_duration=max_search_duration,
+            )
         )
 
         try:
             sess = retrieve_and_validate_session(shared_state)
             if not sess:
-                warn(f"Could not retrieve valid session for {host}")
+                warn(
+                    translate("Could not retrieve valid session for {host}", host=host)
+                )
                 return releases
 
             search_start_time = time.time()
@@ -502,7 +537,12 @@ class Source(AbstractSearchSource):
                         else tuple(pr["details"]["title"] for pr in page_releases)
                     )
                     if page_signature and page_signature in seen_page_signatures:
-                        trace(f"[Page {page_num}] duplicate page detected, stopping")
+                        trace(
+                            translate(
+                                "[Page {page_num}] duplicate page detected, stopping",
+                                page_num=page_num,
+                            )
+                        )
                         break
                     if page_signature:
                         seen_page_signatures.add(page_signature)
@@ -511,7 +551,11 @@ class Source(AbstractSearchSource):
                     if page_num == 1:
                         search_id = extracted_search_id
                         if not search_id:
-                            trace("Could not extract search ID, stopping pagination")
+                            trace(
+                                translate(
+                                    "Could not extract search ID, stopping pagination"
+                                )
+                            )
                             break
 
                     if episode_date is None:
@@ -526,39 +570,53 @@ class Source(AbstractSearchSource):
                             releases.append(release)
 
                     trace(
-                        f"[Page {page_num}] completed with {len(page_releases)} valid releases"
+                        translate(
+                            "[Page {page_num}] completed with {count} valid releases",
+                            page_num=page_num,
+                            count=len(page_releases),
+                        )
                     )
 
                     if episode_date is None:
                         if not page_releases:
                             trace(
-                                f"[Page {page_num}] returned 0 valid results, "
-                                "stopping pagination"
+                                translate(
+                                    "[Page {page_num}] returned 0 valid results, stopping pagination",
+                                    page_num=page_num,
+                                )
                             )
                             break
                     elif not raw_page_signature:
                         trace(
-                            f"[Page {page_num}] returned 0 source results, "
-                            "stopping pagination"
+                            translate(
+                                "[Page {page_num}] returned 0 source results, stopping pagination",
+                                page_num=page_num,
+                            )
                         )
                         break
                     elif not page_releases:
                         trace(
-                            f"[Page {page_num}] source results were filtered; "
-                            "continuing date pagination"
+                            translate(
+                                "[Page {page_num}] source results were filtered; continuing date pagination",
+                                page_num=page_num,
+                            )
                         )
 
         except Exception as e:
-            info(f"search error: {e}")
+            info(translate("search error: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
             invalidate_session(shared_state)
 
         trace(
-            f"FINAL - Found {len(releases)} valid releases - providing to {search_category}"
+            translate(
+                "FINAL - Found {count} valid releases - providing to {search_category}",
+                count=len(releases),
+                search_category=search_category,
+            )
         )
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -749,10 +807,22 @@ def _expand_jahresthema_thread_releases(
                 releases.append(release)
 
     except Exception as e:
-        debug(f"error expanding Jahresthema thread {thread_url}: {e}")
+        debug(
+            translate(
+                "error expanding Jahresthema thread {thread_url}: {e}",
+                thread_url=thread_url,
+                e=e,
+            )
+        )
 
     if releases:
-        trace(f"Expanded Jahresthema thread {thread_url} into {len(releases)} issues")
+        trace(
+            translate(
+                "Expanded Jahresthema thread {thread_url} into {count} issues",
+                thread_url=thread_url,
+                count=len(releases),
+            )
+        )
     return releases
 
 
@@ -764,7 +834,13 @@ def _fetch_thread_page(shared_state, page_url):
         timeout=SEARCH_REQUEST_TIMEOUT_SECONDS,
     )
     if response.status_code != 200:
-        debug(f"Jahresthema page returned status {response.status_code}: {page_url}")
+        debug(
+            translate(
+                "Jahresthema page returned status {status_code}: {page_url}",
+                status_code=response.status_code,
+                page_url=page_url,
+            )
+        )
         return None
     return response
 

@@ -435,6 +435,7 @@ class FfSfCloudflareTests(unittest.TestCase):
                     response.json(),
                 )
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_sf_api_error_is_logged_as_warning(self):
         host = "host-sf.invalid"
         search_url = f"https://{host}/api/v2/search?q=Synthetic Title&ql=DE"

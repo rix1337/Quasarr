@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import requests
 
+from quasarr.i18n import translate
 from quasarr.providers.log import trace, warn
 
 _SHARED_STATE_KEY = "sonarr_client"
@@ -56,7 +57,7 @@ class SonarrAPIClient:
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            warn(f"Sonarr API request to {url} failed: {e}")
+            warn(translate("Sonarr API request to {url} failed: {e}", url=url, e=e))
             return None
 
     def series_lookup_imdb(self, imdb_id):
@@ -107,7 +108,7 @@ def get_tmdb_id(shared_state, imdb_id):
     """Return the tmdbId Sonarr resolves for the given IMDb ID, or None."""
     client = get_client(shared_state)
     if client is None:
-        warn("Sonarr metadata lookup skipped: Sonarr is not configured")
+        warn(translate("Sonarr metadata lookup skipped: Sonarr is not configured"))
         return None
 
     series = client.series_lookup_imdb(imdb_id)
@@ -116,10 +117,21 @@ def get_tmdb_id(shared_state, imdb_id):
 
     tmdb_id = series.get("tmdbId")
     if not tmdb_id:
-        warn(f"Sonarr response for {imdb_id} did not include a TMDB ID")
+        warn(
+            translate(
+                "Sonarr response for {imdb_id} did not include a TMDB ID",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
-    trace(f"Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'")
+    trace(
+        translate(
+            "Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'",
+            imdb_id=imdb_id,
+            tmdb_id=tmdb_id,
+        )
+    )
 
     return tmdb_id
 
@@ -128,7 +140,7 @@ def get_tvdb_id(shared_state, imdb_id):
     """Return the tvdbId Sonarr resolves for the given IMDb ID, or None."""
     client = get_client(shared_state)
     if client is None:
-        warn("Sonarr metadata lookup skipped: Sonarr is not configured")
+        warn(translate("Sonarr metadata lookup skipped: Sonarr is not configured"))
         return None
 
     series = client.series_lookup_imdb(imdb_id)
@@ -137,10 +149,21 @@ def get_tvdb_id(shared_state, imdb_id):
 
     tvdb_id = series.get("tvdbId")
     if not tvdb_id:
-        warn(f"Sonarr response for {imdb_id} did not include a TVDB ID")
+        warn(
+            translate(
+                "Sonarr response for {imdb_id} did not include a TVDB ID",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
-    trace(f"Resolved IMDb ID '{imdb_id}' to TVDB ID '{tvdb_id}'")
+    trace(
+        translate(
+            "Resolved IMDb ID '{imdb_id}' to TVDB ID '{tvdb_id}'",
+            imdb_id=imdb_id,
+            tvdb_id=tvdb_id,
+        )
+    )
 
     return tvdb_id
 

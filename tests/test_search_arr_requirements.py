@@ -30,6 +30,7 @@ class SearchArrRequirementTests(unittest.TestCase):
             }
         )
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_movie_search_stops_without_radarr(self):
         with patch("quasarr.search.warn") as log_warn:
             results = get_search_results(
@@ -44,6 +45,7 @@ class SearchArrRequirementTests(unittest.TestCase):
             "Movie search unavailable: Radarr is not configured"
         )
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_tv_feed_stops_without_sonarr(self):
         with patch("quasarr.search.warn") as log_warn:
             results = get_search_results(self._state(), "sonarr", SEARCH_CAT_SHOWS)

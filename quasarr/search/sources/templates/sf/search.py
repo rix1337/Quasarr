@@ -17,6 +17,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.cloudflare import LazyFlareSolverrSession
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
@@ -81,7 +82,13 @@ class Source(AbstractSearchSource):
                 )
                 r.raise_for_status()
             except Exception as e:
-                warn(f"Error loading feed: {e} for {formatted_date}")
+                warn(
+                    translate(
+                        "Error loading feed: {e} for {formatted_date}",
+                        e=e,
+                        formatted_date=formatted_date,
+                    )
+                )
                 mark_hostname_issue(self.initials, "feed", e)
                 return releases
 
@@ -137,7 +144,7 @@ class Source(AbstractSearchSource):
                         )
 
                 except Exception as e:
-                    warn(f"Error parsing feed: {e}")
+                    warn(translate("Error parsing feed: {e}", e=e))
                     mark_hostname_issue(
                         self.initials,
                         "feed",
@@ -145,7 +152,7 @@ class Source(AbstractSearchSource):
                     )
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -194,7 +201,12 @@ class Source(AbstractSearchSource):
                 shared_state, imdb_id_in_search, "de", search_category
             )
             if not search_string:
-                info(f"Could not extract title from IMDb-ID {imdb_id_in_search}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id_in_search}",
+                        imdb_id_in_search=imdb_id_in_search,
+                    )
+                )
                 return releases
             search_string = html.unescape(search_string)
 
@@ -212,7 +224,7 @@ class Source(AbstractSearchSource):
             r.raise_for_status()
             feed = r.json()
         except Exception as e:
-            warn(f"Error loading search: {e}")
+            warn(translate("Error loading search: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
             return releases
 
@@ -224,11 +236,19 @@ class Source(AbstractSearchSource):
                 rf"\b{re.escape(sanitized_search_string)}\b", sanitized_title
             ):
                 trace(
-                    f"Search string '{search_string}' doesn't match '{result.get('title')}'"
+                    translate(
+                        "Search string '{search_string}' doesn't match '{title}'",
+                        search_string=search_string,
+                        title=result.get("title"),
+                    )
                 )
                 continue
             trace(
-                f"Matched search string '{search_string}' with result '{result.get('title')}'"
+                translate(
+                    "Matched search string '{search_string}' with result '{title}'",
+                    search_string=search_string,
+                    title=result.get("title"),
+                )
             )
 
             series_id = result.get("url_id")
@@ -240,7 +260,11 @@ class Source(AbstractSearchSource):
             use_cache = ts and ts > datetime.now() - timedelta(seconds=threshold)
 
             if use_cache and entry.get("content"):
-                debug(f"Using cached content for '/{series_id}'")
+                debug(
+                    translate(
+                        "Using cached content for '/{series_id}'", series_id=series_id
+                    )
+                )
                 data_html = entry["content"]
                 imdb_cached = entry.get("imdb_id")
                 if imdb_cached:
@@ -273,7 +297,12 @@ class Source(AbstractSearchSource):
                     )
                     season_id = re.findall(r"initSeason\('(.+?)\',", series_page)[0]
                 except Exception as e:
-                    debug(f"Failed to load or parse series page for {series_id}")
+                    debug(
+                        translate(
+                            "Failed to load or parse series page for {series_id}",
+                            series_id=series_id,
+                        )
+                    )
                     mark_hostname_issue(self.initials, "search", e)
                     continue
 
@@ -287,7 +316,7 @@ class Source(AbstractSearchSource):
                     season="ALL",
                     epoch=epoch,
                 )
-                trace(f"Requesting SF API URL: {api_url}")
+                trace(translate("Requesting SF API URL: {api_url}", api_url=api_url))
                 try:
                     r = cf_session.get(
                         api_url,
@@ -299,12 +328,24 @@ class Source(AbstractSearchSource):
                     resp_json = r.json()
                     if resp_json.get("error"):
                         warn(
-                            f"SF API error for series '{series_id}' at URL {api_url}: {resp_json.get('message')}"
+                            translate(
+                                "SF API error for series '{series_id}' at URL {api_url}: {message}",
+                                series_id=series_id,
+                                api_url=api_url,
+                                message=resp_json.get("message"),
+                            )
                         )
                         continue
                     data_html = resp_json.get("html", "")
                 except Exception as e:
-                    warn(f"Error loading SF API for {series_id} at {api_url}: {e}")
+                    warn(
+                        translate(
+                            "Error loading SF API for {series_id} at {api_url}: {e}",
+                            series_id=series_id,
+                            api_url=api_url,
+                            e=e,
+                        )
+                    )
                     mark_hostname_issue(
                         self.initials,
                         "search",
@@ -314,7 +355,10 @@ class Source(AbstractSearchSource):
 
                 if imdb_id_in_search and imdb_id and imdb_id != imdb_id_in_search:
                     trace(
-                        f"Skipping result '{result.get('title')}' due to IMDb ID mismatch."
+                        translate(
+                            "Skipping result '{title}' due to IMDb ID mismatch.",
+                            title=result.get("title"),
+                        )
                     )
                     continue
 
@@ -337,7 +381,9 @@ class Source(AbstractSearchSource):
                     mirrors = self._parse_mirrors(f"https://{sf}", details)
                     source = next(iter(mirrors["season"].values()), None)
                     if not source:
-                        debug(f"No source mirror found for {title}")
+                        debug(
+                            translate("No source mirror found for {title}", title=title)
+                        )
                         continue
 
                     try:
@@ -349,7 +395,13 @@ class Source(AbstractSearchSource):
                         size_item = _extract_size(size_string)
                         mb = convert_to_mb(size_item)
                     except Exception as e:
-                        debug(f"Error extracting size for {title}: {e}")
+                        debug(
+                            translate(
+                                "Error extracting size for {title}: {e}",
+                                title=title,
+                                e=e,
+                            )
+                        )
                         mb = 0
 
                     if episode:
@@ -373,7 +425,11 @@ class Source(AbstractSearchSource):
                                     )
                                 else:
                                     debug(
-                                        f"Episode '{episode}' data not found in mirrors for '{title}'"
+                                        translate(
+                                            "Episode '{episode}' data not found in mirrors for '{title}'",
+                                            episode=episode,
+                                            title=title,
+                                        )
                                     )
 
                                 if episodes_in_release:
@@ -387,14 +443,23 @@ class Source(AbstractSearchSource):
                                         )
                                     except Exception as e:
                                         debug(
-                                            f"Error calculating size for {title}: {e}"
+                                            translate(
+                                                "Error calculating size for {title}: {e}",
+                                                title=title,
+                                                e=e,
+                                            )
                                         )
                                         mb = 0
                         except Exception as e:
                             # Never fail silently here: a swallowed error drops
                             # the whole release from the results.
                             debug(
-                                f"Error selecting episode '{episode}' for '{title}': {e}"
+                                translate(
+                                    "Error selecting episode '{episode}' for '{title}': {e}",
+                                    episode=episode,
+                                    title=title,
+                                    e=e,
+                                )
                             )
                             continue
 
@@ -443,10 +508,16 @@ class Source(AbstractSearchSource):
                         }
                     )
                 except Exception as e:
-                    debug(f"Error parsing item for '{search_string}': {e}")
+                    debug(
+                        translate(
+                            "Error parsing item for '{search_string}': {e}",
+                            search_string=search_string,
+                            e=e,
+                        )
+                    )
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -514,7 +585,7 @@ class Source(AbstractSearchSource):
 
             mirrors = {"name": name, "season": season, "episodes": episodes}
         except Exception as e:
-            warn(f"Error parsing mirrors: {e}")
+            warn(translate("Error parsing mirrors: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
 
         return mirrors

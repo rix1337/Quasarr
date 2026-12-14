@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from quasarr.api import get_api
 from quasarr.constants import FALLBACK_USER_AGENT
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers import shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
     clear_all_hostname_issues,
@@ -86,16 +87,32 @@ def run():
 
         sys.stdout = Unbuffered(sys.stdout)
 
-        print(f"""┌────────────────────────────────────┐
-  Quasarr {version.get_version()} by RiX
-  https://github.com/rix1337/Quasarr
-└────────────────────────────────────┘""")
-
-        print("\n===== Recommended Services =====")
-        print('👉 Fast premium downloads: "https://linksnappy.com/?ref=397097" 👈')
-        print('👉 Fallback multihoster: "https://debrid-link.com/id/EuXk5" 👈')
         print(
-            '👉 Automated CAPTCHA solutions: "https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper" 👈'
+            translate(
+                "┌────────────────────────────────────┐\n  Quasarr {version} by RiX\n  {url}\n└────────────────────────────────────┘",
+                version=version.get_version(),
+                url="https://github.com/rix1337/Quasarr",
+            )
+        )
+
+        print(translate("\n===== Recommended Services ====="))
+        print(
+            translate(
+                '👉 Fast premium downloads: "{url}" 👈',
+                url="https://linksnappy.com/?ref=397097",
+            )
+        )
+        print(
+            translate(
+                '👉 Fallback multihoster: "{url}" 👈',
+                url="https://debrid-link.com/id/EuXk5",
+            )
+        )
+        print(
+            translate(
+                '👉 Automated CAPTCHA solutions: "{url}" 👈',
+                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper",
+            )
         )
 
         port = int(os.environ.get("PORT", "8080"))
@@ -107,9 +124,10 @@ def run():
             config_path = "/config"
             if not internal_address_env:
                 error(
-                    "You must set the INTERNAL_ADDRESS variable to a locally reachable URL, e.g. http://192.168.1.1:8080"
-                    + " The local URL will be used by Radarr/Sonarr to connect to Quasarr"
-                    + " Stopping Quasarr..."
+                    translate(
+                        "You must set the INTERNAL_ADDRESS variable to a locally reachable URL, e.g. {url} The local URL will be used by Radarr/Sonarr to connect to Quasarr Stopping Quasarr...",
+                        url="http://192.168.1.1:8080",
+                    )
                 )
                 sys.exit(1)
             internal_address = internal_address_env
@@ -142,13 +160,23 @@ def run():
             temp_file = tempfile.TemporaryFile(dir=config_path)
             temp_file.close()
         except Exception as e:
-            error(f'Could not access "{config_path}": {e}"Stopping Quasarr...')
+            error(
+                translate(
+                    'Could not access "{config_path}": {e}"Stopping Quasarr...',
+                    config_path=config_path,
+                    e=e,
+                )
+            )
             sys.exit(1)
 
         configure_error_log(config_path)
         shared_state.set_files(config_path)
         if DataBase.maintain(shared_state.values["dbfile"]) is False:
-            error("Stopping Quasarr because Quasarr.db failed its integrity check.")
+            error(
+                translate(
+                    "Stopping Quasarr because Quasarr.db failed its integrity check."
+                )
+            )
             sys.exit(1)
         Config.prune_unsupported_keys(shared_state.values["configfile"])
         shared_state.update("config", Config)
@@ -163,7 +191,15 @@ def run():
         cleared_hostname_issues = clear_all_hostname_issues()
         if cleared_hostname_issues:
             info(
-                f"Cleared {cleared_hostname_issues} stale hostname issue{'s' if cleared_hostname_issues != 1 else ''} on startup"
+                translate(
+                    "Cleared {cleared_hostname_issues} stale hostname issues on startup",
+                    cleared_hostname_issues=cleared_hostname_issues,
+                )
+                if cleared_hostname_issues != 1
+                else translate(
+                    "Cleared {cleared_hostname_issues} stale hostname issue on startup",
+                    cleared_hostname_issues=cleared_hostname_issues,
+                )
             )
 
         hostnames = get_clean_hostnames(shared_state)
@@ -187,10 +223,18 @@ def run():
                 if not user or not password:
                     skip_val = skip_login_db.retrieve(site)
                     if skip_val and str(skip_val).lower() == "true":
-                        info(f'"{site.upper()}" login skipped by user preference')
+                        info(
+                            translate(
+                                '"{site}" login skipped by user preference',
+                                site=site.upper(),
+                            )
+                        )
                     else:
                         info(
-                            f'"{site.upper()}" credentials missing. Launching setup...'
+                            translate(
+                                '"{site}" credentials missing. Launching setup...',
+                                site=site.upper(),
+                            )
                         )
                         hostname_credentials_config(
                             shared_state, site.upper(), hostname
@@ -220,16 +264,18 @@ def run():
         radarr_skipped = is_radarr_skipped()
         sonarr_skipped = is_sonarr_skipped()
         if radarr_skipped and radarr_required_sites:
-            warn("Radarr setup was skipped; movie search is unavailable.")
+            warn(translate("Radarr setup was skipped; movie search is unavailable."))
         if sonarr_skipped and sonarr_required_sites:
-            warn("Sonarr setup was skipped; TV search is unavailable.")
+            warn(translate("Sonarr setup was skipped; TV search is unavailable."))
         if (
             radarr_skipped
             and sonarr_skipped
             and (radarr_required_sites or sonarr_required_sites)
         ):
             error(
-                "Both Radarr and Sonarr setup were skipped. Configure one to continue."
+                translate(
+                    "Both Radarr and Sonarr setup were skipped. Configure one to continue."
+                )
             )
             radarr_skipped = False
             sonarr_skipped = False
@@ -294,13 +340,23 @@ def run():
         api_key = Config("API").get("key")
         if not api_key:
             api_key = shared_state.generate_api_key()
-            info("API-Key generated: <g>" + api_key + "</g>")
+            info(translate("API-Key generated: <g>{api_key}</g>", api_key=api_key))
 
-        print(f"\n===== Quasarr {log_level_names[get_log_level()]} Log =====")
+        print(
+            translate(
+                "\n===== Quasarr {log_level_names} Log =====",
+                log_level_names=log_level_names[get_log_level()],
+            )
+        )
 
         # Start Logging
-        info(f"Web UI: <blue>{shared_state.values['external_address']}</blue>")
-        debug(f'Config path: "{config_path}"')
+        info(
+            translate(
+                "Web UI: <blue>{external_address}</blue>",
+                external_address=shared_state.values["external_address"],
+            )
+        )
+        debug(translate('Config path: "{config_path}"', config_path=config_path))
 
         # Hostnames log
         hostnames_log = []
@@ -322,25 +378,47 @@ def run():
         else:
             count_str = f"<y>{set_hostnames_count}</y>/<g>{total_hostnames_count}</g>"
 
-        info(f"Hostnames: [{' '.join(hostnames_log)}] {count_str} set")
+        info(
+            translate(
+                "Hostnames: [{hostnames_log}] {count_str} set",
+                hostnames_log=" ".join(hostnames_log),
+                count_str=count_str,
+            )
+        )
         own_sites = get_custom_sources()
         if own_sites:
-            info(f"Your own sites: [{' '.join(k.upper() for k in sorted(own_sites))}]")
+            info(
+                translate(
+                    "Your own sites: [{value}]",
+                    value=" ".join((k.upper() for k in sorted(own_sites))),
+                )
+            )
         from quasarr.search.sources.templates import get_templates, is_modified
 
         changed = [k.upper() for k in sorted(get_templates()) if is_modified(k)]
         if changed:
             warn(
-                f"Changed by you: [{' '.join(changed)}]. Issues about changed sites "
-                "are not supported; reset them under Sites before reporting a problem."
+                translate(
+                    "Changed by you: [{changed}]. Issues about changed sites are not supported; reset them under Sites before reporting a problem.",
+                    changed=" ".join(changed),
+                )
             )
 
         protected = shared_state.get_db("protected").retrieve_all_titles()
         if protected:
             package_count = len(protected)
             info(
-                f"CAPTCHA-Solution required for <y>{package_count}</y> package{'s' if package_count > 1 else ''} at: "
-                f'"{shared_state.values["external_address"]}/captcha"!'
+                translate(
+                    'CAPTCHA-Solution required for <y>{package_count}</y> packages at: "{external_address}/captcha"!',
+                    package_count=package_count,
+                    external_address=shared_state.values["external_address"],
+                )
+                if package_count > 1
+                else translate(
+                    'CAPTCHA-Solution required for <y>{package_count}</y> package at: "{external_address}/captcha"!',
+                    package_count=package_count,
+                    external_address=shared_state.values["external_address"],
+                )
             )
 
         flaresolverr = multiprocessing.Process(
@@ -386,36 +464,60 @@ def flaresolverr_checker(shared_state_dict, shared_state_lock):
         # This background process should NOT block or prompt the user.
         # It should only check and log the status.
         if not flaresolverr_url and not flaresolverr_skipped:
-            info("FlareSolverr URL not configured. Please configure it via the WebUI.")
-            info("Some sites (AL) will not work without FlareSolverr.")
+            info(
+                translate(
+                    "FlareSolverr URL not configured. Please configure it via the WebUI."
+                )
+            )
+            info(translate("Some sites (AL) will not work without FlareSolverr."))
             return  # Exit the checker, it will be re-checked if user configures it later
 
         if flaresolverr_skipped:
-            info("FlareSolverr setup skipped by user preference")
+            info(translate("FlareSolverr setup skipped by user preference"))
             info(
-                "Some sites (AL) will not work without FlareSolverr. Configure it later in the web UI."
+                translate(
+                    "Some sites (AL) will not work without FlareSolverr. Configure it later in the web UI."
+                )
             )
         elif flaresolverr_url:
-            debug(f"Checking FlareSolverr at URL: <blue>{flaresolverr_url}</blue>")
+            debug(
+                translate(
+                    "Checking FlareSolverr at URL: <blue>{flaresolverr_url}</blue>",
+                    flaresolverr_url=flaresolverr_url,
+                )
+            )
             flaresolverr_version_checked = check_flaresolverr(
                 shared_state, flaresolverr_url
             )
             if flaresolverr_version_checked:
                 info(
-                    f"FlareSolverr connection successful: <g>v.{flaresolverr_version_checked}</g>"
+                    translate(
+                        "FlareSolverr connection successful: <g>v.{flaresolverr_version_checked}</g>",
+                        flaresolverr_version_checked=flaresolverr_version_checked,
+                    )
                 )
                 debug(
-                    f"Using Flaresolverr's User-Agent: <g>{shared_state.values['user_agent']}</g>"
+                    translate(
+                        "Using Flaresolverr's User-Agent: <g>{user_agent}</g>",
+                        user_agent=shared_state.values["user_agent"],
+                    )
                 )
             else:
-                warn("FlareSolverr check failed - using fallback user agent")
+                warn(translate("FlareSolverr check failed - using fallback user agent"))
                 # Fallback user agent is already set in main process, but we log it
-                info(f'User Agent (fallback): "{FALLBACK_USER_AGENT}"')
+                info(
+                    translate(
+                        'User Agent (fallback): "{fallback_user_agent}"',
+                        fallback_user_agent=FALLBACK_USER_AGENT,
+                    )
+                )
 
     except KeyboardInterrupt:
         pass
     except Exception as e:
-        error(f"An unexpected error occurred in FlareSolverr checker: {e}")
+        error(
+            translate("An unexpected error occurred in FlareSolverr checker: {e}", e=e)
+        )
 
 
 def update_checker(shared_state_dict, shared_state_lock):
@@ -423,7 +525,7 @@ def update_checker(shared_state_dict, shared_state_lock):
         shared_state.set_state(shared_state_dict, shared_state_lock)
         configure_error_log(os.path.dirname(shared_state.values["configfile"]))
 
-        message = "!!! UPDATE AVAILABLE !!!"
+        message = LogMessage("!!! UPDATE AVAILABLE !!!")
         link = "https://github.com/rix1337/Quasarr/releases/latest"
 
         shared_state.update("last_checked_version", f"v.{version.get_version()}")
@@ -433,7 +535,11 @@ def update_checker(shared_state_dict, shared_state_lock):
                 update_available = version.newer_version_available()
             except Exception as e:
                 error(
-                    f"Error getting latest version: {e}!\nPlease manually check: <blue>{link}</blue> for more information!"
+                    translate(
+                        "Error getting latest version: {e}!\nPlease manually check: <blue>{link}</blue> for more information!",
+                        e=e,
+                        link=link,
+                    )
                 )
                 update_available = None
 
@@ -442,13 +548,18 @@ def update_checker(shared_state_dict, shared_state_lock):
                 and shared_state.values["last_checked_version"] != update_available
             ):
                 shared_state.update("last_checked_version", update_available)
-                info(message)
-                info(f"Please update to {update_available} as soon as possible!")
-                info(f'Release notes at: "{link}"')
+                info(message.localized)
+                info(
+                    translate(
+                        "Please update to {update_available} as soon as possible!",
+                        update_available=update_available,
+                    )
+                )
+                info(translate('Release notes at: "{link}"', link=link))
                 update_available = {"version": update_available, "link": link}
                 send_notification(
                     shared_state,
-                    message,
+                    str(message),
                     NotificationType.QUASARR_UPDATE,
                     details=update_available,
                 )
@@ -470,25 +581,34 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
             device = shared_state.get_device()
 
             try:
-                info(f"Connection to JDownloader successful: <g>{device.name}</g>")
+                info(
+                    translate(
+                        "Connection to JDownloader successful: <g>{name}</g>",
+                        name=device.name,
+                    )
+                )
             except Exception as e:
-                crit(f"Error connecting to JDownloader: {e}! Stopping Quasarr...")
+                crit(
+                    translate(
+                        "Error connecting to JDownloader: {e}! Stopping Quasarr...", e=e
+                    )
+                )
                 sys.exit(1)
 
             try:
                 shared_state.set_device_settings()
             except Exception as e:
-                error(f"Error checking settings: {e}")
+                error(translate("Error checking settings: {e}", e=e))
 
             try:
                 shared_state.update_jdownloader()
             except Exception as e:
-                error(f"Error updating JDownloader: {e}")
+                error(translate("Error updating JDownloader: {e}", e=e))
 
             try:
                 shared_state.start_downloads()
             except Exception as e:
-                error(f"Error starting downloads: {e}")
+                error(translate("Error starting downloads: {e}", e=e))
 
             while True:
                 time.sleep(300)
@@ -496,7 +616,7 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
                     shared_state.values.get("device")
                 )
                 if not device_state:
-                    warn("Lost connection to JDownloader. Reconnecting...")
+                    warn(translate("Lost connection to JDownloader. Reconnecting..."))
                     shared_state.update("device", False)
                     break
 

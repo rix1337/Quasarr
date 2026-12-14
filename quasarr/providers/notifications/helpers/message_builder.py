@@ -3,6 +3,7 @@
 # Project by https://github.com/rix1337
 
 from quasarr.constants import QUASARR_AVATAR, SPONSORS_HELPER_URL
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.common import (
     build_solved_data,
@@ -81,7 +82,7 @@ def build_notification_message(
 ):
     notification_type = normalize_notification_type(case)
     if notification_type is None:
-        info(f"Unknown notification case: {case}")
+        info(translate("Unknown notification case: {case}", case=case))
         return None
 
     entries = []
@@ -141,7 +142,7 @@ def build_notification_message(
     elif notification_type == NotificationType.TEST:
         description = "This is a test notification from Quasarr UI configuration."
     else:
-        info(f"Unknown notification case: {case}")
+        info(translate("Unknown notification case: {case}", case=case))
         return None
 
     if reason_entry := _build_reason_entry(details):

@@ -7,6 +7,7 @@ import sys
 
 from bottle import Bottle, request
 
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_button, render_form
 from quasarr.providers.log import info
@@ -72,7 +73,10 @@ def path_config(shared_state):
         return render_reconnect_success(f'Config path set to: "{config_path}"')
 
     info(
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            'Starting web server for config at: "{external_address}".',
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info("Please set desired config path there!")
+    info(translate("Please set desired config path there!"))
     return web_server.serve_setup(app)

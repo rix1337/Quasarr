@@ -19,6 +19,7 @@ import importlib
 import inspect
 import pkgutil
 
+from quasarr.i18n import translate
 from quasarr.providers.log import error
 
 _shipped = {}
@@ -91,7 +92,11 @@ def get_templates():
             try:
                 _shipped[key] = _load(key)
             except Exception as e:
-                error(f"Bundled template {key.upper()} is invalid: {e}")
+                error(
+                    translate(
+                        "Bundled template {key} is invalid: {e}", key=key.upper(), e=e
+                    )
+                )
     revision = current_revision()
     if _state["revision"] != revision or not _state["templates"]:
         templates = dict(_shipped)
@@ -99,7 +104,7 @@ def get_templates():
         try:
             overrides = load_overrides()
         except Exception as e:
-            error(f"Could not load changes to built-in sites: {e}")
+            error(translate("Could not load changes to built-in sites: {e}", e=e))
             overrides = {}
         for key, changes in overrides.items():
             if key not in _shipped:
@@ -109,7 +114,11 @@ def get_templates():
                 modified.add(key)
             except Exception as e:
                 error(
-                    f"Your changes to {key.upper()} are invalid, using the shipped one: {e}"
+                    translate(
+                        "Your changes to {key} are invalid, using the shipped one: {e}",
+                        key=key.upper(),
+                        e=e,
+                    )
                 )
         _state.update(revision=revision, templates=templates, modified=modified)
     return _state["templates"]

@@ -8,6 +8,7 @@ import pickle
 import requests
 
 from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import is_site_usable
@@ -44,8 +45,10 @@ def create_and_persist_session(shared_state):
         try:
             response_data = r.json()
             if response_data.get("statusCode") == 401:
-                info("Invalid NX credentials provided.")
-                mark_hostname_issue(hostname, "session", "Invalid credentials")
+                info(translate("Invalid NX credentials provided."))
+                mark_hostname_issue(
+                    hostname, "session", LogMessage("Invalid credentials")
+                )
                 error = True
             else:
                 sessiontoken = response_data.get("token") or response_data.get(
@@ -54,12 +57,16 @@ def create_and_persist_session(shared_state):
                 if sessiontoken:
                     nx_session.cookies.set("sessiontoken", sessiontoken, domain=nx)
                 else:
-                    info("No session token in NX login response.")
-                    mark_hostname_issue(hostname, "session", "No session token")
+                    info(translate("No session token in NX login response."))
+                    mark_hostname_issue(
+                        hostname, "session", LogMessage("No session token")
+                    )
                     error = True
         except ValueError:
-            info("Could not parse NX response on login.")
-            mark_hostname_issue(hostname, "session", "Could not parse login response")
+            info(translate("Could not parse NX response on login."))
+            mark_hostname_issue(
+                hostname, "session", LogMessage("Could not parse login response")
+            )
             error = True
 
         if error:
@@ -73,7 +80,7 @@ def create_and_persist_session(shared_state):
         clear_hostname_issue(hostname)
         return nx_session
     else:
-        info("Could not create NX session")
+        info(translate("Could not create NX session"))
         mark_hostname_issue(
             hostname, "session", requests.HTTPError(f"HTTP {r.status_code}", response=r)
         )
@@ -82,7 +89,7 @@ def create_and_persist_session(shared_state):
 
 def retrieve_and_validate_session(shared_state):
     if not is_site_usable(shared_state, hostname):
-        debug("Site not usable (login skipped or no credentials)")
+        debug(translate("Site not usable (login skipped or no credentials)"))
         return None
 
     session_string = shared_state.values["database"]("sessions").retrieve("nx")
@@ -97,7 +104,7 @@ def retrieve_and_validate_session(shared_state):
                     "Retrieved object is not a valid requests.Session instance."
                 )
         except Exception as e:
-            info(f"Session retrieval failed: {e}")
+            info(translate("Session retrieval failed: {e}", e=e))
             mark_hostname_issue(hostname, "session", e)
             nx_session = create_and_persist_session(shared_state)
 

@@ -4,6 +4,7 @@
 
 from bottle import Bottle, request
 
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_fail, render_form
 from quasarr.providers.log import warn
@@ -86,8 +87,9 @@ def select_arr_client_config(
         )
 
     warn(
-        "Your sites support both movie and TV searches. "
-        "Choose Radarr or Sonarr; the other client remains optional."
+        translate(
+            "Your sites support both movie and TV searches. Choose Radarr or Sonarr; the other client remains optional."
+        )
     )
     if web_server.serve_setup(app):
         return selected_client

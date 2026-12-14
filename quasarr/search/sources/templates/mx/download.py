@@ -17,6 +17,7 @@ from quasarr.constants import (
 )
 from quasarr.downloads.mirror_filters import normalize_mirror_token
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
     flaresolverr_create_session,
     flaresolverr_destroy_session,
@@ -150,8 +151,8 @@ def _parse_decode_target(url, configured_host):
 
 def _solve_turnstile_token(shared_state, site_host, sitekey=_DEFAULT_TURNSTILE_SITEKEY):
     if not is_flaresolverr_available(shared_state):
-        info("[mx] FlareSolverr is required to solve MX link verification")
-        mark_hostname_issue("mx", "download", "FlareSolverr required")
+        info(translate("[mx] FlareSolverr is required to solve MX link verification"))
+        mark_hostname_issue("mx", "download", LogMessage("FlareSolverr required"))
         return None
 
     session_id = flaresolverr_create_session(shared_state)
@@ -179,11 +180,15 @@ def _solve_turnstile_token(shared_state, site_host, sitekey=_DEFAULT_TURNSTILE_S
         token = payload.get("token") if isinstance(payload, dict) else None
         if not token:
             err = payload.get("error") if isinstance(payload, dict) else None
-            debug(f"[mx] Turnstile token unavailable ({err or 'timeout'})")
+            debug(
+                translate(
+                    "[mx] Turnstile token unavailable ({error})", error=err or "timeout"
+                )
+            )
             return None
         return token
     except Exception as e:
-        debug(f"[mx] Turnstile browser solve failed: {e}")
+        debug(translate("[mx] Turnstile browser solve failed: {e}", e=e))
         mark_hostname_issue("mx", "download", e)
         return None
     finally:
@@ -210,7 +215,13 @@ def _decode_mx_link(shared_state, target):
         timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
     )
     if r.status_code >= 400:
-        debug(f"[mx] decode POST failed ({r.status_code}): {r.text[:200]}")
+        debug(
+            translate(
+                "[mx] decode POST failed ({status_code}): {text}",
+                status_code=r.status_code,
+                text=r.text[:200],
+            )
+        )
         mark_hostname_issue(
             "mx",
             "download",
@@ -241,7 +252,13 @@ class Source(AbstractDownloadSource):
         if decode_target is not None:
             hint_token = normalize_mirror_token(decode_target.get("host_hint"))
             if allowed and hint_token and hint_token not in allowed:
-                debug(f"[mx] {hint_token} not in requested mirrors for {title}")
+                debug(
+                    translate(
+                        "[mx] {hint_token} not in requested mirrors for {title}",
+                        hint_token=hint_token,
+                        title=title,
+                    )
+                )
                 return {"links": []}
 
             resolved_url = _decode_mx_link(shared_state, decode_target)
@@ -254,9 +271,15 @@ class Source(AbstractDownloadSource):
         # not dropped before they reach it.
         token = normalize_mirror_token(url)
         if allowed and token not in allowed:
-            debug(f"[mx] {token or 'unknown'} not in requested mirrors for {title}")
+            debug(
+                translate(
+                    "[mx] {mirror} not in requested mirrors for {title}",
+                    mirror=token or "unknown",
+                    title=title,
+                )
+            )
             return {"links": []}
 
-        debug(f"[mx] download link: {url}")
+        debug(translate("[mx] download link: {url}", url=url))
         clear_hostname_issue(self.initials)
         return {"links": [[url, token or "unknown"]]}

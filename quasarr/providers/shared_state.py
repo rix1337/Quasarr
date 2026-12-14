@@ -12,6 +12,7 @@ from quasarr.constants import (
     LINK_PROTECTION_NAMES,
     SHARE_HOSTERS_LOWERCASE,
 )
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.log import debug, error, info, warn
 from quasarr.providers.myjd_api import (
     Jddevice,
@@ -60,7 +61,7 @@ def set_files(config_path):
 def generate_api_key():
     api_key = os.urandom(32).hex()
     Config("API").save("key", api_key)
-    info(f'API Key replaced with: "{api_key}!"')
+    info(translate('API Key replaced with: "{api_key}!"', api_key=api_key))
     return api_key
 
 
@@ -73,37 +74,50 @@ def extract_valid_hostname(url, shorthand):
         parts = domain.split(".")
 
         if domain.startswith(".") or domain.endswith(".") or "." not in domain[1:-1]:
-            message = f'Error: "{domain}" must contain a "." somewhere in the middle – you need to provide a full domain name!'
+            message = LogMessage(
+                'Error: "{domain}" must contain a "." somewhere in the middle – you need to provide a full domain name!',
+                domain=domain,
+            )
             domain = None
 
         elif any(name in parts for name in LINK_PROTECTION_NAMES):
             offending = next(part for part in parts if part in LINK_PROTECTION_NAMES)
-            message = (
-                f'Error: "{domain}" is a link protection service ({LINK_PROTECTION_NAMES[offending]}) '
-                "and cannot be used as a hostname. Provide the site that links to it instead."
+            message = LogMessage(
+                'Error: "{domain}" is a link protection service ({link_protection_names}) and cannot be used as a hostname. Provide the site that links to it instead.',
+                domain=domain,
+                link_protection_names=LINK_PROTECTION_NAMES[offending],
             )
             domain = None
 
         elif any(hoster in parts for hoster in SHARE_HOSTERS_LOWERCASE):
             offending = next(host for host in parts if host in SHARE_HOSTERS_LOWERCASE)
-            message = (
-                f'Error: "{domain}" is a file‑hosting domain and cannot be used here directly! '
-                f'Instead please provide a valid hostname that serves direct file links (including "{offending}").'
+            message = LogMessage(
+                'Error: "{domain}" is a file‑hosting domain and cannot be used here directly! Instead please provide a valid hostname that serves direct file links (including "{offending}").',
+                domain=domain,
+                offending=offending,
             )
             domain = None
 
         elif all(char in domain for char in shorthand):
-            message = f'"{domain}" contains both characters from shorthand "{shorthand}". Continuing...'
+            message = LogMessage(
+                '"{domain}" contains both characters from shorthand "{shorthand}". Continuing...',
+                domain=domain,
+                shorthand=shorthand,
+            )
 
         else:
-            message = f'Error: "{domain}" does not contain both characters from shorthand "{shorthand}".'
+            message = LogMessage(
+                'Error: "{domain}" does not contain both characters from shorthand "{shorthand}".',
+                domain=domain,
+                shorthand=shorthand,
+            )
             domain = None
     except Exception as e:
-        message = f"Error: {e}. Please provide a valid URL."
+        message = LogMessage("Error: {e}. Please provide a valid URL.", e=e)
         domain = None
 
-    debug(message)
-    return {"domain": domain, "message": message}
+    debug(message.localized)
+    return {"domain": domain, "message": str(message)}
 
 
 def connect_to_jd(jd, user, password, device_name):
@@ -112,11 +126,16 @@ def connect_to_jd(jd, user, password, device_name):
         jd.update_devices()
         device = jd.get_device(device_name)
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
-        info("Error connecting to JDownloader: " + str(e).strip())
+        info(
+            translate("Error connecting to JDownloader: {error}", error=str(e).strip())
+        )
         return False
     if not device or not isinstance(device, (type, Jddevice)):
         info(
-            f'Device "{device_name}" not found. Available devices may differ or be offline.'
+            translate(
+                'Device "{device_name}" not found. Available devices may differ or be offline.',
+                device_name=device_name,
+            )
         )
         return False
     else:
@@ -124,10 +143,13 @@ def connect_to_jd(jd, user, password, device_name):
         connection_info = device.check_direct_connection()
         if connection_info["status"]:
             info(
-                f"Direct connection to JDownloader established: <g>{connection_info['ip']}</g>"
+                translate(
+                    "Direct connection to JDownloader established: <g>{ip}</g>",
+                    ip=connection_info["ip"],
+                )
             )
         else:
-            info("Could not establish direct connection to JDownloader.")
+            info(translate("Could not establish direct connection to JDownloader."))
         update("device", device)
         return True
 
@@ -217,25 +239,37 @@ def get_device():
             sleep_time = 3
             if attempts == 10:
                 warn(
-                    f"WARNING: {attempts} consecutive JDownloader connection errors. Switching to 1-minute intervals."
+                    translate(
+                        "WARNING: {attempts} consecutive JDownloader connection errors. Switching to 1-minute intervals.",
+                        attempts=attempts,
+                    )
                 )
         elif attempts <= 15:
             # Next 5 failures (11-15): 1 minute
             sleep_time = 60
             if attempts % 10 == 0:
                 warn(
-                    f"WARNING: {attempts} consecutive JDownloader connection errors. Please check your credentials!"
+                    translate(
+                        "WARNING: {attempts} consecutive JDownloader connection errors. Please check your credentials!",
+                        attempts=attempts,
+                    )
                 )
             if attempts == 15:
                 warn(
-                    f"WARNING: Still failing after {attempts} attempts. Switching to 5-minute intervals."
+                    translate(
+                        "WARNING: Still failing after {attempts} attempts. Switching to 5-minute intervals.",
+                        attempts=attempts,
+                    )
                 )
         else:
             # After 15 failures: 5 minutes
             sleep_time = 300
             if attempts % 10 == 0:
                 warn(
-                    f"WARNING: {attempts} consecutive JDownloader connection errors. Please check your credentials!"
+                    translate(
+                        "WARNING: {attempts} consecutive JDownloader connection errors. Please check your credentials!",
+                        attempts=attempts,
+                    )
                 )
 
         if connect_device():
@@ -260,13 +294,20 @@ def run_device_request(request_name, request_fn, default=None):
         return request_fn(get_device())
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
         warn(
-            f'JDownloader request "{request_name}" failed ({type(e).__name__}). Retrying once after reconnect...'
+            translate(
+                'JDownloader request "{request_name}" failed ({type_name}). Retrying once after reconnect...',
+                request_name=request_name,
+                type_name=type(e).__name__,
+            )
         )
 
     update("device", False)
     if not connect_device():
         error(
-            f'JDownloader reconnect failed while handling "{request_name}". Returning fallback result.'
+            translate(
+                'JDownloader reconnect failed while handling "{request_name}". Returning fallback result.',
+                request_name=request_name,
+            )
         )
         return default
 
@@ -274,7 +315,11 @@ def run_device_request(request_name, request_fn, default=None):
         return request_fn(values["device"])
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
         error(
-            f'JDownloader request "{request_name}" failed after retry ({type(e).__name__}). Returning fallback result.'
+            translate(
+                'JDownloader request "{request_name}" failed after retry ({type_name}). Returning fallback result.',
+                request_name=request_name,
+                type_name=type(e).__name__,
+            )
         )
         return default
 
@@ -288,7 +333,7 @@ def get_devices(user, password):
         devices = jd.list_devices()
         return devices
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
-        warn("Error connecting to JDownloader: " + str(e))
+        warn(translate("Error connecting to JDownloader: {error}", error=str(e)))
         return []
 
 
@@ -382,8 +427,16 @@ def set_device_settings():
             success = device.config.set(namespace, storage, name, expected_value)
 
             location = f"{namespace}/{storage}" if storage != "null" else namespace
-            status = "Updated" if success else "Failed to update"
-            info(f'{status} "{name}" in "{location}" to "{expected_value}".')
+            status = translate("Updated") if success else translate("Failed to update")
+            info(
+                translate(
+                    '{status} "{name}" in "{location}" to "{expected_value}".',
+                    status=status,
+                    name=name,
+                    location=location,
+                    expected_value=expected_value,
+                )
+            )
 
     settings_to_add = [
         {
@@ -501,8 +554,16 @@ def set_device_settings():
             success = device.config.set(namespace, storage, name, json.dumps(settings))
 
             location = f"{namespace}/{storage}" if storage != "null" else namespace
-            status = "Added" if success else "Failed to add"
-            info(f'{status} {added_items} items to "{name}" in "{location}".')
+            status = translate("Added") if success else translate("Failed to add")
+            info(
+                translate(
+                    '{status} {added_items} items to "{name}" in "{location}".',
+                    status=status,
+                    added_items=added_items,
+                    name=name,
+                    location=location,
+                )
+            )
 
 
 def update_jdownloader():
@@ -520,7 +581,7 @@ def update_jdownloader():
                 if (current_state.lower() == "idle") and (
                     not is_collecting and update_available
                 ):
-                    info("JDownloader update ready. Starting update...")
+                    info(translate("JDownloader update ready. Starting update..."))
                     device.update.restart_and_update()
             except quasarr.providers.myjd_api.TokenExpiredException:
                 return False
@@ -528,7 +589,7 @@ def update_jdownloader():
         else:
             return False
     except quasarr.providers.myjd_api.MYJDException as e:
-        info(f"Error updating JDownloader: {e}")
+        info(translate("Error updating JDownloader: {e}", e=e))
         return False
 
 
@@ -546,7 +607,7 @@ def start_downloads():
         else:
             return False
     except quasarr.providers.myjd_api.MYJDException as e:
-        info(f"Error starting Downloads: {e}")
+        info(translate("Error starting Downloads: {e}", e=e))
         return False
 
 

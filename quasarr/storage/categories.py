@@ -11,6 +11,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_DOCUMENTARY,
     SEARCH_CATEGORIES,
 )
+from quasarr.i18n import translate
 
 from ..providers.log import info
 from .sqlite_database import DataBase
@@ -58,7 +59,7 @@ def get_download_categories():
         if not data_str:
             # Persist only mutable settings in DB (e.g. mirrors), never static emoji.
             db.store(cat, json.dumps({}))
-            info(f"Restored default category: {cat}")
+            info(translate("Restored default category: {cat}", cat=cat))
             continue
 
         try:
@@ -120,7 +121,13 @@ def get_search_categories():
         if not data_str:
             # Persist only mutable settings in DB (e.g. search_sources), not static metadata.
             db.store(str(cat_id), json.dumps({}))
-            info(f"Restored default search category: {cat_id} ({cat_info['name']})")
+            info(
+                translate(
+                    "Restored default search category: {cat_id} ({name})",
+                    cat_id=cat_id,
+                    name=cat_info["name"],
+                )
+            )
             continue
 
         try:
@@ -284,7 +291,12 @@ def update_search_category_sources(cat_id: int, sources):
     db.update_store(str(owner_cat_id), json.dumps(data))
 
     info(
-        f"Updated search-source-whitelist for search category {cat_id} (owner {owner_cat_id}) to {[source.upper() for source in sources]}"
+        translate(
+            "Updated search-source-whitelist for search category {cat_id} (owner {owner_cat_id}) to {value}",
+            cat_id=cat_id,
+            owner_cat_id=owner_cat_id,
+            value=[source.upper() for source in sources],
+        )
     )
     return (
         True,
@@ -340,7 +352,11 @@ def add_custom_search_category(base_cat_id: int):
 
     db.store(str(next_id), json.dumps(data))
     info(
-        f"Added custom search category: {name} ({next_id}) <d>-</d> <y>Please restart your *arr to apply changes.</y>"
+        translate(
+            "Added custom search category: {name} ({next_id}) <d>-</d> <y>Please restart your *arr to apply changes.</y>",
+            name=name,
+            next_id=next_id,
+        )
     )
     return True, f"Custom category '{name}' added successfully."
 
@@ -360,7 +376,10 @@ def delete_search_category(cat_id: int):
 
     db.delete(str(cat_id))
     info(
-        f"Deleted search category: {cat_id} <d>-</d> <y>Please restart your *arr to apply changes.</y>"
+        translate(
+            "Deleted search category: {cat_id} <d>-</d> <y>Please restart your *arr to apply changes.</y>",
+            cat_id=cat_id,
+        )
     )
     return True, f"Search category {cat_id} deleted successfully."
 
@@ -405,7 +424,10 @@ def add_download_category(name):
 
     db.store(name, json.dumps({}))
     info(
-        f"Added category: {name} <d>-</d> <y>Please restart your *arr to apply changes.</y>"
+        translate(
+            "Added category: {name} <d>-</d> <y>Please restart your *arr to apply changes.</y>",
+            name=name,
+        )
     )
     return True, f"Category '{name}' added successfully."
 
@@ -437,7 +459,11 @@ def update_download_category_mirrors(name, mirrors):
     data["mirrors"] = mirrors
     db.update_store(name, json.dumps(data))
     info(
-        f"Updated mirror-whitelist for category: {name} to {mirrors} <d>-</d> <y>Please restart your *arr to apply changes.</y>"
+        translate(
+            "Updated mirror-whitelist for category: {name} to {mirrors} <d>-</d> <y>Please restart your *arr to apply changes.</y>",
+            name=name,
+            mirrors=mirrors,
+        )
     )
     return True, f"Category '{name}' mirror-whitelist updated successfully."
 
@@ -460,7 +486,10 @@ def delete_download_category(name):
 
     db.delete(name)
     info(
-        f"Deleted category: {name} <d>-</d> <y>Please restart your *arr to apply changes.</y>"
+        translate(
+            "Deleted category: {name} <d>-</d> <y>Please restart your *arr to apply changes.</y>",
+            name=name,
+        )
     )
     return True, f"Category '{name}' deleted successfully."
 

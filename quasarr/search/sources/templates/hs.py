@@ -22,6 +22,7 @@ from quasarr.constants import (
     TRAILING_GARBAGE_PATTERN,
 )
 from quasarr.downloads.mirror_filters import mirror_allowed
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, info, warn
 from quasarr.providers.utils import (
@@ -75,7 +76,12 @@ def search(
     # HS supports direct IMDb ID search
     imdb_id = is_imdb_id(search_string)
     if not imdb_id:
-        debug(f"Only supports IMDb ID search, got: {search_string}")
+        debug(
+            translate(
+                "Only supports IMDb ID search, got: {search_string}",
+                search_string=search_string,
+            )
+        )
         return releases
 
     base_url = f"https://{hs}"
@@ -104,12 +110,12 @@ def search(
         )
 
     except Exception as e:
-        warn(f"Error loading search: {e}")
+        warn(translate("Error loading search: {e}", e=e))
         mark_hostname_issue(site.initials, "search", e)
         return releases
 
     elapsed_time = time.time() - start_time
-    debug(f"Time taken: {elapsed_time:.2f}s")
+    debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
     if releases:
         clear_hostname_issue(site.initials)
@@ -269,7 +275,7 @@ def _parse_search_results(
                     )
 
         except Exception as e:
-            debug(f"Error parsing search result: {e}")
+            debug(translate("Error parsing search result: {e}", e=e))
             continue
 
     return releases
@@ -484,17 +490,29 @@ def download(site, shared_state, url, mirrors, title, password):
 
             # Filter by requested mirror if specified
             if not mirror_allowed(fc_mirror, mirrors):
-                debug(f"Skipping {fc_mirror} link (requested mirrors: {mirrors})")
+                debug(
+                    translate(
+                        "Skipping {fc_mirror} link (requested mirrors: {mirrors})",
+                        fc_mirror=fc_mirror,
+                        mirrors=mirrors,
+                    )
+                )
                 continue
 
             # Store [url, mirror_name] - mirror_name is used by CAPTCHA page for filtering
             links.append([fc_url, fc_mirror])
 
         if not links:
-            debug(f"No filecrypt links found on {url} for {title}")
+            debug(
+                translate(
+                    "No filecrypt links found on {url} for {title}",
+                    url=url,
+                    title=title,
+                )
+            )
 
     except Exception as e:
-        info(f"Error loading download links: {e}")
+        info(translate("Error loading download links: {e}", e=e))
         mark_hostname_issue(site.initials, "download", e)
 
     return {"links": links}

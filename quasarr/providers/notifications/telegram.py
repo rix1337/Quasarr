@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 import requests
 
 from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.abstract_notification_formatter import (
     AbstractNotificationFormatter,
@@ -190,14 +191,16 @@ def _describe_chat_capabilities(capabilities):
     can_add_previews = capabilities.get("can_add_web_page_previews")
 
     if can_send_photos is False and can_add_previews is False:
-        return (
-            f"Telegram {chat_type} permissions block both photos and web page previews "
-            f"for bot status '{member_status}'. Enable media permissions or promote the bot."
+        return LogMessage(
+            "Telegram {chat_type} permissions block both photos and web page previews for bot status '{member_status}'. Enable media permissions or promote the bot.",
+            chat_type=chat_type,
+            member_status=member_status,
         )
     if can_send_photos is False and can_add_previews is True:
-        return (
-            f"Telegram {chat_type} permissions block photos for bot status "
-            f"'{member_status}'. Quasarr will use a large link preview for the poster."
+        return LogMessage(
+            "Telegram {chat_type} permissions block photos for bot status '{member_status}'. Quasarr will use a large link preview for the poster.",
+            chat_type=chat_type,
+            member_status=member_status,
         )
     if can_send_photos is True:
         return (
@@ -247,7 +250,12 @@ def _send_text_message(
     response, result = _telegram_post(api_base_url, "sendMessage", message_payload)
     if not result.get("ok"):
         description = result.get("description", response.status_code)
-        info(f"Failed to send Telegram notification: {description}")
+        info(
+            translate(
+                "Failed to send Telegram notification: {description}",
+                description=description,
+            )
+        )
         return False
     return True
 
@@ -316,7 +324,12 @@ def send(shared_state, message, silent=True):
         return False
 
     if not isinstance(message, NotificationMessage):
-        info(f"Invalid Telegram notification payload: {type(message).__name__}")
+        info(
+            translate(
+                "Invalid Telegram notification payload: {type_name}",
+                type_name=type(message).__name__,
+            )
+        )
         return False
 
     text = TelegramNotificationFormatter().render_message(message)
@@ -329,7 +342,14 @@ def send(shared_state, message, silent=True):
         preview_allowed = _allow_link_preview(capabilities)
 
         if photo_allowed is False:
-            info(capabilities.get("message") or "Telegram chat blocks photo delivery.")
+            description = capabilities.get("message") or translate(
+                "Telegram chat blocks photo delivery."
+            )
+            info(
+                description.localized
+                if isinstance(description, LogMessage)
+                else description
+            )
             return _send_text_message(
                 api_base_url,
                 chat_id,
@@ -350,7 +370,9 @@ def send(shared_state, message, silent=True):
         try:
             photo_files = _build_photo_upload(shared_state, message.image_url)
         except Exception as e:
-            info(f"Failed to fetch Telegram photo notification image: {e}")
+            info(
+                translate("Failed to fetch Telegram photo notification image: {e}", e=e)
+            )
             return _send_text_message(
                 api_base_url,
                 chat_id,
@@ -365,7 +387,12 @@ def send(shared_state, message, silent=True):
         )
         if not photo_result.get("ok"):
             description = photo_result.get("description", photo_response.status_code)
-            info(f"Failed to send Telegram photo notification: {description}")
+            info(
+                translate(
+                    "Failed to send Telegram photo notification: {description}",
+                    description=description,
+                )
+            )
             if preview_allowed:
                 return _send_text_message(
                     api_base_url,

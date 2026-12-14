@@ -4,6 +4,7 @@
 
 from bottle import Bottle, request, response
 
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import render_button, render_form
 from quasarr.providers.log import debug, info
@@ -32,7 +33,7 @@ def _build_client(url, api_key):
     try:
         return RadarrAPIClient(url, api_key)
     except ValueError as e:
-        debug(f"Radarr client not built: {e}")
+        debug(translate("Radarr client not built: {e}", e=e))
         return None
 
 
@@ -179,9 +180,9 @@ def save_radarr_settings(shared_state):
     client = refresh_radarr_client(shared_state)
 
     if url and api_key:
-        info(f'Radarr settings saved: "{url}"')
+        info(translate('Radarr settings saved: "{url}"', url=url))
     else:
-        info("Radarr settings cleared")
+        info(translate("Radarr settings cleared"))
 
     return {
         "success": True,
@@ -194,7 +195,7 @@ def delete_skip_radarr_preference():
     """Clear skip Radarr preference."""
     response.content_type = "application/json"
     DataBase(SKIP_RADARR_TABLE).delete("skipped")
-    info("Skip Radarr preference cleared")
+    info(translate("Skip Radarr preference cleared"))
     return {"success": True}
 
 
@@ -259,7 +260,11 @@ def _save_radarr_form(shared_state):
 
     _persist(url, api_key)
     refresh_radarr_client(shared_state)
-    info(f'Radarr settings saved: "{url}"' if url else "Radarr settings cleared")
+    info(
+        translate('Radarr settings saved: "{url}"', url=url)
+        if url
+        else translate("Radarr settings cleared")
+    )
 
     web_server.finish_setup_step()
     return render_reconnect_success("Radarr settings saved successfully!")
@@ -284,8 +289,15 @@ def radarr_config(shared_state, required_sites):
 
     site_list = ", ".join(sorted(s.upper() for s in required_sites))
     info(
-        f'Radarr configuration required for: "{site_list}". '
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            'Radarr configuration required for: "{site_list}". Starting web server for config at: "{external_address}".',
+            site_list=site_list,
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info("Please enter your Radarr URL and API key now to allow Quasarr to launch!")
+    info(
+        translate(
+            "Please enter your Radarr URL and API key now to allow Quasarr to launch!"
+        )
+    )
     return web_server.serve_setup(app)
