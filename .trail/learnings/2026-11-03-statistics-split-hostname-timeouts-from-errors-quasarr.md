@@ -5,7 +5,7 @@ date: 2026-11-03
 touches:
   - quasarr/providers/statistics.py
   - quasarr/providers/hostname_issues.py
-  - quasarr/api/statistics/chart.py
+  - quasarr/web/statistics.py
   - quasarr/providers/cloudflare.py
   - quasarr/search/sources/helpers/custom_source.py
   - quasarr/downloads/__init__.py

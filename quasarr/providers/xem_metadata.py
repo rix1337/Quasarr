@@ -7,6 +7,7 @@ from json import dumps, loads
 
 import requests
 
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.imdb_metadata import TitleCleaner
 from quasarr.providers.log import debug, trace, warn
@@ -35,7 +36,7 @@ def _fetch_all_names():
             if cached.get("ttl") and cached["ttl"] > now:
                 return cached.get("data")
     except Exception as e:
-        trace(f"Error retrieving XEM allNames from cache: {e}")
+        trace(translate("Error retrieving XEM allNames from cache: {e}", e=e))
 
     try:
         response = requests.get(
@@ -52,7 +53,12 @@ def _fetch_all_names():
         result = response.json()
 
         if result.get("result") != "success":
-            warn(f"TheXEM allNames returned non-success: {result.get('message', '')}")
+            warn(
+                translate(
+                    "TheXEM allNames returned non-success: {message}",
+                    message=result.get("message", ""),
+                )
+            )
             return None
 
         data = result.get("data")
@@ -61,7 +67,7 @@ def _fetch_all_names():
 
         return data
     except Exception as e:
-        warn(f"TheXEM allNames fetch failed: {e}")
+        warn(translate("TheXEM allNames fetch failed: {e}", e=e))
         return None
 
 
@@ -99,7 +105,13 @@ def _fetch_season_names(tvdb_id):
             if cached.get("ttl") and cached["ttl"] > now:
                 return cached.get("data")
     except Exception as e:
-        trace(f"Error retrieving XEM season names from cache for {tvdb_id}: {e}")
+        trace(
+            translate(
+                "Error retrieving XEM season names from cache for {tvdb_id}: {e}",
+                tvdb_id=tvdb_id,
+                e=e,
+            )
+        )
 
     try:
         response = requests.get(
@@ -118,7 +130,11 @@ def _fetch_season_names(tvdb_id):
 
         if result.get("result") != "success":
             warn(
-                f"TheXEM names for {tvdb_id} returned non-success: {result.get('message', '')}"
+                translate(
+                    "TheXEM names for {tvdb_id} returned non-success: {message}",
+                    tvdb_id=tvdb_id,
+                    message=result.get("message", ""),
+                )
             )
             return None
 
@@ -128,7 +144,11 @@ def _fetch_season_names(tvdb_id):
 
         return data
     except Exception as e:
-        warn(f"TheXEM names fetch failed for {tvdb_id}: {e}")
+        warn(
+            translate(
+                "TheXEM names fetch failed for {tvdb_id}: {e}", tvdb_id=tvdb_id, e=e
+            )
+        )
         return None
 
 
@@ -140,7 +160,7 @@ def get_season_name(title, season, lang="jp"):
     """
     xem_data = get_all_season_names(title)
     if not xem_data:
-        debug("Could not find season names for <y>{}</y>", title)
+        debug(translate("Could not find season names for <y>{}</y>"), title)
         return None
 
     season_names = xem_data.get(str(season))
@@ -154,16 +174,36 @@ def get_season_name(title, season, lang="jp"):
 
         # Fallback to any available name
         if not season_name:
-            trace(f'No season name found in language "{lang}" for "{title} S{season}"')
+            trace(
+                translate(
+                    'No season name found in language "{lang}" for "{title} S{season}"',
+                    lang=lang,
+                    title=title,
+                    season=season,
+                )
+            )
             if season_names:
                 season_name = list(season_names.values())[0][0]
-                trace(f'Falling back to language "{l}" for "{title} S{season}"')
+                trace(
+                    translate(
+                        'Falling back to language "{l}" for "{title} S{season}"',
+                        l=l,
+                        title=title,
+                        season=season,
+                    )
+                )
 
     if not season_name:
-        debug(f'No season name found for "{title} S{season}"')
+        debug(
+            translate(
+                'No season name found for "{title} S{season}"',
+                title=title,
+                season=season,
+            )
+        )
         season_name = xem_data.get("all")
         if season_name:
-            debug(f'Falling back to series name for "{title}"')
+            debug(translate('Falling back to series name for "{title}"', title=title))
 
     if season_name:
         season_name = TitleCleaner.sanitize(season_name)

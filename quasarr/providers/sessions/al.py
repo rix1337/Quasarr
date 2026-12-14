@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 from requests.exceptions import RequestException, Timeout
 
 from quasarr.constants import SESSION_MAX_AGE_SECONDS, SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import (
     SiteUnreachableError,
     clear_hostname_issue,
@@ -41,10 +42,12 @@ def create_and_persist_session(shared_state):
     # AL requires FlareSolverr - check availability first
     if not is_flaresolverr_available(shared_state):
         info(
-            "FlareSolverr is not configured, configure FlareSolverr in the web UI to use this site."
+            translate(
+                "FlareSolverr is not configured, configure FlareSolverr in the web UI to use this site."
+            )
         )
         mark_hostname_issue(
-            hostname, "session", "FlareSolverr required but not configured"
+            hostname, "session", LogMessage("FlareSolverr required but not configured")
         )
         return None
 
@@ -60,7 +63,7 @@ def create_and_persist_session(shared_state):
 
     # Prime cookies via FlareSolverr
     try:
-        debug("Priming session via FlareSolverr...")
+        debug(translate("Priming session via FlareSolverr..."))
         fs_headers = {"Content-Type": "application/json"}
         fs_payload = {
             "cmd": "request.get",
@@ -77,19 +80,19 @@ def create_and_persist_session(shared_state):
             )
             fs_resp.raise_for_status()
         except Timeout as e:
-            info("FlareSolverr request timed out")
+            info(translate("FlareSolverr request timed out"))
             mark_hostname_issue(hostname, "session", e)
             return None
         except RequestException as e:
             # This covers HTTP errors and connection issues *other than* timeout
-            info(f"FlareSolverr server error: {e}")
+            info(translate("FlareSolverr server error: {e}", e=e))
             mark_hostname_issue(hostname, "session", e)
             return None
 
         fs_json = fs_resp.json()
         # Check if FlareSolverr actually solved the challenge
         if fs_json.get("status") != "ok" or "solution" not in fs_json:
-            info("FlareSolverr did not return a valid solution")
+            info(translate("FlareSolverr did not return a valid solution"))
             mark_hostname_issue(
                 hostname,
                 "session",
@@ -113,7 +116,7 @@ def create_and_persist_session(shared_state):
             sess.cookies.set(name, value, domain=domain, path=path)
 
     except Exception as e:
-        debug(f"Could not prime session via FlareSolverr: {e}")
+        debug(translate("Could not prime session via FlareSolverr: {e}", e=e))
         mark_hostname_issue(hostname, "session", e)
         return None
 
@@ -131,13 +134,19 @@ def create_and_persist_session(shared_state):
         )
 
         if r.status_code != 200 or "invalid" in r.text.lower():
-            info(f"Login failed: {r.status_code} - {r.text}")
-            mark_hostname_issue(hostname, "session", "Login failed")
+            info(
+                translate(
+                    "Login failed: {status_code} - {text}",
+                    status_code=r.status_code,
+                    text=r.text,
+                )
+            )
+            mark_hostname_issue(hostname, "session", LogMessage("Login failed"))
             return None
-        info("Login successful")
+        info(translate("Login successful"))
     else:
-        info("Missing credentials - skipping login")
-        mark_hostname_issue(hostname, "session", "Missing credentials")
+        info(translate("Missing credentials - skipping login"))
+        mark_hostname_issue(hostname, "session", LogMessage("Missing credentials"))
         return None
 
     _persist_session_to_db(shared_state, sess)
@@ -151,8 +160,8 @@ def retrieve_and_validate_session(shared_state):
 
     # AL requires FlareSolverr - check availability
     if not is_flaresolverr_available(shared_state):
-        info("Requires FlareSolverr which is not configured")
-        mark_hostname_issue(hostname, "session", "FlareSolverr required")
+        info(translate("Requires FlareSolverr which is not configured"))
+        mark_hostname_issue(hostname, "session", LogMessage("FlareSolverr required"))
         return None
 
     db = shared_state.values["database"]("sessions")
@@ -169,14 +178,16 @@ def retrieve_and_validate_session(shared_state):
         # Check if session is older than 24 hours
         age = time.time() - created_at
         if age > SESSION_MAX_AGE_SECONDS:
-            debug(f"Session expired (age: {age / 3600:.1f} hours)")
+            debug(
+                translate("Session expired (age: {value:.1f} hours)", value=age / 3600)
+            )
             invalidate_session(shared_state)
             return create_and_persist_session(shared_state)
         else:
-            trace(f"Session valid (age: {age / 3600:.1f} hours)")
+            trace(translate("Session valid (age: {value:.1f} hours)", value=age / 3600))
     except (json.JSONDecodeError, TypeError):
         # Stored session is not in the current JSON envelope. Recreate it.
-        debug("Stored session format is invalid, recreating")
+        debug(translate("Stored session format is invalid, recreating"))
         invalidate_session(shared_state)
         return create_and_persist_session(shared_state)
 
@@ -186,7 +197,7 @@ def retrieve_and_validate_session(shared_state):
         if not isinstance(sess, requests.Session):
             raise ValueError("Not a Session")
     except Exception as e:
-        debug(f"Session load failed: {e}")
+        debug(translate("Session load failed: {e}", e=e))
         return create_and_persist_session(shared_state)
 
     return sess
@@ -195,7 +206,7 @@ def retrieve_and_validate_session(shared_state):
 def invalidate_session(shared_state):
     db = shared_state.values["database"]("sessions")
     db.delete(hostname)
-    debug("Session marked as invalid!")
+    debug(translate("Session marked as invalid!"))
 
 
 def _persist_session_to_db(shared_state, sess):
@@ -271,8 +282,9 @@ def fetch_via_flaresolverr(
     # Check if FlareSolverr is available
     if not is_flaresolverr_available(shared_state):
         info(
-            "Requires FlareSolverr which is not configured. "
-            "Please configure FlareSolverr in the web UI."
+            translate(
+                "Requires FlareSolverr which is not configured. Please configure FlareSolverr in the web UI."
+            )
         )
         return {
             "status_code": None,
@@ -287,7 +299,7 @@ def fetch_via_flaresolverr(
 
     sess = retrieve_and_validate_session(shared_state)
     if not sess:
-        debug("Site not usable (login skipped or no credentials).")
+        debug(translate("Site not usable (login skipped or no credentials)."))
         return {
             "status_code": None,
             "headers": {},
@@ -322,7 +334,7 @@ def fetch_via_flaresolverr(
             flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
         )
     except requests.exceptions.RequestException as e:
-        info(f"Could not reach FlareSolverr: {e}")
+        info(translate("Could not reach FlareSolverr: {e}", e=e))
         mark_hostname_issue(
             hostname, "session", SiteUnreachableError(f"FlareSolverr error: {e}")
         )
@@ -415,10 +427,10 @@ def fetch_via_requests_session(
 
     if year:
         sess.cookies["filter"] = f'{{"year":{{"from":{year},"to":{year}}}}}'
-        trace(f"Added year filter cookie for year {year}")
+        trace(translate("Added year filter cookie for year {year}", year=year))
     elif "filter" in sess.cookies:
         del sess.cookies["filter"]
-        trace("Removed year filter cookie")
+        trace(translate("Removed year filter cookie"))
 
     # Execute request
     headers = dict(sess.headers)

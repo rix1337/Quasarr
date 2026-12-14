@@ -13,6 +13,8 @@ from filelock import FileLock, Timeout
 from loguru import logger
 from wcwidth import wcswidth, wrap
 
+from quasarr.i18n import translate
+
 if TYPE_CHECKING:
     from loguru import Message
 
@@ -191,11 +193,15 @@ class _Logger:
 
                 if self.level <= 10:
                     self.logger_alt.debug(
-                        f"Log formatting error: {e} | Original message: {msg}"
+                        translate(
+                            "Log formatting error: {e} | Original message: {msg}",
+                            e=e,
+                            msg=msg,
+                        )
                     )
         except Exception:
             # Fallback: just print to stderr if logging fails completely
-            print(f"LOGGING FAILURE: {msg}", file=sys.stderr)
+            print(translate("LOGGING FAILURE: {msg}", msg=msg), file=sys.stderr)
 
     def crit(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self._log(50, msg, *args, **kwargs)
@@ -224,18 +230,14 @@ def get_logger(context: str) -> _Logger:
 
 def _get_logger_for_module() -> _Logger:
     # get the calling module filename
-    frame = inspect.currentframe()
-    caller_frame = frame.f_back.f_back
-    module_name = caller_frame.f_globals["__name__"]
+    module_name = inspect.currentframe().f_back.f_back.f_globals["__name__"]
 
     return get_logger(module_name)
 
 
 def get_source_logger(source: str) -> _Logger:
     # get the calling module filename
-    frame = inspect.currentframe()
-    caller_frame = frame.f_back.f_back
-    module_name = caller_frame.f_globals["__name__"]
+    module_name = inspect.currentframe().f_back.f_back.f_globals["__name__"]
 
     module_name += f".{source}"
     return get_logger(module_name)
@@ -265,6 +267,10 @@ def info(msg: str, *args: Any, **kwargs: Any) -> None:
 
 def debug(msg: str, *args: Any, **kwargs: Any) -> None:
     _get_logger_for_module().debug(msg, *args, **kwargs)
+
+
+def trace_enabled() -> bool:
+    return _get_logger_for_module().level <= log_names_to_level["TRACE"]
 
 
 def trace(msg: str, *args: Any, **kwargs: Any) -> None:
@@ -321,7 +327,10 @@ def configure_error_log(config_path: str | Path) -> int:
                 with os.fdopen(fd, "ab") as stream:
                     stream.write(entry)
         except (OSError, Timeout) as exc:
-            print(f"Could not write Quasarr.error.log: {exc}", file=sys.stderr)
+            print(
+                translate("Could not write Quasarr.error.log: {exc}", exc=exc),
+                file=sys.stderr,
+            )
 
     return logger.add(
         write_error,
@@ -352,7 +361,12 @@ def _init():
         colorize=os.getenv("LOG_COLOR", "1").lower() in ["1", "true", "yes"],
         level=5,
     )
-    trace("Initialized logger with subsequent indent of " + str(_subsequent_indent))
+    trace(
+        translate(
+            "Initialized logger with subsequent indent of {indent}",
+            indent=str(_subsequent_indent),
+        )
+    )
 
 
 _init()

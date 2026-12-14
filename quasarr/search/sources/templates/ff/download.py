@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.downloads.sources.helpers.redirect import resolve_crypter_redirect
+from quasarr.i18n import translate
 from quasarr.providers.cloudflare import LazyFlareSolverrSession
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import info
@@ -102,7 +103,13 @@ class Source(AbstractDownloadSource):
                 if not resolved_url:
                     return {"links": [], "imdb_id": imdb_id}
 
-                info(f'Release "{release_title}" found at: {url}')
+                info(
+                    translate(
+                        'Release "{release_title}" found at: {url}',
+                        release_title=release_title,
+                        url=url,
+                    )
+                )
                 return {"links": [[resolved_url, mirror_name]], "imdb_id": imdb_id}
         except Exception as e:
             mark_hostname_issue(
@@ -143,7 +150,7 @@ def _select_release_link(base_url, entry, mirrors):
             for release_url, mirror_name in links:
                 if wanted in mirror_name:
                     return release_url, mirror_name
-        info(f"Could not find any of mirrors '{mirrors}'")
+        info(translate("Could not find any of mirrors '{mirrors}'", mirrors=mirrors))
         return None, None
 
     return links[0]

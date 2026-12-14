@@ -19,6 +19,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -72,15 +73,26 @@ class Source(AbstractSearchSource):
 
         imdb_id = is_imdb_id(search_string)
         if imdb_id:
-            debug(f"Received IMDb ID: <y>{imdb_id}</y>")
+            debug(translate("Received IMDb ID: <y>{imdb_id}</y>", imdb_id=imdb_id))
             title = get_localized_title(shared_state, imdb_id, "de", search_category)
             if not title:
-                info(f"No title found for IMDb '{imdb_id}'")
+                info(translate("No title found for IMDb '{imdb_id}'", imdb_id=imdb_id))
                 return releases
-            trace(f"Resolved IMDb '{imdb_id}' to: '{title}'")
+            trace(
+                translate(
+                    "Resolved IMDb '{imdb_id}' to: '{title}'",
+                    imdb_id=imdb_id,
+                    title=title,
+                )
+            )
             search_string = html.unescape(title)
         else:
-            debug(f"Using search string directly: '{search_string}'")
+            debug(
+                translate(
+                    "Using search string directly: '{search_string}'",
+                    search_string=search_string,
+                )
+            )
 
         api_url = site_url(shared_state, self.initials, "api_search")
 
@@ -112,10 +124,15 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_MOVIES:
             params["types"] = "movie"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
-        trace(f"Searching: '{search_string}'")
+        trace(translate("Searching: '{search_string}'", search_string=search_string))
 
         try:
             r = requests.get(
@@ -137,7 +154,7 @@ class Source(AbstractSearchSource):
             else:
                 items = data if isinstance(data, list) else []
 
-            trace(f"Found {len(items)} items in search results")
+            trace(translate("Found {count} items in search results", count=len(items)))
 
             # Track seen titles to deduplicate (mirrors have same fulltitle)
             seen_titles = set()
@@ -147,10 +164,10 @@ class Source(AbstractSearchSource):
                 try:
                     uid = item.get("uid")
                     if not uid:
-                        debug("Item has no UID, skipping")
+                        debug(translate("Item has no UID, skipping"))
                         continue
 
-                    trace(f"Fetching details for UID: {uid}")
+                    trace(translate("Fetching details for UID: {uid}", uid=uid))
 
                     detail_url = site_url(
                         shared_state, self.initials, "api_detail", uid=uid
@@ -177,7 +194,11 @@ class Source(AbstractSearchSource):
 
                     if item_imdb_id and imdb_id and item_imdb_id != imdb_id:
                         debug(
-                            f"IMDb-ID mismatch ({imdb_id} != {item_imdb_id}), skipping item"
+                            translate(
+                                "IMDb-ID mismatch ({imdb_id} != {item_imdb_id}), skipping item",
+                                imdb_id=imdb_id,
+                                item_imdb_id=item_imdb_id,
+                            )
                         )
                         continue
 
@@ -200,7 +221,12 @@ class Source(AbstractSearchSource):
                         ):
                             # Skip if we've already seen this exact title
                             if title in seen_titles:
-                                debug(f"Skipping duplicate main title: {title}")
+                                debug(
+                                    translate(
+                                        "Skipping duplicate main title: {title}",
+                                        title=title,
+                                    )
+                                )
                             else:
                                 seen_titles.add(title)
                                 published = detail_item.get(
@@ -259,7 +285,13 @@ class Source(AbstractSearchSource):
                                     synthesized.append(release)
                             release_candidates = exact_episode + synthesized
 
-                        trace(f"Found {len(release_candidates)} releases for {uid}")
+                        trace(
+                            translate(
+                                "Found {count} releases for {uid}",
+                                count=len(release_candidates),
+                                uid=uid,
+                            )
+                        )
 
                         for release in release_candidates:
                             try:
@@ -304,7 +336,10 @@ class Source(AbstractSearchSource):
                                     duplicate = release_title in seen_titles
                                 if duplicate:
                                     trace(
-                                        f"Skipping duplicate release: {release_title}"
+                                        translate(
+                                            "Skipping duplicate release: {release_title}",
+                                            release_title=release_title,
+                                        )
                                     )
                                     continue
 
@@ -379,27 +414,32 @@ class Source(AbstractSearchSource):
                                 )
 
                             except Exception as e:
-                                debug(f"Error parsing release: {e}")
+                                debug(translate("Error parsing release: {e}", e=e))
                                 continue
                     else:
-                        debug(f"No releases array found for {uid}")
+                        debug(translate("No releases array found for {uid}", uid=uid))
 
                 except Exception as e:
-                    debug(f"Error processing item: {e}")
+                    debug(translate("Error processing item: {e}", e=e))
                     debug(f"{traceback.format_exc()}")
                     continue
 
-            trace(f"Returning {len(releases)} total releases (deduplicated)")
+            trace(
+                translate(
+                    "Returning {count} total releases (deduplicated)",
+                    count=len(releases),
+                )
+            )
 
         except Exception as e:
-            warn(f"Error in search: {e}")
+            warn(translate("Error in search: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
 
             debug(f"{traceback.format_exc()}")
             return releases
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)

@@ -14,8 +14,9 @@ from quasarr.constants import (
     NOT_DOWNLOADABLE_MARKERS,
     PACKAGE_ID_PATTERN,
 )
+from quasarr.i18n import translate
 from quasarr.providers.jd_cache import JDPackageCache
-from quasarr.providers.log import debug, info, trace
+from quasarr.providers.log import debug, info, trace, trace_enabled
 from quasarr.providers.statistics import StatsHelper
 from quasarr.storage.categories import get_download_category_from_package_id
 
@@ -57,6 +58,14 @@ def is_quasarr_package(package_id):
     return bool(PACKAGE_ID_PATTERN.match(str(package_id)))
 
 
+def _group_links(links):
+    """Keep each device list separate and preserve its comment and mirror order."""
+    grouped = defaultdict(list)
+    for link in links or ():
+        grouped[link.get("packageUUID")].append(link)
+    return grouped
+
+
 def get_links_comment(package, package_links):
     """Get the first non-empty comment from links matching the package UUID."""
     package_uuid = package.get("uuid")
@@ -69,13 +78,23 @@ def get_links_comment(package, package_links):
             if not comment:
                 continue
             if is_quasarr_package(comment):
-                trace(f"Found comment '{comment}' for package {package_uuid}")
+                trace(
+                    translate(
+                        "Found comment '{comment}' for package {package_uuid}",
+                        comment=comment,
+                        package_uuid=package_uuid,
+                    )
+                )
                 return comment
             if fallback_comment is None:
                 fallback_comment = comment
     if fallback_comment:
         trace(
-            f"Using non-Quasarr fallback comment '{fallback_comment}' for package {package_uuid}"
+            translate(
+                "Using non-Quasarr fallback comment '{fallback_comment}' for package {package_uuid}",
+                fallback_comment=fallback_comment,
+                package_uuid=package_uuid,
+            )
         )
         return fallback_comment
     return None
@@ -96,7 +115,12 @@ def get_links_status(package, all_links, is_archive=False):
     package_uuid = package.get("uuid")
     package_name = package.get("name", "unknown")
     trace(
-        f"Checking package '{package_name}' ({package_uuid}), is_archive={is_archive}"
+        translate(
+            "Checking package '{package_name}' ({package_uuid}), is_archive={is_archive}",
+            package_name=package_name,
+            package_uuid=package_uuid,
+            is_archive=is_archive,
+        )
     )
 
     links_in_package = []
@@ -105,7 +129,7 @@ def get_links_status(package, all_links, is_archive=False):
             if link.get("packageUUID") == package_uuid:
                 links_in_package.append(link)
 
-    trace(f"Found {len(links_in_package)} links in package")
+    trace(translate("Found {count} links in package", count=len(links_in_package)))
 
     all_finished = True
     eta = None
@@ -149,7 +173,13 @@ def get_links_status(package, all_links, is_archive=False):
     for domain, mirror_links in mirrors.items():
         if all(_link_is_online(link) for link in mirror_links):
             has_mirror_all_online = True
-            debug(f"Mirror '{domain}' has all {len(mirror_links)} links online")
+            debug(
+                translate(
+                    "Mirror '{domain}' has all {count} links online",
+                    domain=domain,
+                    count=len(mirror_links),
+                )
+            )
             break
 
     # Collect link IDs to clean up, but only when a healthy mirror can still
@@ -181,8 +211,13 @@ def get_links_status(package, all_links, is_archive=False):
 
     if offline_links or not_downloadable_links or file_error_links:
         debug(
-            f"{len(offline_links)} offline, {len(not_downloadable_links)} not-downloadable, "
-            f"{len(file_error_links)} file-error links, has_mirror_all_online={has_mirror_all_online}"
+            translate(
+                "{offline} offline, {unavailable} not-downloadable, {file_errors} file-error links, has_mirror_all_online={has_mirror_all_online}",
+                offline=len(offline_links),
+                unavailable=len(not_downloadable_links),
+                file_errors=len(file_error_links),
+                has_mirror_all_online=has_mirror_all_online,
+            )
         )
 
     # First pass: detect if ANY link has extraction activity (for safety override)
@@ -192,7 +227,7 @@ def get_links_status(package, all_links, is_archive=False):
             break
 
     if has_extraction_activity:
-        debug("Package has extraction activity detected")
+        debug(translate("Package has extraction activity detected"))
 
     # Second pass: check each link's status
     for link in links_in_package:
@@ -215,9 +250,15 @@ def get_links_status(package, all_links, is_archive=False):
         )
 
         trace(
-            f"Link '{link_name}': finished={link_finished}, "
-            f"is_archive_file={link_is_archive_file}, availability={link_availability}, "
-            f"extractionStatus='{link_extraction_status}', status='{link_status_preview}'"
+            translate(
+                "Link '{link_name}': finished={link_finished}, is_archive_file={link_is_archive_file}, availability={link_availability}, extractionStatus='{link_extraction_status}', status='{link_status_preview}'",
+                link_name=link_name,
+                link_finished=link_finished,
+                link_is_archive_file=link_is_archive_file,
+                link_availability=link_availability,
+                link_extraction_status=link_extraction_status,
+                link_status_preview=link_status_preview,
+            )
         )
 
         # Check for offline links
@@ -227,43 +268,80 @@ def get_links_status(package, all_links, is_archive=False):
         ):
             error = f"Links {link_availability} for all mirrors"
             debug(
-                f"ERROR - Link {link_availability} with no online mirror: {link_name}"
+                translate(
+                    "ERROR - Link {link_availability} with no online mirror: {link_name}",
+                    link_availability=link_availability,
+                    link_name=link_name,
+                )
             )
 
         # Check for file errors. With a healthy mirror present the bad link is
         # removed below instead of failing the whole package.
         if link_status_icon == "false" and not has_mirror_all_online:
             error = "File error in package"
-            debug(f"ERROR - File error in link: {link_name}")
+            debug(
+                translate(
+                    "ERROR - File error in link: {link_name}", link_name=link_name
+                )
+            )
 
         # === MAIN LINK STATUS LOGIC ===
 
         if not link_finished:
             # Download not complete
             all_finished = False
-            trace(f"Link not finished (download in progress): {link_name}")
+            trace(
+                translate(
+                    "Link not finished (download in progress): {link_name}",
+                    link_name=link_name,
+                )
+            )
 
         elif link_extraction_status and link_extraction_status != "successful":
             # Extraction is running or errored (applies to archive files only)
             if link_extraction_status == "error":
                 error = link.get("status", "Extraction error")
-                trace(f"Extraction ERROR on {link_name}: {error}")
+                trace(
+                    translate(
+                        "Extraction ERROR on {link_name}: {error}",
+                        link_name=link_name,
+                        error=error,
+                    )
+                )
             elif link_extraction_status == "running":
-                trace(f"Extraction RUNNING on {link_name}, eta={link_eta}s")
+                trace(
+                    translate(
+                        "Extraction RUNNING on {link_name}, eta={link_eta}s",
+                        link_name=link_name,
+                        link_eta=link_eta,
+                    )
+                )
                 if link_eta > 0:
                     if eta is None or link_eta > eta:
                         eta = link_eta
             else:
-                trace(f"Extraction status '{link_extraction_status}' on {link_name}")
+                trace(
+                    translate(
+                        "Extraction status '{link_extraction_status}' on {link_name}",
+                        link_extraction_status=link_extraction_status,
+                        link_name=link_name,
+                    )
+                )
             all_finished = False
 
         elif link_is_archive_file:
             # This specific link IS an archive file - must have "extraction ok"
             if is_extraction_complete(link_status):
-                trace(f"Archive link COMPLETE: {link_name}")
+                trace(
+                    translate("Archive link COMPLETE: {link_name}", link_name=link_name)
+                )
             else:
                 trace(
-                    f"Archive link WAITING for extraction: {link_name}, status='{link_status}'"
+                    translate(
+                        "Archive link WAITING for extraction: {link_name}, status='{link_status}'",
+                        link_name=link_name,
+                        link_status=link_status,
+                    )
                 )
                 all_finished = False
 
@@ -271,15 +349,29 @@ def get_links_status(package, all_links, is_archive=False):
             # Package is marked as archive but THIS link doesn't look like an archive file
             # (e.g., .mkv in a package with .rar files)
             # These non-archive files are finished when download is complete
-            debug(f"Non-archive link in archive package COMPLETE: {link_name}")
+            debug(
+                translate(
+                    "Non-archive link in archive package COMPLETE: {link_name}",
+                    link_name=link_name,
+                )
+            )
 
         else:
             # Non-archive file in non-archive package - finished when downloaded
-            debug(f"Non-archive link COMPLETE: {link_name}")
+            debug(
+                translate("Non-archive link COMPLETE: {link_name}", link_name=link_name)
+            )
 
     trace(
-        f"RESULT for '{package_name}': all_finished={all_finished}, "
-        f"eta={eta}, error={error}, is_archive={is_archive}, has_extraction_activity={has_extraction_activity}"
+        translate(
+            "RESULT for '{package_name}': all_finished={all_finished}, eta={eta}, error={error}, is_archive={is_archive}, has_extraction_activity={has_extraction_activity}",
+            package_name=package_name,
+            all_finished=all_finished,
+            eta=eta,
+            error=error,
+            is_archive=is_archive,
+            has_extraction_activity=has_extraction_activity,
+        )
     )
 
     return {
@@ -299,7 +391,10 @@ def get_links_matching_package_uuid(package, package_links):
 
     if not isinstance(package_links, list):
         debug(
-            f"get_links_matching_package_uuid: ERROR - expected list, got {type(package_links).__name__}"
+            translate(
+                "get_links_matching_package_uuid: ERROR - expected list, got {type_name}",
+                type_name=type(package_links).__name__,
+            )
         )
         return link_ids
 
@@ -308,10 +403,14 @@ def get_links_matching_package_uuid(package, package_links):
             if link.get("packageUUID") == package_uuid:
                 link_ids.append(link.get("uuid"))
         debug(
-            f"get_links_matching_package_uuid: Found {len(link_ids)} links for package {package_uuid}"
+            translate(
+                "get_links_matching_package_uuid: Found {count} links for package {package_uuid}",
+                count=len(link_ids),
+                package_uuid=package_uuid,
+            )
         )
     else:
-        info("Error - package uuid missing in delete request!")
+        info(translate("Error - package uuid missing in delete request!"))
     return link_ids
 
 
@@ -340,21 +439,24 @@ def get_packages(shared_state, _cache=None, auto_start=True):
         auto_start: Whether to auto-start Quasarr packages from linkgrabber
                 within a single request. External callers should never pass this.
     """
-    trace("Starting package retrieval")
+    trace(translate("Starting package retrieval"))
     packages = []
 
     # Create cache for this request - only valid for duration of this call
     if _cache is None:
         cache = JDPackageCache(shared_state.get_device())
-        trace("Created new JDPackageCache")
+        trace(translate("Created new JDPackageCache"))
     else:
         cache = _cache
-        trace("Using provided cache instance")
+        trace(translate("Using provided cache instance"))
 
     # === PROTECTED PACKAGES (CAPTCHA required) ===
     protected_packages = shared_state.get_db("protected").retrieve_all_titles()
     debug(
-        f"Found <g>{len(protected_packages) if protected_packages else 0}</g> protected packages"
+        translate(
+            "Found <g>{count}</g> protected packages",
+            count=len(protected_packages) if protected_packages else 0,
+        )
     )
 
     if protected_packages:
@@ -376,14 +478,29 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         "package_id": package_id,
                     }
                 )
-                trace(f"Protected package: '{data['title']}' ({package_id})")
+                trace(
+                    translate(
+                        "Protected package: '{title}' ({package_id})",
+                        title=data["title"],
+                        package_id=package_id,
+                    )
+                )
             except (json.JSONDecodeError, KeyError) as e:
-                debug(f"Failed to parse protected package {package_id}: {e}")
+                debug(
+                    translate(
+                        "Failed to parse protected package {package_id}: {e}",
+                        package_id=package_id,
+                        e=e,
+                    )
+                )
 
     # === FAILED PACKAGES ===
     failed_packages = shared_state.get_db("failed").retrieve_all_titles()
     debug(
-        f"Found <g>{len(failed_packages) if failed_packages else 0}</g> failed packages"
+        translate(
+            "Found <g>{count}</g> failed packages",
+            count=len(failed_packages) if failed_packages else 0,
+        )
     )
 
     if failed_packages:
@@ -412,31 +529,49 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         "uuid": package_id,
                     }
                 )
-                trace(f"Failed package: '{details['name']}' ({package_id}): {error}")
+                trace(
+                    translate(
+                        "Failed package: '{name}' ({package_id}): {error}",
+                        name=details["name"],
+                        package_id=package_id,
+                        error=error,
+                    )
+                )
             except (json.JSONDecodeError, KeyError, TypeError) as e:
-                debug(f"Failed to parse failed package {package_id}: {e}")
+                debug(
+                    translate(
+                        "Failed to parse failed package {package_id}: {e}",
+                        package_id=package_id,
+                        e=e,
+                    )
+                )
 
     # === LINKGRABBER PACKAGES ===
     linkgrabber_packages = cache.linkgrabber_packages
     linkgrabber_links = cache.linkgrabber_links
 
-    debug(f"Processing <g>{len(linkgrabber_packages)}</g> linkgrabber packages")
+    debug(
+        translate(
+            "Processing <g>{count}</g> linkgrabber packages",
+            count=len(linkgrabber_packages),
+        )
+    )
 
+    grabber_groups = _group_links(linkgrabber_links) if linkgrabber_packages else {}
     if linkgrabber_packages:
         for package in linkgrabber_packages:
             package_name = package.get("name", "unknown")
             package_uuid = package.get("uuid")
 
+            package_links = grabber_groups.get(package_uuid, ())
             comment = package.get("comment")
             if not is_quasarr_package(comment):
-                comment = get_links_comment(package, linkgrabber_links)
+                comment = get_links_comment(package, package_links)
             # Validate comment is a real ID - if not, ignore it
             if not is_quasarr_package(comment):
                 comment = None
 
-            link_details = get_links_status(
-                package, linkgrabber_links, is_archive=False
-            )
+            link_details = get_links_status(package, package_links, is_archive=False)
 
             error = link_details["error"]
             offline_mirror_linkids = link_details["offline_mirror_linkids"]
@@ -444,7 +579,11 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             # Clean up offline links if we have online mirrors
             if offline_mirror_linkids:
                 debug(
-                    f"Cleaning up {len(offline_mirror_linkids)} offline links from '{package_name}'"
+                    translate(
+                        "Cleaning up {count} offline links from '{package_name}'",
+                        count=len(offline_mirror_linkids),
+                        package_name=package_name,
+                    )
                 )
                 try:
                     shared_state.get_device().linkgrabber.cleanup(
@@ -455,7 +594,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         [package_uuid],
                     )
                 except Exception as e:
-                    debug(f"Failed to cleanup offline links: {e}")
+                    debug(translate("Failed to cleanup offline links: {e}", e=e))
 
             # Not-downloadable and file-error links keep availability "online"
             # (or have none), so DELETE_OFFLINE skips them; remove them by id so
@@ -466,7 +605,11 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             )
             if remove_by_id:
                 debug(
-                    f"Removing {len(remove_by_id)} unusable links from '{package_name}'"
+                    translate(
+                        "Removing {count} unusable links from '{package_name}'",
+                        count=len(remove_by_id),
+                        package_name=package_name,
+                    )
                 )
                 try:
                     # package_ids must be empty: passing the package id would
@@ -476,7 +619,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         [],
                     )
                 except Exception as e:
-                    debug(f"Failed to remove unusable links: {e}")
+                    debug(translate("Failed to remove unusable links: {e}", e=e))
 
             location = "history" if error else "queue"
             packages.append(
@@ -489,32 +632,47 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                     "error": error,
                 }
             )
-            trace(f"Linkgrabber package: '{package_name}' -> {location}")
+            trace(
+                translate(
+                    "Linkgrabber package: '{package_name}' -> {location}",
+                    package_name=package_name,
+                    location=location,
+                )
+            )
 
     # === DOWNLOADER PACKAGES ===
     downloader_packages = cache.downloader_packages
     downloader_links = cache.downloader_links
 
     debug(
-        f"Processing <g>{len(downloader_packages)}</g> downloader packages with <g>{len(downloader_links)}</g> links"
+        translate(
+            "Processing <g>{count}</g> downloader packages with <g>{count_2}</g> links",
+            count=len(downloader_packages),
+            count_2=len(downloader_links),
+        )
     )
 
     if downloader_packages and downloader_links:
+        download_groups = _group_links(downloader_links)
         # ONE bulk API call for all archive detection, with safety fallbacks
         archive_package_uuids = cache.detect_all_archives(
-            downloader_packages, downloader_links
+            downloader_packages, downloader_links, grouped_links=download_groups
         )
         debug(
-            f"Archive detection complete - {len(archive_package_uuids)} packages are archives"
+            translate(
+                "Archive detection complete - {count} packages are archives",
+                count=len(archive_package_uuids),
+            )
         )
 
         for package in downloader_packages:
             package_name = package.get("name", "unknown")
             package_uuid = package.get("uuid")
 
+            package_links = download_groups.get(package_uuid, ())
             comment = package.get("comment")
             if not is_quasarr_package(comment):
-                comment = get_links_comment(package, downloader_links)
+                comment = get_links_comment(package, package_links)
             # Validate comment is a real ID - if not, ignore it
             if not is_quasarr_package(comment):
                 comment = None
@@ -523,9 +681,15 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             is_archive = (
                 package_uuid in archive_package_uuids if package_uuid else False
             )
-            debug(f"Package '{package_name}' is_archive={is_archive}")
+            debug(
+                translate(
+                    "Package '{package_name}' is_archive={is_archive}",
+                    package_name=package_name,
+                    is_archive=is_archive,
+                )
+            )
 
-            link_details = get_links_status(package, downloader_links, is_archive)
+            link_details = get_links_status(package, package_links, is_archive)
 
             error = link_details["error"]
             finished = link_details["all_finished"]
@@ -542,7 +706,11 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             )
             if removable_linkids:
                 debug(
-                    f"Removing {len(removable_linkids)} unusable links from downloader package '{package_name}'"
+                    translate(
+                        "Removing {count} unusable links from downloader package '{package_name}'",
+                        count=len(removable_linkids),
+                        package_name=package_name,
+                    )
                 )
                 try:
                     # package_ids must be empty: passing the package id would
@@ -552,7 +720,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         [],
                     )
                 except Exception as e:
-                    debug(f"Failed to remove unusable links: {e}")
+                    debug(translate("Failed to remove unusable links: {e}", e=e))
 
             # Additional check: if download is 100% complete and no ETA, it's finished
             # This catches non-archive packages or when archive detection fails
@@ -566,12 +734,18 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                     # Only mark as finished if it's not an archive
                     if not is_archive:
                         trace(
-                            f"Package '{package_name}' bytes complete and not archive -> marking finished"
+                            translate(
+                                "Package '{package_name}' bytes complete and not archive -> marking finished",
+                                package_name=package_name,
+                            )
                         )
                         finished = True
                     else:
                         trace(
-                            f"Package '{package_name}' bytes complete BUT is_archive=True -> NOT marking finished yet"
+                            translate(
+                                "Package '{package_name}' bytes complete BUT is_archive=True -> NOT marking finished yet",
+                                package_name=package_name,
+                            )
                         )
 
             if not finished and link_details["eta"]:
@@ -580,8 +754,14 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             location = "history" if error or finished else "queue"
 
             trace(
-                f"Package '{package_name}' -> location={location}, "
-                f"finished={finished}, error={error}, is_archive={is_archive}"
+                translate(
+                    "Package '{package_name}' -> location={location}, finished={finished}, error={error}, is_archive={is_archive}",
+                    package_name=package_name,
+                    location=location,
+                    finished=finished,
+                    error=error,
+                    is_archive=is_archive,
+                )
             )
 
             packages.append(
@@ -701,7 +881,12 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 )
                 queue_index += 1
             else:
-                debug(f"Skipping queue package without package_id or uuid: {name}")
+                debug(
+                    translate(
+                        "Skipping queue package without package_id or uuid: {name}",
+                        name=name,
+                    )
+                )
 
         elif package["location"] == "history":
             details = package["details"]
@@ -760,72 +945,104 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             )
             history_index += 1
         else:
-            info(f"Invalid package location {package['location']}")
+            info(
+                translate(
+                    "Invalid package location {location}", location=package["location"]
+                )
+            )
 
     # === AUTO-START QUASARR PACKAGES ===
     if auto_start and not linkgrabber_collecting:
-        debug("Linkgrabber not collecting, checking for packages to auto-start")
+        debug(
+            translate("Linkgrabber not collecting, checking for packages to auto-start")
+        )
 
         packages_to_start = []
         links_to_start = []
 
         for package in linkgrabber_packages:
-            comment = get_links_comment(package, linkgrabber_links)
+            package_links = grabber_groups.get(package.get("uuid"), ())
+            comment = get_links_comment(package, package_links)
             if is_quasarr_package(comment):
                 package_uuid = package.get("uuid")
                 if package_uuid:
                     package_link_ids = [
-                        link.get("uuid")
-                        for link in linkgrabber_links
-                        if link.get("packageUUID") == package_uuid and link.get("uuid")
+                        link.get("uuid") for link in package_links if link.get("uuid")
                     ]
                     if package_link_ids:
                         debug(
-                            f"Found Quasarr package to start: {package.get('name')} with {len(package_link_ids)} links"
+                            translate(
+                                "Found Quasarr package to start: {name} with {count} links",
+                                name=package.get("name"),
+                                count=len(package_link_ids),
+                            )
                         )
                         packages_to_start.append(package_uuid)
                         links_to_start.extend(package_link_ids)
                     else:
                         info(
-                            f"Package {package_uuid} has no links in linkgrabber - skipping start"
+                            translate(
+                                "Package {package_uuid} has no links in linkgrabber - skipping start",
+                                package_uuid=package_uuid,
+                            )
                         )
                     # Only start one package at a time
                     break
 
         if packages_to_start and links_to_start:
             debug(
-                f"Moving <g>{len(packages_to_start)}</g> packages with <g>{len(links_to_start)}</g> links to download list"
+                translate(
+                    "Moving <g>{count}</g> packages with <g>{count_2}</g> links to download list",
+                    count=len(packages_to_start),
+                    count_2=len(links_to_start),
+                )
             )
             try:
                 shared_state.get_device().linkgrabber.move_to_downloadlist(
                     links_to_start, packages_to_start
                 )
                 debug(
-                    f"Started {len(packages_to_start)} package download{'s' if len(packages_to_start) > 1 else ''} from linkgrabber"
+                    translate(
+                        "Started {count} package downloads from linkgrabber",
+                        count=len(packages_to_start),
+                    )
+                    if len(packages_to_start) > 1
+                    else translate(
+                        "Started {count} package download from linkgrabber",
+                        count=len(packages_to_start),
+                    )
                 )
             except Exception as e:
-                debug(f"Failed to move packages to download list: {e}")
+                debug(translate("Failed to move packages to download list: {e}", e=e))
     elif auto_start:
-        debug("Linkgrabber is collecting, skipping auto-start")
+        debug(translate("Linkgrabber is collecting, skipping auto-start"))
 
     trace(
-        f"COMPLETE - queue={len(downloads['queue'])}, history={len(downloads['history'])}"
+        translate(
+            "COMPLETE - queue={count}, history={count_2}",
+            count=len(downloads["queue"]),
+            count_2=len(downloads["history"]),
+        )
     )
 
     # Summary overview for quick debugging
-    if downloads["queue"] or downloads["history"]:
+    if (downloads["queue"] or downloads["history"]) and trace_enabled():
         trace("=" * 60)
-        trace("PACKAGE SUMMARY")
+        trace(translate("PACKAGE SUMMARY"))
         trace("=" * 60)
-        trace(f"  CACHE: {cache.get_stats()}")
+        trace(translate("  CACHE: {stats}", stats=cache.get_stats()))
         trace("-" * 60)
         for item in downloads["queue"]:
             is_archive = item.get("is_archive", False)
-            archive_indicator = "[ARCHIVE]" if is_archive else ""
+            archive_indicator = translate("[ARCHIVE]") if is_archive else ""
             mb = item.get("mb", 0)
             size_str = f"{mb:.0f} MB" if mb < 1024 else f"{mb / 1024:.1f} GB"
             trace(
-                f"  QUEUE: {item['filename'][:50]}{'...' if len(item['filename']) > 50 else ''}"
+                translate(
+                    "  QUEUE: {filename}{ellipsis}",
+                    filename=item["filename"][:50],
+                    ellipsis="..." if len(item["filename"]) > 50 else "",
+                )
             )
             trace(
                 f"         -> {item['percentage']}% | {item['timeleft']} | {size_str} | {item['cat']} {archive_indicator}"
@@ -836,8 +1053,11 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             extraction_ok = item.get("extraction_ok", False)
             # Only show archive status if we know it's an archive
             if is_archive:
-                archive_status = (
-                    f"[ARCHIVE: {'EXTRACTED ✅' if extraction_ok else 'NOT EXTRACTED'}]"
+                archive_status = translate(
+                    "[ARCHIVE: {status}]",
+                    status=translate("EXTRACTED ✅")
+                    if extraction_ok
+                    else translate("NOT EXTRACTED"),
                 )
             else:
                 archive_status = ""
@@ -853,13 +1073,22 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             else:
                 size_str = "? MB"
             trace(
-                f"  HISTORY: {item['name'][:50]}{'...' if len(item['name']) > 50 else ''}"
+                translate(
+                    "  HISTORY: {name}{ellipsis}",
+                    name=item["name"][:50],
+                    ellipsis="..." if len(item["name"]) > 50 else "",
+                )
             )
             trace(
                 f"           -> {status_icon} {item['status']} | {size_str} | {item['category']} {archive_status}"
             )
             if item.get("fail_message"):
-                trace(f"              Error: {item['fail_message']}")
+                trace(
+                    translate(
+                        "              Error: {fail_message}",
+                        fail_message=item["fail_message"],
+                    )
+                )
         trace("=" * 60)
 
     return downloads
@@ -868,7 +1097,11 @@ def get_packages(shared_state, _cache=None, auto_start=True):
 def delete_package(shared_state, package_id, package_title=None, missing_ok=False):
     """Delete a package from JDownloader and/or the database."""
     debug(
-        f"delete_package: Starting deletion of package {package_id} (title: {package_title})"
+        translate(
+            "delete_package: Starting deletion of package {package_id} (title: {package_title})",
+            package_id=package_id,
+            package_title=package_title,
+        )
     )
 
     try:
@@ -893,7 +1126,11 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
         # 2. If not found by ID, try to find by Title
         if not matches and package_title:
             debug(
-                f"delete_package: ID '{package_id}' not found, trying title '{package_title}'"
+                translate(
+                    "delete_package: ID '{package_id}' not found, trying title '{package_title}'",
+                    package_id=package_id,
+                    package_title=package_title,
+                )
             )
             for package_location, package_collection in package_lists.items():
                 for package in package_collection:
@@ -927,9 +1164,19 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
 
         if not matches:
             if missing_ok:
-                info(f"Package {package_id} already absent; delete treated as complete")
+                info(
+                    translate(
+                        "Package {package_id} already absent; delete treated as complete",
+                        package_id=package_id,
+                    )
+                )
                 return True
-            info(f"Failed to delete package {package_id} - not found by ID or Title")
+            info(
+                translate(
+                    "Failed to delete package {package_id} - not found by ID or Title",
+                    package_id=package_id,
+                )
+            )
             return False
 
         success = False
@@ -941,14 +1188,22 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
             deleted_title = package.get("filename") or package.get("name") or "Unknown"
 
             debug(
-                f"delete_package: Found package to delete - type={package_type}, uuid={package_uuid}, package={package}"
+                translate(
+                    "delete_package: Found package to delete - type={package_type}, uuid={package_uuid}, package={package}",
+                    package_type=package_type,
+                    package_uuid=package_uuid,
+                    package=package,
+                )
             )
 
             # Perform deletion based on package type
             if package_type in ["linkgrabber", "downloader"]:
                 if not package_uuid:
                     debug(
-                        f"delete_package: Cannot delete {package_type} package - UUID is missing"
+                        translate(
+                            "delete_package: Cannot delete {package_type} package - UUID is missing",
+                            package_type=package_type,
+                        )
                     )
                     continue
 
@@ -966,7 +1221,10 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                     )
 
                 debug(
-                    f"delete_package: Deleting package {package_uuid} from BOTH Linkgrabber and Downloader"
+                    translate(
+                        "delete_package: Deleting package {package_uuid} from BOTH Linkgrabber and Downloader",
+                        package_uuid=package_uuid,
+                    )
                 )
 
                 # 1. Delete from Linkgrabber
@@ -979,7 +1237,11 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                         [package_uuid],
                     )
                 except Exception as e:
-                    debug(f"delete_package: Linkgrabber cleanup failed: {e}")
+                    debug(
+                        translate(
+                            "delete_package: Linkgrabber cleanup failed: {e}", e=e
+                        )
+                    )
 
                 # 2. Delete from Downloader
                 try:
@@ -991,7 +1253,9 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                         [package_uuid],
                     )
                 except Exception as e:
-                    debug(f"delete_package: Downloads cleanup failed: {e}")
+                    debug(
+                        translate("delete_package: Downloads cleanup failed: {e}", e=e)
+                    )
 
                 # 3. Verify deletion from BOTH with polling.
                 # JDownloader cleanup is asynchronous and may need a few seconds.
@@ -1030,40 +1294,65 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
 
                 if not lg_gone:
                     info(
-                        f"Verification failed: Package {deleted_title} still exists in linkgrabber"
+                        translate(
+                            "Verification failed: Package {deleted_title} still exists in linkgrabber",
+                            deleted_title=deleted_title,
+                        )
                     )
                 if not dl_gone:
                     info(
-                        f"Verification failed: Package {deleted_title} still exists in downloader"
+                        translate(
+                            "Verification failed: Package {deleted_title} still exists in downloader",
+                            deleted_title=deleted_title,
+                        )
                     )
 
                 if lg_gone and dl_gone:
-                    info(f"Deleted package <y>{deleted_title}</y> from JDownloader")
+                    info(
+                        translate(
+                            "Deleted package <y>{deleted_title}</y> from JDownloader",
+                            deleted_title=deleted_title,
+                        )
+                    )
                     success = True
 
             elif package_type in ["protected", "failed"]:
                 db_id = package.get("nzo_id")
                 if not db_id:
                     debug(
-                        f"delete_package: Cannot delete {package_type} package - ID is missing"
+                        translate(
+                            "delete_package: Cannot delete {package_type} package - ID is missing",
+                            package_type=package_type,
+                        )
                     )
                     continue
 
                 debug(
-                    f"delete_package: Deleting {db_id} from BOTH Protected and Failed DBs"
+                    translate(
+                        "delete_package: Deleting {db_id} from BOTH Protected and Failed DBs",
+                        db_id=db_id,
+                    )
                 )
 
                 # 1. Delete from Protected
                 try:
                     shared_state.get_db("protected").delete(db_id)
                 except Exception as e:
-                    debug(f"delete_package: Protected DB delete exception: {e}")
+                    debug(
+                        translate(
+                            "delete_package: Protected DB delete exception: {e}", e=e
+                        )
+                    )
 
                 # 2. Delete from Failed
                 try:
                     shared_state.get_db("failed").delete(db_id)
                 except Exception as e:
-                    debug(f"delete_package: Failed DB delete exception: {e}")
+                    debug(
+                        translate(
+                            "delete_package: Failed DB delete exception: {e}", e=e
+                        )
+                    )
 
                 # 3. Verify deletion from BOTH
                 protected_exists = shared_state.get_db("protected").retrieve(db_id)
@@ -1071,22 +1360,44 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
 
                 if protected_exists:
                     info(
-                        f"Verification failed: Package {deleted_title} still exists in protected DB"
+                        translate(
+                            "Verification failed: Package {deleted_title} still exists in protected DB",
+                            deleted_title=deleted_title,
+                        )
                     )
 
                 if failed_exists:
                     info(
-                        f"Verification failed: Package {deleted_title} still exists in failed DB"
+                        translate(
+                            "Verification failed: Package {deleted_title} still exists in failed DB",
+                            deleted_title=deleted_title,
+                        )
                     )
 
                 if not protected_exists and not failed_exists:
-                    info(f"Deleted package <y>{deleted_title}</y> from DBs")
+                    info(
+                        translate(
+                            "Deleted package <y>{deleted_title}</y> from DBs",
+                            deleted_title=deleted_title,
+                        )
+                    )
                     success = True
 
         return success
 
     except Exception as e:
-        info(f"Failed to delete package {package_id}")
-        debug(f"delete_package: Exception during deletion: {type(e).__name__}: {e}")
-        debug(f"delete_package: Traceback: {traceback.format_exc()}")
+        info(translate("Failed to delete package {package_id}", package_id=package_id))
+        debug(
+            translate(
+                "delete_package: Exception during deletion: {type_name}: {e}",
+                type_name=type(e).__name__,
+                e=e,
+            )
+        )
+        debug(
+            translate(
+                "delete_package: Traceback: {format_exc}",
+                format_exc=traceback.format_exc(),
+            )
+        )
         return False

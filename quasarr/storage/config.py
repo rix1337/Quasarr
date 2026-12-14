@@ -7,7 +7,8 @@ Locking contract:
 - Write paths (__init__, save, delete, prune_unsupported_keys) take
   the module-level `lock`. `__init__` is locked because it can write
   defaults when a section is missing.
-- get() is unlocked and reads from `self.__config__`, the snapshot
+- get() takes the lock because plaintext secrets are encrypted on
+  first read. It uses `self.__config__`, the snapshot
   loaded at __init__ time. Concurrent writes by other processes are
   not visible to long-lived Config instances; construct fresh
   instances per logical operation if cross-process freshness matters.
@@ -28,10 +29,10 @@ Locking contract:
 import base64
 import configparser
 import contextlib
+import hmac
 import os
 import re
 import shutil
-import string
 import tempfile
 import threading
 
@@ -39,6 +40,7 @@ from Cryptodome.Cipher import AES
 from Cryptodome.Random import get_random_bytes
 from Cryptodome.Util.Padding import pad, unpad
 
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error, info, warn
 from quasarr.search.sources.helpers import get_hostnames
@@ -98,6 +100,13 @@ def _get_encryption_params():
         params = crypt_key, crypt_iv
     _encryption_params[dbfile] = params
     return params
+
+
+@with_lock(lock)
+def browser_action_secret():
+    """Bind forms to this installation, independently of the public API key."""
+    key, _ = _get_encryption_params()
+    return hmac.digest(key, b"quasarr/browser-actions/v1", "sha256")
 
 
 # Quasarr.ini parsed once per process and kept until the file changes; every
@@ -200,10 +209,10 @@ class Config(object):
                 self._set_default_config(self._section)
             self.__config__ = self._read_config(self._section)
         except configparser.DuplicateSectionError:
-            print("Duplicate Section in Config File")
+            print(translate("Duplicate Section in Config File"))
             raise
         except Exception as e:
-            print(f"Unknown error while reading config file: {e}")
+            print(translate("Unknown error while reading config file: {e}", e=e))
             raise
 
     def _set_default_config(self, section):
@@ -254,7 +263,11 @@ class Config(object):
             shutil.copy2(configfile, backupfile)
         except Exception as e:
             warn(
-                f'Unsupported INI key cleanup skipped: could not create backup "{backupfile}": {e}'
+                translate(
+                    'Unsupported INI key cleanup skipped: could not create backup "{backupfile}": {e}',
+                    backupfile=backupfile,
+                    e=e,
+                )
             )
             return {}
 
@@ -277,19 +290,28 @@ class Config(object):
         except Exception as e:
             shutil.copy2(backupfile, configfile)
             warn(
-                f"Unsupported INI key cleanup failed verification and was reverted: {e}"
+                translate(
+                    "Unsupported INI key cleanup failed verification and was reverted: {e}",
+                    e=e,
+                )
             )
             return {}
 
         removed_count = sum(len(keys) for keys in prune_plan.values())
         info(
-            f"Pruned {removed_count} unsupported INI key{'s' if removed_count != 1 else ''}. "
-            f'Backup saved to "{backupfile}".'
+            translate(
+                'Pruned {removed_count} unsupported INI keys. Backup saved to "{backupfile}".',
+                removed_count=removed_count,
+                backupfile=backupfile,
+            )
+            if removed_count != 1
+            else translate(
+                'Pruned {removed_count} unsupported INI key. Backup saved to "{backupfile}".',
+                removed_count=removed_count,
+                backupfile=backupfile,
+            )
         )
         return prune_plan
-
-    def _get_encryption_params(self):
-        return _get_encryption_params()
 
     def _set_to_config(self, section, key, value):
         # Re-sync under outer lock. configparser.read() merges into the
@@ -301,12 +323,7 @@ class Config(object):
             param[1] for param in self._DEFAULT_CONFIG[section] if param[0] == key
         ]
         if default_value_type and default_value_type[0] == "secret" and len(value):
-            crypt_key, crypt_iv = self._get_encryption_params()
-            cipher = AES.new(crypt_key, AES.MODE_CBC, crypt_iv)
-            value = base64.b64encode(
-                cipher.encrypt(pad(value.encode(), AES.block_size))
-            )
-            value = "secret|" + value.decode()
+            value = "secret|" + encrypt_secret(value)
         self._config.set(section, key, value)
         self._write_config()
 
@@ -334,15 +351,9 @@ class Config(object):
         ]:
             value = res[0].strip("'\"")
             if value.startswith("secret|"):
-                crypt_key, crypt_iv = self._get_encryption_params()
-                cipher = AES.new(crypt_key, AES.MODE_CBC, crypt_iv)
                 try:
-                    decrypted_payload = (
-                        cipher.decrypt(base64.b64decode(value[7:]))
-                        .decode("utf-8")
-                        .strip()
-                    )
-                except Exception as e:
+                    return decrypt_secret(value[7:])
+                except ValueError as e:
                     # The key lives in Quasarr.db, so an ini restored without its
                     # matching database decrypts to garbage. Report it as unset
                     # instead of raising: setup then asks for the value again,
@@ -350,15 +361,14 @@ class Config(object):
                     # The stored ciphertext is left untouched so restoring the
                     # right Quasarr.db still recovers the value.
                     error(
-                        f'Could not decrypt "{key}" in section "{self._section}" of Quasarr.ini: {e}. '
-                        "It was encrypted with a different Quasarr.db. Restore the Quasarr.db that "
-                        "belongs to this Quasarr.ini, or set the value again in the Web UI."
+                        translate(
+                            'Could not decrypt "{key}" in section "{_section}" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.',
+                            key=key,
+                            _section=self._section,
+                            e=e,
+                        )
                     )
                     return ""
-                final_payload = "".join(
-                    filter(lambda c: c in string.printable, decrypted_payload)
-                )
-                return final_payload
             else:  ## Loaded value is not encrypted, return as is
                 if len(value) > 0:
                     self.save(key, value)
@@ -377,6 +387,10 @@ class Config(object):
         self._set_to_config(self._section, key, value)
         self.__config__ = self._read_config(self._section)
         return
+
+    def has_stored_value(self, key):
+        """A missing value may be initialized. An unreadable one must be preserved."""
+        return bool(self._config.get(self._section, key, fallback="").strip("'\""))
 
     @with_lock(lock)
     def get(self, key):

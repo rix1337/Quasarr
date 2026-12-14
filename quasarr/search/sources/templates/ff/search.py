@@ -19,6 +19,7 @@ from quasarr.constants import (
     SEARCH_CAT_MOVIES_UHD,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers import shared_state
 from quasarr.providers.cloudflare import LazyFlareSolverrSession
 from quasarr.providers.hostname_issues import (
@@ -77,7 +78,11 @@ class Source(AbstractSearchSource):
         while days_to_cover > 0:
             days_to_cover -= 1
             if _feed_timed_out(start_time):
-                debug("FF feed stopped before next date because timeout budget expired")
+                debug(
+                    translate(
+                        "FF feed stopped before next date because timeout budget expired"
+                    )
+                )
                 break
 
             formatted_date = date.strftime("%Y-%m-%d")
@@ -99,7 +104,13 @@ class Source(AbstractSearchSource):
                     return releases
                 r.raise_for_status()
             except Exception as e:
-                warn(f"Error loading feed: {e} for {formatted_date}")
+                warn(
+                    translate(
+                        "Error loading feed: {e} for {formatted_date}",
+                        e=e,
+                        formatted_date=formatted_date,
+                    )
+                )
                 mark_hostname_issue(self.initials, "feed", e)
                 return releases
 
@@ -108,7 +119,7 @@ class Source(AbstractSearchSource):
 
             for item in items:
                 if _feed_timed_out(start_time):
-                    debug("FF feed stopped while reading releases")
+                    debug(translate("FF feed stopped while reading releases"))
                     break
 
                 try:
@@ -146,14 +157,14 @@ class Source(AbstractSearchSource):
                             }
                         )
                 except Exception as e:
-                    warn(f"Error parsing feed: {e}")
+                    warn(translate("Error parsing feed: {e}", e=e))
                     mark_hostname_issue(
                         self.initials,
                         "feed",
                         e,
                     )
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -211,7 +222,12 @@ class Source(AbstractSearchSource):
                 shared_state, imdb_id_in_search, "de", search_category
             )
             if not search_string:
-                info(f"Could not extract title from IMDb-ID {imdb_id_in_search}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id_in_search}",
+                        imdb_id_in_search=imdb_id_in_search,
+                    )
+                )
                 return releases
             search_string = html.unescape(search_string)
 
@@ -232,7 +248,7 @@ class Source(AbstractSearchSource):
             r.raise_for_status()
             feed = r.json()
         except Exception as e:
-            warn(f"Error loading search: {e}")
+            warn(translate("Error loading search: {e}", e=e))
             mark_hostname_issue(
                 self.initials,
                 "search",
@@ -247,7 +263,11 @@ class Source(AbstractSearchSource):
                 rf"\b{re.escape(sanitized_search_string)}\b", sanitized_title
             ):
                 trace(
-                    f"Search string '{search_string}' doesn't match '{result.get('title')}'"
+                    translate(
+                        "Search string '{search_string}' doesn't match '{title}'",
+                        search_string=search_string,
+                        title=result.get("title"),
+                    )
                 )
                 continue
 
@@ -270,7 +290,10 @@ class Source(AbstractSearchSource):
             imdb_id = movie_data.get("imdb_id")
             if imdb_id_in_search and imdb_id and imdb_id != imdb_id_in_search:
                 trace(
-                    f"Skipping result '{result.get('title')}' due to IMDb ID mismatch."
+                    translate(
+                        "Skipping result '{title}' due to IMDb ID mismatch.",
+                        title=result.get("title"),
+                    )
                 )
                 continue
             if imdb_id is None:
@@ -316,7 +339,7 @@ class Source(AbstractSearchSource):
                     }
                 )
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -331,7 +354,7 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
     ts = entry.get("timestamp")
     use_cache = ts and ts > datetime.now() - timedelta(seconds=threshold)
     if use_cache and entry.get("entries"):
-        debug(f"Using cached content for '/{movie_id}'")
+        debug(translate("Using cached content for '/{movie_id}'", movie_id=movie_id))
         return entry
 
     movie_url = site_url(shared_state, Source.initials, "movie", movie_id=movie_id)
@@ -347,7 +370,11 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
         r.raise_for_status()
         movie_page = r.text
     except Exception as e:
-        debug(f"Failed to load movie page for {movie_id}: {e}")
+        debug(
+            translate(
+                "Failed to load movie page for {movie_id}: {e}", movie_id=movie_id, e=e
+            )
+        )
         mark_hostname_issue(source.initials, "search", e)
         return None
 
@@ -356,7 +383,9 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
     imdb_id = re.search(r"tt\d+", str(imdb_link)).group() if imdb_link else None
     token_match = re.search(r"initMovie\('([^']+)'", movie_page)
     if not token_match:
-        mark_hostname_issue(source.initials, "search", "Missing movie token")
+        mark_hostname_issue(
+            source.initials, "search", LogMessage("Missing movie token")
+        )
         return None
 
     try:
@@ -376,7 +405,11 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
         r.raise_for_status()
         data_html = r.json().get("html", "")
     except Exception as e:
-        debug(f"Failed to load movie API for {movie_id}: {e}")
+        debug(
+            translate(
+                "Failed to load movie API for {movie_id}: {e}", movie_id=movie_id, e=e
+            )
+        )
         mark_hostname_issue(source.initials, "search", e)
         return None
 
@@ -417,7 +450,7 @@ def _parse_entries(data_html):
             mb = convert_to_mb(_extract_size(size_text)) if size_text else 0
             entries.append({"title": title, "mb": mb})
         except Exception as e:
-            debug(f"Error parsing FF release entry: {e}")
+            debug(translate("Error parsing FF release entry: {e}", e=e))
     return entries
 
 

@@ -8,6 +8,7 @@ import pickle
 import requests
 
 from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import is_site_usable
@@ -32,13 +33,13 @@ def create_and_persist_session(shared_state):
         r.raise_for_status()
         csrf_token = r.json().get("csrfToken")
     except Exception as e:
-        info(f"Could not retrieve DD CSRF token: {e}")
+        info(translate("Could not retrieve DD CSRF token: {e}", e=e))
         mark_hostname_issue(hostname, "session", e)
         return None
 
     if not csrf_token:
-        info("Could not parse DD CSRF token.")
-        mark_hostname_issue(hostname, "session", "Missing CSRF token")
+        info(translate("Could not parse DD CSRF token."))
+        mark_hostname_issue(hostname, "session", LogMessage("Missing CSRF token"))
         return None
 
     data = {
@@ -54,13 +55,13 @@ def create_and_persist_session(shared_state):
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
     except Exception as e:
-        info(f"DD login request failed: {e}")
+        info(translate("DD login request failed: {e}", e=e))
         mark_hostname_issue(hostname, "session", e)
         return None
 
     if r.status_code == 401:
-        info("DD rejected login.")
-        mark_hostname_issue(hostname, "session", "Login rejected")
+        info(translate("DD rejected login."))
+        mark_hostname_issue(hostname, "session", LogMessage("Login rejected"))
         _blank_dd_credentials(shared_state)
         return None
 
@@ -68,13 +69,13 @@ def create_and_persist_session(shared_state):
         r.raise_for_status()
         response_data = r.json()
     except Exception as e:
-        info(f"Invalid DD response on login: {e}")
-        mark_hostname_issue(hostname, "session", "Invalid login response")
+        info(translate("Invalid DD response on login: {e}", e=e))
+        mark_hostname_issue(hostname, "session", LogMessage("Invalid login response"))
         return None
 
     if not response_data.get("user"):
-        info("DD rejected login.")
-        mark_hostname_issue(hostname, "session", "Login rejected")
+        info(translate("DD rejected login."))
+        mark_hostname_issue(hostname, "session", LogMessage("Login rejected"))
         _blank_dd_credentials(shared_state)
         return None
 
@@ -92,7 +93,7 @@ def _blank_dd_credentials(shared_state):
 
 def retrieve_and_validate_session(shared_state):
     if not is_site_usable(shared_state, hostname):
-        debug("Site not usable (login skipped or no credentials)")
+        debug(translate("Site not usable (login skipped or no credentials)"))
         return None
 
     session_string = shared_state.values["database"]("sessions").retrieve("dd")
@@ -107,7 +108,7 @@ def retrieve_and_validate_session(shared_state):
                     "Retrieved object is not a valid requests.Session instance."
                 )
         except Exception as e:
-            info(f"Session retrieval failed: {e}")
+            info(translate("Session retrieval failed: {e}", e=e))
             mark_hostname_issue(hostname, "session", e)
             dd_session = create_and_persist_session(shared_state)
 

@@ -9,6 +9,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import is_site_usable
@@ -41,8 +42,8 @@ def create_and_persist_session(shared_state):
     password = credentials_cfg.get("password")
 
     if not user or not password:
-        info("Missing credentials - user and password are required")
-        mark_hostname_issue(hostname, "session", "Missing credentials")
+        info(translate("Missing credentials - user and password are required"))
+        mark_hostname_issue(hostname, "session", LogMessage("Missing credentials"))
         return None
 
     sess = requests.Session()
@@ -63,8 +64,10 @@ def create_and_persist_session(shared_state):
         csrf_input = soup.find("input", {"name": "_xfToken"})
 
         if not csrf_input or not csrf_input.get("value"):
-            info("Could not find CSRF token on login page")
-            mark_hostname_issue(hostname, "session", "Could not find CSRF token")
+            info(translate("Could not find CSRF token on login page"))
+            mark_hostname_issue(
+                hostname, "session", LogMessage("Could not find CSRF token")
+            )
             return None
 
         csrf_token = csrf_input["value"]
@@ -92,13 +95,19 @@ def create_and_persist_session(shared_state):
         verify_r.raise_for_status()
 
         if 'data-logged-in="true"' not in verify_r.text:
-            info("Login verification failed - invalid credentials or login failed")
-            mark_hostname_issue(hostname, "session", "Login verification failed")
+            info(
+                translate(
+                    "Login verification failed - invalid credentials or login failed"
+                )
+            )
+            mark_hostname_issue(
+                hostname, "session", LogMessage("Login verification failed")
+            )
             return None
 
-        info("Session successfully created using user/password")
+        info(translate("Session successfully created using user/password"))
     except Exception as e:
-        info(f"Failed to create session - {e}")
+        info(translate("Failed to create session - {e}", e=e))
         mark_hostname_issue(hostname, "session", e)
         return None
 
@@ -135,7 +144,7 @@ def retrieve_and_validate_session(shared_state):
         if not isinstance(sess, requests.Session):
             raise ValueError("Not a Session")
     except Exception as e:
-        debug(f"Session load failed: {e}")
+        debug(translate("Session load failed: {e}", e=e))
         return create_and_persist_session(shared_state)
 
     return sess
@@ -150,7 +159,7 @@ def invalidate_session(shared_state):
     """
     db = shared_state.values["database"]("sessions")
     db.delete(hostname)
-    debug("Session marked as invalid!")
+    debug(translate("Session marked as invalid!"))
 
 
 def _persist_session_to_db(shared_state, sess):

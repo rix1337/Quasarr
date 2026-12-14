@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import requests
 
+from quasarr.i18n import translate
 from quasarr.providers.log import trace, warn
 
 _SHARED_STATE_KEY = "sonarr_client"
@@ -37,7 +38,7 @@ class SonarrAPIClient:
         self._api_key = api_key
         self._timeout = timeout
 
-    def _get(self, path, params=None, timeout=None):
+    def _get(self, path, params=None, timeout=None, *, session=None):
         # A caller timeout only ever tightens the client's own: it says how much
         # of its budget is left, not that this request may take longer.
         timeout = min(self._timeout, timeout) if timeout else self._timeout
@@ -47,7 +48,7 @@ class SonarrAPIClient:
             "Accept": "application/json",
         }
         try:
-            response = requests.get(
+            response = (session or requests).get(
                 url,
                 headers=headers,
                 params=params,
@@ -56,7 +57,7 @@ class SonarrAPIClient:
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            warn(f"Sonarr API request to {url} failed: {e}")
+            warn(translate("Sonarr API request to {url} failed: {e}", url=url, e=e))
             return None
 
     def series_lookup_imdb(self, imdb_id):
@@ -83,7 +84,7 @@ class SonarrAPIClient:
             return []
         return self._get("/series/lookup", params={"term": term}) or []
 
-    def wanted(self, kind, page=1, page_size=50, timeout=None):
+    def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
         """Return a wanted episodes page (``kind`` is ``missing`` or ``cutoff``);
         records include the series.
 
@@ -98,6 +99,7 @@ class SonarrAPIClient:
                 "includeSeries": "true",
                 "monitored": "true",
             },
+            session=session,
             timeout=timeout,
         )
 
@@ -106,7 +108,7 @@ def get_tmdb_id(shared_state, imdb_id):
     """Return the tmdbId Sonarr resolves for the given IMDb ID, or None."""
     client = get_client(shared_state)
     if client is None:
-        warn("Sonarr metadata lookup skipped: Sonarr is not configured")
+        warn(translate("Sonarr metadata lookup skipped: Sonarr is not configured"))
         return None
 
     series = client.series_lookup_imdb(imdb_id)
@@ -115,10 +117,21 @@ def get_tmdb_id(shared_state, imdb_id):
 
     tmdb_id = series.get("tmdbId")
     if not tmdb_id:
-        warn(f"Sonarr response for {imdb_id} did not include a TMDB ID")
+        warn(
+            translate(
+                "Sonarr response for {imdb_id} did not include a TMDB ID",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
-    trace(f"Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'")
+    trace(
+        translate(
+            "Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'",
+            imdb_id=imdb_id,
+            tmdb_id=tmdb_id,
+        )
+    )
 
     return tmdb_id
 
@@ -127,7 +140,7 @@ def get_tvdb_id(shared_state, imdb_id):
     """Return the tvdbId Sonarr resolves for the given IMDb ID, or None."""
     client = get_client(shared_state)
     if client is None:
-        warn("Sonarr metadata lookup skipped: Sonarr is not configured")
+        warn(translate("Sonarr metadata lookup skipped: Sonarr is not configured"))
         return None
 
     series = client.series_lookup_imdb(imdb_id)
@@ -136,10 +149,21 @@ def get_tvdb_id(shared_state, imdb_id):
 
     tvdb_id = series.get("tvdbId")
     if not tvdb_id:
-        warn(f"Sonarr response for {imdb_id} did not include a TVDB ID")
+        warn(
+            translate(
+                "Sonarr response for {imdb_id} did not include a TVDB ID",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
-    trace(f"Resolved IMDb ID '{imdb_id}' to TVDB ID '{tvdb_id}'")
+    trace(
+        translate(
+            "Resolved IMDb ID '{imdb_id}' to TVDB ID '{tvdb_id}'",
+            imdb_id=imdb_id,
+            tvdb_id=tvdb_id,
+        )
+    )
 
     return tvdb_id
 
@@ -186,6 +210,12 @@ def get_wanted_episodes(shared_state, limit=50, deadline=None, status=None):
     if client is None:
         return []
 
+    # Keep sockets local to this page walk. Shared clients cross process boundaries.
+    with requests.Session() as session:
+        return _wanted_pages(client, limit, deadline, status, session)
+
+
+def _wanted_pages(client, limit, deadline, status, session):
     now = datetime.now(timezone.utc)
     episodes = []
     seen = set()
@@ -201,8 +231,10 @@ def get_wanted_episodes(shared_state, limit=50, deadline=None, status=None):
                 page_timeout = deadline - time.time()
                 if page_timeout <= 0:
                     return episodes
+            # Match independent GETs even when a proxy sets cookies.
+            session.cookies.clear()
             page_data = client.wanted(
-                kind, page=page, page_size=limit, timeout=page_timeout
+                kind, page=page, page_size=limit, timeout=page_timeout, session=session
             )
             if page_data is None:
                 return episodes  # request failed: what we have is partial

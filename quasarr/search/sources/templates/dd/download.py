@@ -4,6 +4,7 @@
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.sessions.dd import (
@@ -24,8 +25,10 @@ class Source(AbstractDownloadSource):
 
         dd_session = retrieve_and_validate_session(shared_state)
         if not dd_session:
-            info(f"Could not retrieve valid session for {dd}")
-            mark_hostname_issue(Source.initials, "download", "Session error")
+            info(translate("Could not retrieve valid session for {dd}", dd=dd))
+            mark_hostname_issue(
+                Source.initials, "download", LogMessage("Session error")
+            )
             return {"links": []}
 
         links = []
@@ -74,8 +77,10 @@ class Source(AbstractDownloadSource):
                 try:
                     if release.get("fake"):
                         debug(
-                            f"Release {release.get('releaseName')} marked as fake. "
-                            "Invalidating session..."
+                            translate(
+                                "Release {releaseName} marked as fake. Invalidating session...",
+                                releaseName=release.get("releaseName"),
+                            )
                         )
                         create_and_persist_session(shared_state)
                         return {"links": []}
@@ -86,7 +91,11 @@ class Source(AbstractDownloadSource):
                                 m in link["hostname"] for m in mirrors
                             ):
                                 debug(
-                                    f'Skipping link from "{link["hostname"]}" (not in desired mirrors "{mirrors}")!'
+                                    translate(
+                                        'Skipping link from "{hostname}" (not in desired mirrors "{mirrors}")!',
+                                        hostname=link["hostname"],
+                                        mirrors=mirrors,
+                                    )
                                 )
                                 continue
 
@@ -97,7 +106,10 @@ class Source(AbstractDownloadSource):
                                 for existing_link in filtered_links
                             ):
                                 debug(
-                                    f"Skipping duplicate `.mkv` link from {link['hostname']}"
+                                    translate(
+                                        "Skipping duplicate `.mkv` link from {hostname}",
+                                        hostname=link["hostname"],
+                                    )
                                 )
                                 continue
                             filtered_links.append(link)
@@ -112,15 +124,15 @@ class Source(AbstractDownloadSource):
                             )
                             return {
                                 "links": [],
-                                "error": (
-                                    f"DD only offers {', '.join(offered)}, which the "
-                                    "mirror-whitelist of this category does not allow"
+                                "error": LogMessage(
+                                    "DD only offers {mirrors}, which the mirror-whitelist of this category does not allow",
+                                    mirrors=", ".join(offered),
                                 ),
                                 "terminal": True,
                             }
                         break
                 except Exception as e:
-                    info(f"Error parsing download: {e}")
+                    info(translate("Error parsing download: {e}", e=e))
                     mark_hostname_issue(
                         Source.initials,
                         "download",
@@ -129,7 +141,7 @@ class Source(AbstractDownloadSource):
                     continue
 
         except Exception as e:
-            info(f"Error loading download: {e}")
+            info(translate("Error loading download: {e}", e=e))
             mark_hostname_issue(
                 Source.initials,
                 "download",

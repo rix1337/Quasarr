@@ -10,6 +10,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
     flaresolverr_create_session,
     flaresolverr_destroy_session,
@@ -104,17 +105,26 @@ def download(site, shared_state, url, mirrors, title, password):
     except Exception as e:
         # If blocked or failed, try FlareSolverr
         if is_flaresolverr_available(shared_state):
-            debug("Encountered Cloudflare on download. Trying FlareSolverr...")
+            debug(
+                translate("Encountered Cloudflare on download. Trying FlareSolverr...")
+            )
             # Create a temporary FlareSolverr session for this download attempt
             session_id = str(uuid.uuid4())
             created_session = flaresolverr_create_session(shared_state, session_id)
             if not created_session:
                 info(
-                    "Could not create FlareSolverr session. Proceeding without session..."
+                    translate(
+                        "Could not create FlareSolverr session. Proceeding without session..."
+                    )
                 )
                 session_id = None
             else:
-                debug(f"Created FlareSolverr session: {session_id}")
+                debug(
+                    translate(
+                        "Created FlareSolverr session: {session_id}",
+                        session_id=session_id,
+                    )
+                )
 
             try:
                 r = flaresolverr_get(
@@ -124,9 +134,15 @@ def download(site, shared_state, url, mirrors, title, password):
                     session_id=session_id,
                 )
                 if r.status_code == 403 or is_cloudflare_challenge(r.text):
-                    info("Could not bypass Cloudflare protection with FlareSolverr!")
+                    info(
+                        translate(
+                            "Could not bypass Cloudflare protection with FlareSolverr!"
+                        )
+                    )
                     mark_hostname_issue(
-                        site.initials, "download", "Cloudflare challenge failed"
+                        site.initials,
+                        "download",
+                        LogMessage("Cloudflare challenge failed"),
                     )
                     if session_id:
                         flaresolverr_destroy_session(shared_state, session_id)
@@ -134,14 +150,19 @@ def download(site, shared_state, url, mirrors, title, password):
                 text = r.text
                 status_code = r.status_code
             except RuntimeError as fs_err:
-                info(f"Access failed via FlareSolverr: {fs_err}")
+                info(
+                    translate("Access failed via FlareSolverr: {fs_err}", fs_err=fs_err)
+                )
                 if session_id:
                     flaresolverr_destroy_session(shared_state, session_id)
                 return {"links": [], "imdb_id": None}
         else:
             info(
-                f"Site has been updated or is protected. "
-                f"Grabbing download links for {title} not possible! ({e})"
+                translate(
+                    "Site has been updated or is protected. Grabbing download links for {title} not possible! ({e})",
+                    title=title,
+                    e=e,
+                )
             )
             mark_hostname_issue(site.initials, "download", e)
             return {"links": [], "imdb_id": None}
@@ -163,7 +184,7 @@ def download(site, shared_state, url, mirrors, title, password):
             m = re.search(r"(tt\d+)", a_imdb["href"])
             if m:
                 imdb_id = m.group(1)
-                debug(f"Found IMDb id: {imdb_id}")
+                debug(translate("Found IMDb id: {imdb_id}", imdb_id=imdb_id))
 
         # find Downloads card
         header = soup.find(
@@ -173,8 +194,10 @@ def download(site, shared_state, url, mirrors, title, password):
         )
         if not header:
             info(
-                "Downloads section not found. "
-                f"Grabbing download links for {title} not possible!"
+                translate(
+                    "Downloads section not found. Grabbing download links for {title} not possible!",
+                    title=title,
+                )
             )
             return {"links": [], "imdb_id": None}
 
@@ -197,7 +220,7 @@ def download(site, shared_state, url, mirrors, title, password):
 
                 if resolved:
                     if resolved.endswith("/404.html"):
-                        info(f"Link {resolved} is dead!")
+                        info(translate("Link {resolved} is dead!", resolved=resolved))
                         continue
 
                     # determine hoster
@@ -212,15 +235,22 @@ def download(site, shared_state, url, mirrors, title, password):
                         m.lower() in hoster.lower() for m in mirrors
                     ):
                         debug(
-                            f'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!'
+                            translate(
+                                'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!',
+                                hoster=hoster,
+                                mirrors=mirrors,
+                            )
                         )
                         continue
 
                     results.append([resolved, hoster])
         except Exception as e:
             info(
-                "Site has been updated. "
-                f"Parsing download links for {title} not possible! Error: {e}"
+                translate(
+                    "Site has been updated. Parsing download links for {title} not possible! Error: {e}",
+                    title=title,
+                    e=e,
+                )
             )
 
         return {
@@ -230,14 +260,22 @@ def download(site, shared_state, url, mirrors, title, password):
 
     except Exception as e:
         info(
-            "Site has been updated. "
-            f"Grabbing download links for {title} not possible! Error: {e}"
+            translate(
+                "Site has been updated. Grabbing download links for {title} not possible! Error: {e}",
+                title=title,
+                e=e,
+            )
         )
         return {"links": [], "imdb_id": None}
     finally:
         # Always destroy the session if we created one
         if session_id:
-            debug(f"Destroying FlareSolverr session: {session_id}")
+            debug(
+                translate(
+                    "Destroying FlareSolverr session: {session_id}",
+                    session_id=session_id,
+                )
+            )
             flaresolverr_destroy_session(shared_state, session_id)
 
 
@@ -267,9 +305,21 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
                 return r.url
             if r.status_code == 200 and r.url != url:
                 return r.url
-            info(f"Blocked attempt to resolve {url}. Status: {r.status_code}")
+            info(
+                translate(
+                    "Blocked attempt to resolve {url}. Status: {status_code}",
+                    url=url,
+                    status_code=r.status_code,
+                )
+            )
         except Exception as e:
-            info(f"FlareSolverr error fetching redirected URL for {url}: {e}")
+            info(
+                translate(
+                    "FlareSolverr error fetching redirected URL for {url}: {e}",
+                    url=url,
+                    e=e,
+                )
+            )
             # Fallback to requests if FlareSolverr fails?
             # For now, let's assume if FS is configured we should rely on it or fail.
             # But the user asked to reconsider "without cloudflare".
@@ -283,7 +333,12 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
 
         for _hop in range(8):
             if current_url in visited:
-                debug(f"WD redirect loop detected for {current_url}")
+                debug(
+                    translate(
+                        "WD redirect loop detected for {current_url}",
+                        current_url=current_url,
+                    )
+                )
                 return None
             visited.add(current_url)
 
@@ -300,7 +355,13 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
             location = (r.headers.get("Location") or "").strip()
             if location:
                 next_url = urljoin(current_url, location)
-                debug(f"Redirected from {current_url} to {next_url}")
+                debug(
+                    translate(
+                        "Redirected from {current_url} to {next_url}",
+                        current_url=current_url,
+                        next_url=next_url,
+                    )
+                )
                 if next_url.endswith("/404.html"):
                     return None
                 current_url = next_url
@@ -312,14 +373,22 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
             if detect_crypter_type(final_url) == "filecrypt":
                 return final_url
             if r.status_code >= 400:
-                info(f"Blocked attempt to resolve {url}. Status: {r.status_code}")
+                info(
+                    translate(
+                        "Blocked attempt to resolve {url}. Status: {status_code}",
+                        url=url,
+                        status_code=r.status_code,
+                    )
+                )
                 return None
             info(
-                f"Blocked attempt to resolve {url}. "
-                "Your IP may be banned. Try again later."
+                translate(
+                    "Blocked attempt to resolve {url}. Your IP may be banned. Try again later.",
+                    url=url,
+                )
             )
             return None
     except Exception as e:
-        info(f"Error fetching redirected URL for {url}: {e}")
+        info(translate("Error fetching redirected URL for {url}: {e}", url=url, e=e))
         mark_hostname_issue("wd", "download", e)
     return None

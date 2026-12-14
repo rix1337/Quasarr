@@ -79,6 +79,24 @@ class PackageDeleteTests(unittest.TestCase):
             delete.call_args.kwargs,
         )
 
+    def test_unknown_arr_requests_do_not_log_query_credentials_or_payloads(self):
+        app = Bottle()
+        setup_arr_routes(app)
+        for operation in ("mode=unknown", "t=unknown", "other=unknown"):
+            with (
+                self.subTest(operation=operation),
+                patch("quasarr.api.arr.warn") as warn,
+                patch("quasarr.api.arr.info") as info,
+            ):
+                status, _ = self._call_app(
+                    app, operation + "&apikey=sample-secret&payload=sample-private"
+                )
+                self.assertEqual(status, "200 OK")
+                messages = str(warn.call_args_list + info.call_args_list)
+                self.assertTrue(warn.called or info.called)
+                self.assertNotIn("sample-secret", messages)
+                self.assertNotIn("sample-private", messages)
+
     def _call_app(self, app, query_string):
         environ = {}
         setup_testing_defaults(environ)
@@ -97,7 +115,9 @@ class PackageDeleteTests(unittest.TestCase):
             captured["headers"] = headers
 
         body = b"".join(app(environ, start_response)).decode("utf-8")
-        return captured["status"], json.loads(body)
+        return captured["status"], body if body.startswith("<?xml") else json.loads(
+            body
+        )
 
 
 if __name__ == "__main__":

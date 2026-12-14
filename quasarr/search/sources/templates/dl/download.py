@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup, NavigableString
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS, SHARE_HOSTERS_LOWERCASE
 from quasarr.downloads.mirror_filters import mirror_allowed
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.sessions.dl import (
@@ -39,8 +40,10 @@ class Source(AbstractDownloadSource):
 
         sess = retrieve_and_validate_session(shared_state)
         if not sess:
-            info(f"Could not retrieve valid session for {host}")
-            mark_hostname_issue(Source.initials, "download", "Session error")
+            info(translate("Could not retrieve valid session for {host}", host=host))
+            mark_hostname_issue(
+                Source.initials, "download", LogMessage("Session error")
+            )
             return {"links": [], "password": ""}
 
         try:
@@ -53,7 +56,11 @@ class Source(AbstractDownloadSource):
 
             if response.status_code != 200:
                 info(
-                    f"Failed to load thread page: {url} (Status: {response.status_code})"
+                    translate(
+                        "Failed to load thread page: {url} (Status: {status_code})",
+                        url=url,
+                        status_code=response.status_code,
+                    )
                 )
                 return {"links": [], "password": ""}
 
@@ -62,7 +69,7 @@ class Source(AbstractDownloadSource):
             # Get all posts in thread
             posts = soup.select("article.message--post")
             if not posts:
-                info(f"Could not find any posts in thread: {url}")
+                info(translate("Could not find any posts in thread: {url}", url=url))
                 return {"links": [], "password": ""}
             posts = _posts_matching_requested_fragment(posts, url)
 
@@ -96,7 +103,10 @@ class Source(AbstractDownloadSource):
                         ]
                         fallback_password = extracted_password
                         debug(
-                            f"Post #{post_index + 1} has links but no status URLs, saving as fallback..."
+                            translate(
+                                "Post #{value} has links but no status URLs, saving as fallback...",
+                                value=post_index + 1,
+                            )
                         )
                     continue
 
@@ -110,26 +120,43 @@ class Source(AbstractDownloadSource):
                         "first post" if post_index == 0 else f"post #{post_index + 1}"
                     )
                     debug(
-                        f"Found {len(online_links)} verified online link(s) in {post_info} for: {title}"
+                        translate(
+                            "Found {count} verified online link(s) in {post_info} for: {title}",
+                            count=len(online_links),
+                            post_info=post_info,
+                            title=title,
+                        )
                     )
                     return {"links": online_links, "password": extracted_password}
                 else:
                     debug(
-                        f"All links in post #{post_index + 1} are offline, checking next post..."
+                        translate(
+                            "All links in post #{value} are offline, checking next post...",
+                            value=post_index + 1,
+                        )
                     )
 
             # No verified online links found - return fallback if available
             if fallback_links:
                 debug(
-                    f"No verified online links found, returning unverified fallback links for: {title}"
+                    translate(
+                        "No verified online links found, returning unverified fallback links for: {title}",
+                        title=title,
+                    )
                 )
                 return {"links": fallback_links, "password": fallback_password}
 
-            info(f"No online download links found in any post: {url}")
+            info(
+                translate("No online download links found in any post: {url}", url=url)
+            )
             return {"links": [], "password": ""}
 
         except Exception as e:
-            info(f"Error extracting download links from {url}: {e}")
+            info(
+                translate(
+                    "Error extracting download links from {url}: {e}", url=url, e=e
+                )
+            )
             mark_hostname_issue(
                 Source.initials,
                 "download",
@@ -214,7 +241,7 @@ def _extract_password_from_post(soup, host):
             password,
             re.IGNORECASE,
         ):
-            debug(f"Found password: {password}")
+            debug(translate("Found password: {password}", password=password))
             return password
 
     no_password_patterns = [
@@ -224,11 +251,16 @@ def _extract_password_from_post(soup, host):
 
     for pattern in no_password_patterns:
         if re.search(pattern, post_text, re.IGNORECASE):
-            debug("No password required (explicitly stated)")
+            debug(translate("No password required (explicitly stated)"))
             return ""
 
     default_password = f"www.{host}"
-    debug(f"No password found, using default: {default_password}")
+    debug(
+        translate(
+            "No password found, using default: {default_password}",
+            default_password=default_password,
+        )
+    )
     return default_password
 
 
@@ -451,7 +483,11 @@ def _build_filecrypt_status_map(soup):
             if mirror_normalized not in status_map:
                 status_map[mirror_normalized] = status_url
                 debug(
-                    f"Mapped status image for mirror: {mirror_normalized} -> {status_url}"
+                    translate(
+                        "Mapped status image for mirror: {mirror_normalized} -> {status_url}",
+                        mirror_normalized=mirror_normalized,
+                        status_url=status_url,
+                    )
                 )
 
     return status_map
@@ -535,7 +571,7 @@ def _extract_links_and_password_from_post(post_content, host, requested_mirrors=
         if not crypter_type:
             direct_hoster = _detect_direct_hoster(href)
         if not crypter_type and not direct_hoster:
-            debug(f"Unsupported link crypter/hoster found: {href}")
+            debug(translate("Unsupported link crypter/hoster found: {href}", href=href))
             return
 
         normalized_mirror = (
@@ -583,14 +619,29 @@ def _extract_links_and_password_from_post(post_content, host, requested_mirrors=
         # Avoid duplicates (check href and identifier)
         if not any(l[0] == href and l[1] == identifier for l in links):
             links.append([href, identifier, status_url])
-            status_info = f"status: {status_url}" if status_url else "no status URL"
+            status_info = (
+                translate("status: {status_url}", status_url=status_url)
+                if status_url
+                else translate("no status URL")
+            )
             link_type = crypter_type or "direct"
             if mirror_name:
                 debug(
-                    f"Found {link_type} link for mirror: {mirror_name} ({status_info})"
+                    translate(
+                        "Found {link_type} link for mirror: {mirror_name} ({status_info})",
+                        link_type=link_type,
+                        mirror_name=mirror_name,
+                        status_info=status_info,
+                    )
                 )
             else:
-                debug(f"Found {link_type} link ({status_info})")
+                debug(
+                    translate(
+                        "Found {link_type} link ({status_info})",
+                        link_type=link_type,
+                        status_info=status_info,
+                    )
+                )
 
     for link in soup.find_all("a", href=True):
         href = link.get("href")

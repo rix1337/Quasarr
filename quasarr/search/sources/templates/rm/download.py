@@ -19,6 +19,7 @@ from quasarr.constants import (
 )
 from quasarr.downloads.mirror_filters import normalize_mirror_token
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
     LazyFlareSolverrSession,
     is_cloudflare_challenge,
@@ -37,7 +38,9 @@ class Source(AbstractDownloadSource):
     def get_download_links(self, shared_state, url, mirrors, title, password):
         slug = _extract_release_slug(url)
         if not slug:
-            mark_hostname_issue(Source.initials, "download", "Invalid release URL")
+            mark_hostname_issue(
+                Source.initials, "download", LogMessage("Invalid release URL")
+            )
             return {"links": [], "imdb_id": None}
 
         try:
@@ -56,20 +59,36 @@ class Source(AbstractDownloadSource):
                 mark_hostname_issue(
                     Source.initials,
                     "download",
-                    "No supported download links found",
+                    LogMessage("No supported download links found"),
                 )
 
             return {"links": links, "imdb_id": imdb_id}
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code == 404:
                 # a removed release is gone for good, which says nothing about the host
-                info(f"Release page for {title or slug} no longer exists")
+                info(
+                    translate(
+                        "Release page for {value} no longer exists", value=title or slug
+                    )
+                )
                 return {"links": [], "imdb_id": None}
-            info(f"Could not load release data for {title or slug}: {e}")
+            info(
+                translate(
+                    "Could not load release data for {value}: {e}",
+                    value=title or slug,
+                    e=e,
+                )
+            )
             mark_hostname_issue(Source.initials, "download", e)
             return {"links": [], "imdb_id": None}
         except Exception as e:
-            info(f"Could not load release data for {title or slug}: {e}")
+            info(
+                translate(
+                    "Could not load release data for {value}: {e}",
+                    value=title or slug,
+                    e=e,
+                )
+            )
             mark_hostname_issue(Source.initials, "download", e)
             return {"links": [], "imdb_id": None}
 
@@ -179,10 +198,10 @@ def _pass_security_check(shared_state, url, timeout, checked_response):
     elapsed = time.monotonic() - started
     if elapsed > SEARCH_FANOUT_DEADLINE_SECONDS:
         info(
-            f"Passing the security check took {elapsed:.0f}s, longer than "
-            "Radarr and Sonarr wait for search results, so this search may come "
-            "back without RM. That is expected for the first request after the "
-            "check; the following ones reuse it and answer normally."
+            translate(
+                "Passing the security check took {elapsed:.0f}s, longer than Radarr and Sonarr wait for search results, so this search may come back without RM. That is expected for the first request after the check; the following ones reuse it and answer normally.",
+                elapsed=elapsed,
+            )
         )
     return response
 

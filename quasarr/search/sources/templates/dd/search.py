@@ -13,6 +13,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -70,7 +71,7 @@ class Source(AbstractSearchSource):
             return releases
 
         if not dd_session:
-            info(f"Could not retrieve valid session for {dd}")
+            info(translate("Could not retrieve valid session for {dd}", dd=dd))
             return releases
 
         imdb_id = is_imdb_id(search_string)
@@ -79,7 +80,12 @@ class Source(AbstractSearchSource):
                 shared_state, imdb_id, "en", search_category
             )
             if not search_string:
-                info(f"Could not extract title from IMDb-ID {imdb_id}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id}",
+                        imdb_id=imdb_id,
+                    )
+                )
                 return releases
             search_string = html.unescape(search_string)
             if episode_date is None:
@@ -165,7 +171,10 @@ class Source(AbstractSearchSource):
                 try:
                     if release.get("fake"):
                         debug(
-                            f"Release {release.get('releaseName')} marked as fake. Invalidating session..."
+                            translate(
+                                "Release {releaseName} marked as fake. Invalidating session...",
+                                releaseName=release.get("releaseName"),
+                            )
                         )
                         create_and_persist_session(shared_state)
                         return []
@@ -185,7 +194,12 @@ class Source(AbstractSearchSource):
                         release_imdb = release.get("imdbid", None)
                         if release_imdb and imdb_id and imdb_id != release_imdb:
                             debug(
-                                f"Release {title} IMDb-ID mismatch ({imdb_id} != {release.get('imdbid', None)})"
+                                translate(
+                                    "Release {title} IMDb-ID mismatch ({imdb_id} != {imdbid})",
+                                    title=title,
+                                    imdb_id=imdb_id,
+                                    imdbid=release.get("imdbid", None),
+                                )
                             )
                             continue
 
@@ -219,7 +233,7 @@ class Source(AbstractSearchSource):
                             }
                         )
                 except Exception as e:
-                    warn(f"Error parsing feed: {e}")
+                    warn(translate("Error parsing feed: {e}", e=e))
                     mark_hostname_issue(
                         self.initials,
                         "search",
@@ -228,11 +242,11 @@ class Source(AbstractSearchSource):
                     continue
 
         except Exception as e:
-            warn(f"Error loading feed: {e}")
+            warn(translate("Error loading feed: {e}", e=e))
             mark_hostname_issue(self.initials, search_type, e)
 
         elapsed_time = time.time() - start_time
-        debug(f"Time taken: {elapsed_time:.2f}s")
+        debug(translate("Time taken: {elapsed_time:.2f}s", elapsed_time=elapsed_time))
 
         if releases:
             clear_hostname_issue(self.initials)

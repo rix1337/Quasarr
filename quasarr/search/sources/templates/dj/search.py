@@ -15,6 +15,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title
@@ -61,7 +62,7 @@ class Source(AbstractSearchSource):
                 r.raise_for_status()
                 data = json.loads(r.content)
             except Exception as e:
-                warn(f"Feed load error: {e}")
+                warn(translate("Feed load error: {e}", e=e))
                 mark_hostname_issue(self.initials, "feed", e)
                 return releases
 
@@ -114,13 +115,13 @@ class Source(AbstractSearchSource):
                     )
 
                 except Exception as e:
-                    warn(f"Feed parse error: {e}")
+                    warn(translate("Feed parse error: {e}", e=e))
                     continue
 
             if releases:
                 break
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -142,14 +143,19 @@ class Source(AbstractSearchSource):
 
         imdb_id = is_imdb_id(search_string)
         if not imdb_id:
-            debug(f"No IMDb ID found in search string '{search_string}'")
+            debug(
+                translate(
+                    "No IMDb ID found in search string '{search_string}'",
+                    search_string=search_string,
+                )
+            )
             return releases
 
         localized_title = get_localized_title(
             shared_state, imdb_id, "de", search_category
         )
         if not localized_title:
-            info(f"No localized title for IMDb {imdb_id}")
+            info(translate("No localized title for IMDb {imdb_id}", imdb_id=imdb_id))
             return releases
 
         headers = {"User-Agent": shared_state.values["user_agent"]}
@@ -166,7 +172,7 @@ class Source(AbstractSearchSource):
             soup = BeautifulSoup(r.content, "html.parser")
             results = soup.find_all("a", href=re.compile(r"^/serie/"))
         except Exception as e:
-            warn(f"Search load error: {e}")
+            warn(translate("Search load error: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
             return releases
 
@@ -182,12 +188,20 @@ class Source(AbstractSearchSource):
                     rf"\b{re.escape(sanitized_search_string)}\b", sanitized_title
                 ):
                     trace(
-                        f"Search string '{localized_title}' doesn't match '{result_title}'"
+                        translate(
+                            "Search string '{localized_title}' doesn't match '{result_title}'",
+                            localized_title=localized_title,
+                            result_title=result_title,
+                        )
                     )
                     continue
 
                 trace(
-                    f"Matched search string '{localized_title}' with result '{result_title}'"
+                    translate(
+                        "Matched search string '{localized_title}' with result '{result_title}'",
+                        localized_title=localized_title,
+                        result_title=result_title,
+                    )
                 )
 
                 series_url = f"https://{dj_host}{result['href']}"
@@ -199,7 +213,11 @@ class Source(AbstractSearchSource):
                 )
                 media_id_match = re.search(r'data-mediaid="([^"]+)"', r.text)
                 if not media_id_match:
-                    warn(f"No media id for {result_title}")
+                    warn(
+                        translate(
+                            "No media id for {result_title}", result_title=result_title
+                        )
+                    )
                     continue
 
                 media_id = media_id_match.group(1)
@@ -228,7 +246,9 @@ class Source(AbstractSearchSource):
 
                         published = _convert_to_rss_date(item.get("createdAt"))
                         if not published:
-                            debug(f"No published date for {title}")
+                            debug(
+                                translate("No published date for {title}", title=title)
+                            )
                             published = fallback_date(
                                 self.initials,
                                 series_url + "\0" + title,
@@ -267,10 +287,10 @@ class Source(AbstractSearchSource):
                         )
 
             except Exception as e:
-                warn(f"Search parse error: {e}")
+                warn(translate("Search parse error: {e}", e=e))
                 continue
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)

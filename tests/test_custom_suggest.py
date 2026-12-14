@@ -21,6 +21,7 @@ from quasarr.search.sources.helpers.custom_suggest import (
     search_quality,
     suggest_download,
     suggest_listing,
+    suggest_title_link,
 )
 
 HOST = "source.invalid"
@@ -239,6 +240,21 @@ class TagLinkTests(unittest.TestCase):
         )
         self.assertEqual("div.post", listing["item"])
         self.assertIn("size", listing)
+
+    def test_mixed_results_keep_album_names_instead_of_category_links(self):
+        titles = [
+            "Sample.Movie.2026.1080p.WEB.x264-GRP",
+            "Another.Movie.2026.720p.WEB.x264-GRP",
+            "Example Artist - Album",
+        ]
+        markup = "".join(
+            f'<li><div class="row"><div class="title"><a href="/post/{i}">'
+            f'<span>{title}</span></a></div><b><a href="/tag/{i}">Tag{i}</a></b></div></li>'
+            for i, title in enumerate(titles)
+        )
+        items = BeautifulSoup(markup, "html.parser").select("li")
+        fields = suggest_title_link(items, URL, HOST)
+        self.assertEqual(titles, fields["title"][0]["samples"])
 
     def test_a_release_name_in_the_text_falls_back_to_the_link(self):
         listing = listing_from_suggestion(

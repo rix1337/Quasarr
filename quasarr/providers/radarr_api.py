@@ -6,6 +6,7 @@ import time
 
 import requests
 
+from quasarr.i18n import translate
 from quasarr.providers.log import trace, warn
 
 _SHARED_STATE_KEY = "radarr_client"
@@ -36,7 +37,7 @@ class RadarrAPIClient:
         self._api_key = api_key
         self._timeout = timeout
 
-    def _get(self, path, params=None, timeout=None):
+    def _get(self, path, params=None, timeout=None, *, session=None):
         # A caller timeout only ever tightens the client's own: it says how much
         # of its budget is left, not that this request may take longer.
         timeout = min(self._timeout, timeout) if timeout else self._timeout
@@ -46,7 +47,7 @@ class RadarrAPIClient:
             "Accept": "application/json",
         }
         try:
-            response = requests.get(
+            response = (session or requests).get(
                 url,
                 headers=headers,
                 params=params,
@@ -55,7 +56,7 @@ class RadarrAPIClient:
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            warn(f"Radarr API request to {url} failed: {e}")
+            warn(translate("Radarr API request to {url} failed: {e}", url=url, e=e))
             return None
 
     def movie_lookup_imdb(self, imdb_id):
@@ -74,7 +75,7 @@ class RadarrAPIClient:
             return []
         return self._get("/movie/lookup", params={"term": term}) or []
 
-    def wanted(self, kind, page=1, page_size=50, timeout=None):
+    def wanted(self, kind, page=1, page_size=50, timeout=None, *, session=None):
         """Return a wanted movies page (``kind`` is ``missing`` or ``cutoff``).
 
         ``None`` means the request failed. A caller walking pages must not read
@@ -83,6 +84,7 @@ class RadarrAPIClient:
         return self._get(
             f"/wanted/{kind}",
             params={"page": page, "pageSize": page_size, "monitored": "true"},
+            session=session,
             timeout=timeout,
         )
 
@@ -91,7 +93,7 @@ def get_tmdb_id(shared_state, imdb_id):
     """Return the tmdbId Radarr resolves for the given IMDb ID, or None."""
     client = get_client(shared_state)
     if client is None:
-        warn("Radarr metadata lookup skipped: Radarr is not configured")
+        warn(translate("Radarr metadata lookup skipped: Radarr is not configured"))
         return None
 
     movie = client.movie_lookup_imdb(imdb_id)
@@ -100,10 +102,21 @@ def get_tmdb_id(shared_state, imdb_id):
 
     tmdb_id = movie.get("tmdbId")
     if not tmdb_id:
-        warn(f"Radarr response for {imdb_id} did not include a TMDB ID")
+        warn(
+            translate(
+                "Radarr response for {imdb_id} did not include a TMDB ID",
+                imdb_id=imdb_id,
+            )
+        )
         return None
 
-    trace(f"Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'")
+    trace(
+        translate(
+            "Resolved IMDb ID '{imdb_id}' to TMDB ID '{tmdb_id}'",
+            imdb_id=imdb_id,
+            tmdb_id=tmdb_id,
+        )
+    )
 
     return tmdb_id
 
@@ -138,6 +151,12 @@ def get_wanted_imdb_ids(shared_state, limit=50, deadline=None, status=None):
     if client is None:
         return []
 
+    # Keep sockets local to this page walk. Shared clients cross process boundaries.
+    with requests.Session() as session:
+        return _wanted_pages(client, limit, deadline, status, session)
+
+
+def _wanted_pages(client, limit, deadline, status, session):
     imdb_ids = []
     seen = set()
     for kind in ("missing", "cutoff"):
@@ -152,8 +171,10 @@ def get_wanted_imdb_ids(shared_state, limit=50, deadline=None, status=None):
                 page_timeout = deadline - time.time()
                 if page_timeout <= 0:
                     return imdb_ids
+            # Match independent GETs even when a proxy sets cookies.
+            session.cookies.clear()
             page_data = client.wanted(
-                kind, page=page, page_size=limit, timeout=page_timeout
+                kind, page=page, page_size=limit, timeout=page_timeout, session=session
             )
             if page_data is None:
                 return imdb_ids  # request failed: what we have is partial

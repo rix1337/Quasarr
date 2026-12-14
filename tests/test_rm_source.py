@@ -441,6 +441,7 @@ class SecurityCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "security check"):
                 rm_downloads._get_content(shared_state(), "/", 5)
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_slow_solve_explains_the_missing_results(self):
         with (
             patch.object(rm_downloads._SESSION, "get", side_effect=self.plain_get),

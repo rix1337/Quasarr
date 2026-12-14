@@ -5,6 +5,7 @@
 from bottle import request, response
 
 from quasarr.constants import CRYPTER_ENABLED_TABLE, LINK_PROTECTION_NAMES
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.storage.sqlite_database import DataBase
 
@@ -62,8 +63,12 @@ def save_crypter_settings(shared_state):
     value = refresh_crypter_settings(shared_state)
     disabled = [LINK_PROTECTION_NAMES[key] for key, on in value.items() if not on]
     if disabled:
-        info(f"Crypters turned off: <r>{', '.join(disabled)}</r>")
+        info(
+            translate(
+                "Crypters turned off: <r>{disabled}</r>", disabled=", ".join(disabled)
+            )
+        )
     else:
-        info("All crypters are on")
+        info(translate("All crypters are on"))
 
     return {"success": True, "message": "Saved", "enabled": value}

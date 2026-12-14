@@ -11,6 +11,7 @@ import requests
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import check_links_online_status
@@ -141,7 +142,7 @@ class Source(AbstractDownloadSource):
             # Extract slug from URL
             slug_match = re.search(r"/detail/([^/?]+)", url)
             if not slug_match:
-                info(f"Could not extract slug from URL: {url}")
+                info(translate("Could not extract slug from URL: {url}", url=url))
                 return {"links": []}
 
             api_url = site_url(
@@ -154,7 +155,7 @@ class Source(AbstractDownloadSource):
                 "Accept": "application/json",
             }
 
-            debug(f"Fetching API data from: {api_url}")
+            debug(translate("Fetching API data from: {api_url}", api_url=api_url))
             api_r = session.get(
                 api_url,
                 headers=api_headers,
@@ -166,7 +167,7 @@ class Source(AbstractDownloadSource):
 
             # Navigate to releases in the API response
             if "item" not in data or "releases" not in data["item"]:
-                info("No releases found in API response")
+                info(translate("No releases found in API response"))
                 return {"links": []}
 
             releases = data["item"]["releases"]
@@ -211,7 +212,7 @@ class Source(AbstractDownloadSource):
                 matching_releases = [r for r in releases if r.get("fulltitle") == title]
 
             if not matching_releases:
-                info(f"No release found matching title: {title}")
+                info(translate("No release found matching title: {title}", title=title))
                 if episode_selection:
                     return {
                         "links": [],
@@ -220,7 +221,13 @@ class Source(AbstractDownloadSource):
                     }
                 return {"links": []}
 
-            debug(f"Found {len(matching_releases)} mirror(s) for: {title}")
+            debug(
+                translate(
+                    "Found {count} mirror(s) for: {title}",
+                    count=len(matching_releases),
+                    title=title,
+                )
+            )
 
             # Rationale: .trail/learnings/21-mirror-selection-ownership.md.
             # Quasarr picks the link set with the best *source-provided* online
@@ -364,8 +371,10 @@ class Source(AbstractDownloadSource):
             # Tier 1: green hide.cx containers from the best single mirror.
             if best_hide:
                 debug(
-                    f"Tier 1: {best_hide[0]} online hide.cx container(s) "
-                    f"- handing to JDownloader"
+                    translate(
+                        "Tier 1: {best_hide} online hide.cx container(s) - handing to JDownloader",
+                        best_hide=best_hide[0],
+                    )
                 )
                 return {"links": best_hide[1]}
 
@@ -381,16 +390,21 @@ class Source(AbstractDownloadSource):
             # Tier 2: green filecrypt containers from the best single mirror.
             if best_fc:
                 debug(
-                    f"Tier 2: {best_fc[0]} online filecrypt container(s) "
-                    f"- handing to JDownloader"
+                    translate(
+                        "Tier 2: {best_fc} online filecrypt container(s) - handing to JDownloader",
+                        best_fc=best_fc[0],
+                    )
                 )
                 return {"links": best_fc[1]}
 
             # Tier 3: green direct links from the best single mirror.
             if best_direct and best_direct[1]:
                 debug(
-                    f"Tier 3: {len(best_direct[1])} direct link(s) from best "
-                    f"mirror ({best_direct[0]} online hoster(s)) - handing to JDownloader"
+                    translate(
+                        "Tier 3: {count} direct link(s) from best mirror ({best_direct} online hoster(s)) - handing to JDownloader",
+                        count=len(best_direct[1]),
+                        best_direct=best_direct[0],
+                    )
                 )
                 return {"links": best_direct[1]}
 
@@ -408,16 +422,21 @@ class Source(AbstractDownloadSource):
                 red_links = red_direct
             if red_links:
                 debug(
-                    "Tier 4: no online signal; handing first offline-flagged "
-                    "mirror to JDownloader as last resort"
+                    translate(
+                        "Tier 4: no online signal; handing first offline-flagged mirror to JDownloader as last resort"
+                    )
                 )
                 return {"links": red_links}
 
-            info(f"No links found for: {title}")
+            info(translate("No links found for: {title}", title=title))
             return {"links": []}
 
         except Exception as e:
-            info(f"Error extracting download links from {url}: {e}")
+            info(
+                translate(
+                    "Error extracting download links from {url}: {e}", url=url, e=e
+                )
+            )
             mark_hostname_issue(
                 Source.initials,
                 "download",

@@ -15,6 +15,7 @@ from quasarr.downloads.linkcrypters.hide import decrypt_links_if_hide
 from quasarr.downloads.mirror_filters import filter_final_download_urls, mirror_allowed
 from quasarr.downloads.packages import get_packages
 from quasarr.downloads.sources import get_sources as get_download_sources
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import error, info, warn
 from quasarr.providers.notifications import (
@@ -126,7 +127,12 @@ def _drop_disabled_crypters(shared_state, classified, title):
 
     for key, count in dropped.items():
         info(
-            f"{LINK_PROTECTION_NAMES[key]} is turned off, skipping <r>{count}</r> link(s) for {title}"
+            translate(
+                "{link_protection_names} is turned off, skipping <r>{count}</r> link(s) for {title}",
+                link_protection_names=LINK_PROTECTION_NAMES[key],
+                count=count,
+                title=title,
+            )
         )
     return classified, [LINK_PROTECTION_NAMES[key] for key in dropped]
 
@@ -171,7 +177,13 @@ def _persist_failed_package(
         try:
             shared_state.get_db("protected").delete(package_id)
         except Exception as e:
-            info(f'Error removing protected package "{package_id}" before fail: {e}')
+            info(
+                translate(
+                    'Error removing protected package "{package_id}" before fail: {e}',
+                    package_id=package_id,
+                    e=e,
+                )
+            )
     fail(title, package_id, shared_state, reason=reason)
     return {"success": False, "persisted_failure": True, "reason": reason}
 
@@ -181,7 +193,13 @@ def _get_protected_release(shared_state, package_id):
         raw_data = shared_state.get_db("protected").retrieve(package_id)
         data = json.loads(raw_data) if raw_data else None
     except Exception as e:
-        info(f'Error reading protected package "{package_id}" for notification: {e}')
+        info(
+            translate(
+                'Error reading protected package "{package_id}" for notification: {e}',
+                package_id=package_id,
+                e=e,
+            )
+        )
         return None
     return data if isinstance(data, dict) else None
 
@@ -190,7 +208,13 @@ def _delete_protected_package(shared_state, package_id):
     try:
         shared_state.get_db("protected").delete(package_id)
     except Exception as e:
-        info(f'Error removing protected package "{package_id}": {e}')
+        info(
+            translate(
+                'Error removing protected package "{package_id}": {e}',
+                package_id=package_id,
+                e=e,
+            )
+        )
 
 
 def _format_mirror_token_list(tokens):
@@ -223,17 +247,23 @@ def submit_final_download_urls(
 
     if mirrors and dropped:
         info(
-            f"Final mirror-whitelist check kept <g>{len(final_urls)}</g> of <y>{len(urls)}</y> links "
-            f'for "{title}" in category "{category}" '
-            f"(allowed: {_format_mirror_token_list(filtered['allowed_tokens'])}, "
-            f"dropped: {_format_mirror_token_list({item['token'] for item in dropped})})"
+            translate(
+                'Final mirror-whitelist check kept <g>{count}</g> of <y>{count_2}</y> links for "{title}" in category "{category}" (allowed: {allowed}, dropped: {dropped})',
+                count=len(final_urls),
+                count_2=len(urls),
+                title=title,
+                category=category,
+                allowed=_format_mirror_token_list(filtered["allowed_tokens"]),
+                dropped=_format_mirror_token_list({item["token"] for item in dropped}),
+            )
         )
 
     if mirrors and not final_urls:
-        reason = (
-            f'All final download links were rejected by the mirror-whitelist for category "{category}". '
-            f"Allowed mirrors: {_format_mirror_token_list(filtered['allowed_tokens'])}. "
-            f"Received mirrors: {_format_mirror_token_list({item['token'] for item in dropped})}."
+        reason = LogMessage(
+            'All final download links were rejected by the mirror-whitelist for category "{category}". Allowed mirrors: {allowed}. Received mirrors: {received}.',
+            category=category,
+            allowed=_format_mirror_token_list(filtered["allowed_tokens"]),
+            received=_format_mirror_token_list({item["token"] for item in dropped}),
         )
         result = _persist_failed_package(
             shared_state,
@@ -251,7 +281,13 @@ def submit_final_download_urls(
             )
         return result
 
-    info(f"Sending {len(final_urls)} direct download links for {title}")
+    info(
+        translate(
+            "Sending {count} direct download links for {title}",
+            count=len(final_urls),
+            title=title,
+        )
+    )
     if download_package(final_urls, title, password, package_id, shared_state):
         if remove_protected:
             _delete_protected_package(shared_state, package_id)
@@ -265,7 +301,9 @@ def submit_final_download_urls(
         return {"success": True, "links": final_urls}
     return {
         "success": False,
-        "reason": f"Failed to add {len(final_urls)} links to linkgrabber",
+        "reason": LogMessage(
+            "Failed to add {count} links to linkgrabber", count=len(final_urls)
+        ),
     }
 
 
@@ -286,7 +324,7 @@ def handle_auto_decrypt_links(shared_state, links, title, password, package_id):
     if result.get("status") != "success":
         failure = {
             "success": False,
-            "reason": result.get("reason") or "Auto-decrypt failed",
+            "reason": result.get("reason") or LogMessage("Auto-decrypt failed"),
         }
         if result.get("terminal"):
             failure["terminal"] = True
@@ -294,9 +332,15 @@ def handle_auto_decrypt_links(shared_state, links, title, password, package_id):
 
     decrypted_urls = result.get("results", [])
     if not decrypted_urls:
-        return {"success": False, "reason": "No links decrypted"}
+        return {"success": False, "reason": LogMessage("No links decrypted")}
 
-    info(f"Decrypted <g>{len(decrypted_urls)}</g> download links for {title}")
+    info(
+        translate(
+            "Decrypted <g>{count}</g> download links for {title}",
+            count=len(decrypted_urls),
+            title=title,
+        )
+    )
 
     submit_result = submit_final_download_urls(
         shared_state, decrypted_urls, title, password, package_id
@@ -336,7 +380,11 @@ def store_protected_links(
         package_id, json.dumps(blob_data)
     )
     info(
-        f'CAPTCHA-Solution required for <b>{title}</b> at: "{shared_state.values["external_address"]}/captcha"'
+        translate(
+            'CAPTCHA-Solution required for <b>{title}</b> at: "{external_address}/captcha"',
+            title=title,
+            external_address=shared_state.values["external_address"],
+        )
     )
     return {"success": True}
 
@@ -361,7 +409,12 @@ def process_links(
             title,
             package_id,
             shared_state,
-            reason=f'Source returned no data for "{title}" on {label} - "{source_url}"',
+            reason=LogMessage(
+                'Source returned no data for "{title}" on {label} - "{source_url}"',
+                title=title,
+                label=label,
+                source_url=source_url,
+            ),
         )
 
     links = source_result.get("links", [])
@@ -377,17 +430,30 @@ def process_links(
             title,
             package_id,
             shared_state,
-            reason=f'No links found for "{title}" on {label} - "{source_url}"',
+            reason=LogMessage(
+                'No links found for "{title}" on {label} - "{source_url}"',
+                title=title,
+                label=label,
+                source_url=source_url,
+            ),
         )
 
     # Filter out 404 links
     valid_links = [link for link in links if "/404.html" not in link[0]]
     if not valid_links:
-        reason = (
-            f'All links of "{title}" on {label} lead to a 404 page - "{source_url}"'
+        reason = LogMessage(
+            'All links of "{title}" on {label} lead to a 404 page - "{source_url}"',
+            title=title,
+            label=label,
+            source_url=source_url,
         )
         if any(is_filecrypt_ban_page(link[0]) for link in links):
-            reason = f'filecrypt banned the IP for now, so "{title}" on {label} cannot be opened - "{source_url}"'
+            reason = LogMessage(
+                'filecrypt banned the IP for now, so "{title}" on {label} cannot be opened - "{source_url}"',
+                title=title,
+                label=label,
+                source_url=source_url,
+            )
         return fail(title, package_id, shared_state, reason=reason)
     links = valid_links
 
@@ -398,7 +464,12 @@ def process_links(
             title,
             package_id,
             shared_state,
-            reason=f'All verifiable links are offline for "{title}" on {label} - "{source_url}"',
+            reason=LogMessage(
+                'All verifiable links are offline for "{title}" on {label} - "{source_url}"',
+                title=title,
+                label=label,
+                source_url=source_url,
+            ),
         )
 
     if source_result.get("protected") is True:
@@ -412,7 +483,11 @@ def process_links(
     # PRIORITY 1: Direct hoster links
     if classified["direct"]:
         info(
-            f"Found <g>{len(classified['direct'])}</g> direct hoster links for {title}"
+            translate(
+                "Found <g>{count}</g> direct hoster links for {title}",
+                count=len(classified["direct"]),
+                title=title,
+            )
         )
         result = handle_direct_links(
             shared_state, classified["direct"], title, password, package_id
@@ -433,7 +508,11 @@ def process_links(
     # PRIORITY 2: Auto-decryptable (hide.cx)
     if classified["auto"]:
         info(
-            f"Found <g>{len(classified['auto'])}</g> auto-decryptable links for {title}"
+            translate(
+                "Found <g>{count}</g> auto-decryptable links for {title}",
+                count=len(classified["auto"]),
+                title=title,
+            )
         )
         result = handle_auto_decrypt_links(
             shared_state, classified["auto"], title, password, package_id
@@ -451,12 +530,23 @@ def process_links(
             return {"success": True, "title": title, "failed": True}
         if result.get("terminal"):
             return fail(title, package_id, shared_state, reason=result.get("reason"))
-        info(f"Auto-decrypt failed for {title}, falling back to manual CAPTCHA...")
+        info(
+            translate(
+                "Auto-decrypt failed for {title}, falling back to manual CAPTCHA...",
+                title=title,
+            )
+        )
         classified["protected"].extend(classified["auto"])
 
     # PRIORITY 3: Protected (filecrypt, tolink, keeplinks, junkies)
     if classified["protected"]:
-        info(f"Found <g>{len(classified['protected'])}</g> protected links for {title}")
+        info(
+            translate(
+                "Found <g>{count}</g> protected links for {title}",
+                count=len(classified["protected"]),
+                title=title,
+            )
+        )
         notification_references = send_tracked_notification(
             shared_state,
             title=title,
@@ -477,11 +567,18 @@ def process_links(
         )
         return {"success": True, "title": title}
 
-    reason = f'No usable links found for {title} on {label} - "{source_url}"'
+    reason = LogMessage(
+        'No usable links found for {title} on {label} - "{source_url}"',
+        title=title,
+        label=label,
+        source_url=source_url,
+    )
     if skipped_protections:
-        reason = (
-            f"No usable links for {title} on {label}: "
-            f"{', '.join(skipped_protections)} turned off in settings"
+        reason = LogMessage(
+            "No usable links for {title} on {label}: {crypters} turned off in settings",
+            title=title,
+            label=label,
+            crypters=", ".join(skipped_protections),
         )
     return fail(title, package_id, shared_state, reason=reason)
 
@@ -615,7 +712,13 @@ def download(
                     break
                 empty_sources.append(key.upper())
             except Exception as e:
-                info(f"Error getting download links from {key.upper()}: {e}")
+                info(
+                    translate(
+                        "Error getting download links from {key}: {e}",
+                        key=key.upper(),
+                        e=e,
+                    )
+                )
                 if not from_source_key or (
                     hostname and hostname.lower() in url.lower()
                 ):
@@ -632,10 +735,11 @@ def download(
                 if only_mirror and not mirror_allowed(only_mirror, mirrors):
                     source_result = {
                         "links": [],
-                        "error": (
-                            f"{normalized_source_key.upper()} only offers {only_mirror}, "
-                            f'which the mirror-whitelist of category "{download_category}" '
-                            "does not allow"
+                        "error": LogMessage(
+                            '{source} only offers {mirror}, which the mirror-whitelist of category "{category}" does not allow',
+                            source=normalized_source_key.upper(),
+                            mirror=only_mirror,
+                            category=download_category,
                         ),
                         "terminal": True,
                     }
@@ -661,15 +765,26 @@ def download(
 
         # Skip Download if package_id already exists
         if package_id_exists(shared_state, package_id):
-            warn(f"Package {package_id} already exists. Skipping download!")
+            warn(
+                translate(
+                    "Package {package_id} already exists. Skipping download!",
+                    package_id=package_id,
+                )
+            )
             return {"success": True, "package_id": package_id, "title": title}
 
         if source_result is None:
-            reason = f'Could not find matching source for "{title}" - "{url}"'
+            reason = LogMessage(
+                'Could not find matching source for "{title}" - "{url}"',
+                title=title,
+                url=url,
+            )
             if empty_sources:
-                reason = (
-                    f'No download links found for "{title}" on '
-                    f'{", ".join(empty_sources)} - "{url}"'
+                reason = LogMessage(
+                    'No download links found for "{title}" on {sources} - "{url}"',
+                    title=title,
+                    sources=", ".join(empty_sources),
+                    url=url,
                 )
             result = fail(title, package_id, shared_state, reason=reason)
             return {"package_id": package_id, **result}
@@ -688,7 +803,9 @@ def download(
         return {"package_id": package_id, **result}
 
     except Exception as e:
-        error(f'Unexpected error downloading "{title}": {e}')
+        error(
+            translate('Unexpected error downloading "{title}": {e}', title=title, e=e)
+        )
         if not package_id:
             # Fallback generation if we crashed early
             try:
@@ -706,8 +823,30 @@ def download(
                 identity=package_identity,
             )
 
-        result = fail(title, package_id, shared_state, reason=f"Unexpected error: {e}")
+        result = fail(
+            title,
+            package_id,
+            shared_state,
+            reason=LogMessage("Unexpected error: {e}", e=e),
+        )
         return {"package_id": package_id, **result}
+
+
+def _failure_description(reason):
+    # Some failures also arrive as plain text from the browser or a stored package.
+    if isinstance(reason, LogMessage):
+        return reason.localized
+    match reason:
+        case "Episode not present in link container":
+            return translate("Episode not present in link container")
+        case "Package is offline (0 files online)":
+            return translate("Package is offline (0 files online)")
+        case "Too many failed attempts by SponsorsHelper":
+            return translate("Too many failed attempts by SponsorsHelper")
+        case "Unknown error":
+            return translate("Unknown error")
+        case _:
+            return reason
 
 
 def fail(title, package_id, shared_state, reason="Unknown error"):
@@ -718,11 +857,21 @@ def fail(title, package_id, shared_state, reason="Unknown error"):
     issue is marked, an unexpected exception where it is caught.
     """
     try:
-        warn(f"Reason for failure: {reason}")
+        warn(
+            translate(
+                "Reason for failure: {reason}", reason=_failure_description(reason)
+            )
+        )
         StatsHelper(shared_state).increment_failed_downloads()
         blob = json.dumps({"title": title, "error": reason})
         shared_state.get_db("failed").store(package_id, json.dumps(blob))
-        warn(f'Package "{title}" marked as failed!')
+        warn(translate('Package "{title}" marked as failed!', title=title))
     except Exception as e:
-        error(f'Error marking package "{package_id}" as failed: {e}')
+        error(
+            translate(
+                'Error marking package "{package_id}" as failed: {e}',
+                package_id=package_id,
+                e=e,
+            )
+        )
     return {"success": True, "title": title, "failed": True}

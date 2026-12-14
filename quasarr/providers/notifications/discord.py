@@ -13,6 +13,7 @@ from quasarr.constants import (
     SESSION_REQUEST_TIMEOUT_SECONDS,
     SUPPRESS_NOTIFICATIONS,
 )
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.abstract_notification_formatter import (
     AbstractNotificationFormatter,
@@ -79,7 +80,12 @@ def _get_discord_webhook(shared_state):
 
 def _render_payload(message, silent):
     if not isinstance(message, NotificationMessage):
-        info(f"Invalid Discord notification payload: {type(message).__name__}")
+        info(
+            translate(
+                "Invalid Discord notification payload: {type_name}",
+                type_name=type(message).__name__,
+            )
+        )
         return None
 
     embed = DiscordNotificationFormatter().render_message(message)
@@ -133,8 +139,10 @@ def _post(shared_state, message, silent, wait):
     expected_status = 200 if wait else 204
     if response.status_code != expected_status:
         info(
-            f"Failed to send message to Discord webhook. "
-            f"Status code: {response.status_code}"
+            translate(
+                "Failed to send message to Discord webhook. Status code: {status_code}",
+                status_code=response.status_code,
+            )
         )
         return None if wait else False
 
@@ -142,14 +150,14 @@ def _post(shared_state, message, silent, wait):
         try:
             response_data = response.json()
         except (TypeError, ValueError):
-            info("Discord webhook did not return a valid message response.")
+            info(translate("Discord webhook did not return a valid message response."))
             return None
 
         message_id = (
             response_data.get("id") if isinstance(response_data, dict) else None
         )
         if not message_id:
-            info("Discord webhook message response did not include an ID.")
+            info(translate("Discord webhook message response did not include an ID."))
             return None
 
         return {
@@ -196,8 +204,10 @@ def edit(shared_state, reference, message):
     )
     if response.status_code != 200:
         info(
-            f"Failed to edit Discord webhook message. "
-            f"Status code: {response.status_code}"
+            translate(
+                "Failed to edit Discord webhook message. Status code: {status_code}",
+                status_code=response.status_code,
+            )
         )
         return False
     return True

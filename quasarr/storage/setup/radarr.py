@@ -2,10 +2,12 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
+
 from bottle import Bottle, request, response
 
-import quasarr.providers.web_server
-from quasarr.providers.html_templates import render_button, render_form
+from quasarr.i18n import translate
+from quasarr.providers import web_server
+from quasarr.providers.html_templates import render_form
 from quasarr.providers.log import debug, info
 from quasarr.providers.radarr_api import (
     RadarrAPIClient,
@@ -13,7 +15,6 @@ from quasarr.providers.radarr_api import (
     get_tmdb_id,
     set_client,
 )
-from quasarr.providers.web_server import Server
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
@@ -21,6 +22,7 @@ from quasarr.storage.setup.common import (
     setup_auth,
 )
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.setup import arr_settings_form
 
 SKIP_RADARR_TABLE = "skip_radarr"
 VERIFICATION_IMDB_ID = "tt0019422"
@@ -33,7 +35,7 @@ def _build_client(url, api_key):
     try:
         return RadarrAPIClient(url, api_key)
     except ValueError as e:
-        debug(f"Radarr client not built: {e}")
+        debug(translate("Radarr client not built: {e}", e=e))
         return None
 
 
@@ -180,9 +182,9 @@ def save_radarr_settings(shared_state):
     client = refresh_radarr_client(shared_state)
 
     if url and api_key:
-        info(f'Radarr settings saved: "{url}"')
+        info(translate('Radarr settings saved: "{url}"', url=url))
     else:
-        info("Radarr settings cleared")
+        info(translate("Radarr settings cleared"))
 
     return {
         "success": True,
@@ -195,7 +197,7 @@ def delete_skip_radarr_preference():
     """Clear skip Radarr preference."""
     response.content_type = "application/json"
     DataBase(SKIP_RADARR_TABLE).delete("skipped")
-    info("Skip Radarr preference cleared")
+    info(translate("Skip Radarr preference cleared"))
     return {"success": True}
 
 
@@ -203,49 +205,15 @@ def _radarr_setup_form_html(required_sites):
     config = Config("Radarr")
     current_url = config.get("url") or ""
     current_api_key = config.get("api_key") or ""
-    site_list = ", ".join(sorted(s.upper() for s in required_sites))
-
-    return f"""
-    <p>One or more configured hostnames ({site_list}) require Radarr to look up
-    movie metadata. Provide your Radarr URL and API key below.</p>
-
-    <form action="/api/radarr/save" method="post" onsubmit="return handleSubmit(this)">
-        <label for="url">Radarr URL</label>
-        <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:7878" value="{current_url}" required><br>
-        <label for="api_key">Radarr API Key</label>
-        <input type="password" id="api_key" name="api_key" placeholder="Radarr API key" value="{current_api_key}" required><br>
-        <div class="button-row">
-            {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
-        </div>
-    </form>
-    <script>
-    var formSubmitted = false;
-    function handleSubmit(form) {{
-        if (formSubmitted) return false;
-        formSubmitted = true;
-        var btn = document.getElementById('submitBtn');
-        if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-        return true;
-    }}
-    </script>
-    <style>
-        .button-row {{
-            display: flex;
-            gap: 0.75rem;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-top: 1rem;
-        }}
-    </style>
-    """
+    return arr_settings_form("Radarr", required_sites, current_url, current_api_key)
 
 
 def _save_radarr_form(shared_state):
     """Handle form-encoded POST during the startup setup flow."""
     from quasarr.providers.html_templates import render_fail
 
-    url = request.forms.get("url", "")
-    api_key = request.forms.get("api_key", "")
+    url = request.forms.getunicode("url", "")
+    api_key = request.forms.getunicode("api_key", "")
     url, api_key, err = _normalize_inputs(url, api_key)
     if err:
         return render_fail(err)
@@ -260,14 +228,18 @@ def _save_radarr_form(shared_state):
 
     _persist(url, api_key)
     refresh_radarr_client(shared_state)
-    info(f'Radarr settings saved: "{url}"' if url else "Radarr settings cleared")
+    info(
+        translate('Radarr settings saved: "{url}"', url=url)
+        if url
+        else translate("Radarr settings cleared")
+    )
 
-    quasarr.providers.web_server.temp_server_success = True
+    web_server.finish_setup_step()
     return render_reconnect_success("Radarr settings saved successfully!")
 
 
 def radarr_config(shared_state, required_sites):
-    """Temporary web server prompting the user to configure Radarr."""
+    """Setup step prompting the user to configure Radarr."""
     app = Bottle()
     add_no_cache_headers(app)
     setup_auth(app)
@@ -285,11 +257,15 @@ def radarr_config(shared_state, required_sites):
 
     site_list = ", ".join(sorted(s.upper() for s in required_sites))
     info(
-        f'Radarr configuration required for: "{site_list}". '
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            'Radarr configuration required for: "{site_list}". Starting web server for config at: "{external_address}".',
+            site_list=site_list,
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info("Please enter your Radarr URL and API key now to allow Quasarr to launch!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    info(
+        translate(
+            "Please enter your Radarr URL and API key now to allow Quasarr to launch!"
+        )
+    )
+    return web_server.serve_setup(app)
