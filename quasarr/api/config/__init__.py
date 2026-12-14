@@ -9,6 +9,7 @@ import time
 from bottle import request, response
 
 from quasarr.api.config.custom_sources import setup_custom_source_routes
+from quasarr.i18n import translate
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info
 from quasarr.storage.categories import (
@@ -95,7 +96,7 @@ def setup_config(app, shared_state):
     def restart_quasarr():
         """Restart Quasarr. In Docker with the restart loop, exit(0) triggers restart."""
         response.content_type = "application/json"
-        info("Restart requested via web UI")
+        info(translate("Restart requested via web UI"))
 
         def delayed_exit():
             time.sleep(0.5)

@@ -7,6 +7,7 @@ import re
 from bottle import Bottle, request, response
 
 from quasarr.constants import FALLBACK_USER_AGENT
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
@@ -33,7 +34,7 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         config.save("url", "")
         DataBase("skip_flaresolverr").update_store("skipped", "true")
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
-        info("flaresolverr-next URL cleared and setup skipped")
+        info(translate("flaresolverr-next URL cleared and setup skipped"))
 
         if is_setup:
             web_server.finish_setup_step()
@@ -53,9 +54,12 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         DataBase("skip_flaresolverr").delete("skipped")
 
         info(
-            f'flaresolverr-next connection successful. Using User-Agent: "{shared_state.values["user_agent"]}"'
+            translate(
+                'flaresolverr-next connection successful. Using User-Agent: "{user_agent}"',
+                user_agent=shared_state.values["user_agent"],
+            )
         )
-        info(f'flaresolverr-next URL configured: "{url}"')
+        info(translate('flaresolverr-next URL configured: "{url}"', url=url))
 
         if is_setup:
             web_server.finish_setup_step()
@@ -82,7 +86,7 @@ def delete_skip_flaresolverr_preference():
     """Clear skip flaresolverr-next preference."""
     response.content_type = "application/json"
     DataBase("skip_flaresolverr").delete("skipped")
-    info("Skip flaresolverr-next preference cleared")
+    info(translate("Skip flaresolverr-next preference cleared"))
     return {"success": True}
 
 
@@ -217,7 +221,7 @@ def flaresolverr_config(shared_state):
     def skip_flaresolverr():
         DataBase("skip_flaresolverr").update_store("skipped", "true")
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
-        info("flaresolverr-next setup skipped by user choice")
+        info(translate("flaresolverr-next setup skipped by user choice"))
         web_server.finish_setup_step()
         return {"success": True}
 
@@ -226,10 +230,14 @@ def flaresolverr_config(shared_state):
         return save_flaresolverr_url(shared_state, is_setup=True)
 
     info(
-        '"flaresolverr-next" URL is required for some sites (like AL). '
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            '"flaresolverr-next" URL is required for some sites (like AL). Starting web server for config at: "{external_address}".',
+            external_address=shared_state.values["external_address"],
+        )
     )
     info(
-        "Please enter your flaresolverr-next URL now, or skip to allow Quasarr to launch!"
+        translate(
+            "Please enter your flaresolverr-next URL now, or skip to allow Quasarr to launch!"
+        )
     )
     return web_server.serve_setup(app)

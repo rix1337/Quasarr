@@ -4,6 +4,7 @@
 
 from dataclasses import replace
 
+from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers import resolve_poster_url
 from quasarr.providers.notifications.helpers.message_builder import (
@@ -119,7 +120,7 @@ def send_notification(
 
     notification_type = normalize_notification_type(case)
     if notification_type is None:
-        info(f"Unknown notification case: {case}")
+        info(translate("Unknown notification case: {case}", case=case))
         return False
 
     notification_settings = _get_notification_settings(shared_state)
@@ -155,7 +156,7 @@ def send_notification(
             if discord.send(shared_state, message, silent=discord_silent):
                 any_success = True
         except Exception as e:
-            info(f"Discord notification error: {e}")
+            info(translate("Discord notification error: {e}", e=e))
 
     if has_telegram and _provider_case_enabled(
         shared_state, "telegram", notification_type
@@ -167,7 +168,7 @@ def send_notification(
             if telegram.send(shared_state, message, silent=telegram_silent):
                 any_success = True
         except Exception as e:
-            info(f"Telegram notification error: {e}")
+            info(translate("Telegram notification error: {e}", e=e))
 
     if has_pushover and _provider_case_enabled(
         shared_state, "pushover", notification_type
@@ -184,7 +185,7 @@ def send_notification(
             ):
                 any_success = True
         except Exception as e:
-            info(f"Pushover notification error: {e}")
+            info(translate("Pushover notification error: {e}", e=e))
 
     return any_success
 
@@ -197,7 +198,7 @@ def send_tracked_notification(
 
     notification_type = normalize_notification_type(case)
     if notification_type is None:
-        info(f"Unknown notification case: {case}")
+        info(translate("Unknown notification case: {case}", case=case))
         return {}
 
     notification_settings = _get_notification_settings(shared_state)
@@ -242,7 +243,7 @@ def send_tracked_notification(
                 reference["case"] = notification_type.value
                 references["discord"] = reference
         except Exception as e:
-            info(f"Discord notification error: {e}")
+            info(translate("Discord notification error: {e}", e=e))
 
     if telegram_enabled:
         telegram_silent = _provider_case_silent(
@@ -251,7 +252,7 @@ def send_tracked_notification(
         try:
             telegram.send(shared_state, message, silent=telegram_silent)
         except Exception as e:
-            info(f"Telegram notification error: {e}")
+            info(translate("Telegram notification error: {e}", e=e))
 
     if pushover_enabled:
         pushover_silent = _provider_case_silent(
@@ -265,7 +266,7 @@ def send_tracked_notification(
                 notification_type=notification_type,
             )
         except Exception as e:
-            info(f"Pushover notification error: {e}")
+            info(translate("Pushover notification error: {e}", e=e))
 
     return references
 
@@ -321,7 +322,7 @@ def update_release_notification(shared_state, release, case, details=None):
                         )
                     )
             except Exception as e:
-                info(f"Discord notification edit error: {e}")
+                info(translate("Discord notification edit error: {e}", e=e))
 
         if edit_succeeded:
             any_success = True
@@ -343,7 +344,7 @@ def update_release_notification(shared_state, release, case, details=None):
                         any_success = True
                         advance_silence_state = True
                 except Exception as e:
-                    info(f"Discord notification follow-up error: {e}")
+                    info(translate("Discord notification follow-up error: {e}", e=e))
 
             discord_reference["case"] = notification_type.value
             if advance_silence_state:
@@ -380,7 +381,7 @@ def update_release_notification(shared_state, release, case, details=None):
                 ):
                     any_success = True
             except Exception as e:
-                info(f"Discord notification fallback error: {e}")
+                info(translate("Discord notification fallback error: {e}", e=e))
 
     if _has_telegram(notification_settings) and _provider_case_enabled(
         shared_state, "telegram", notification_type
@@ -402,7 +403,7 @@ def update_release_notification(shared_state, release, case, details=None):
             ):
                 any_success = True
         except Exception as e:
-            info(f"Telegram notification error: {e}")
+            info(translate("Telegram notification error: {e}", e=e))
 
     if _has_pushover(notification_settings) and _provider_case_enabled(
         shared_state, "pushover", notification_type
@@ -426,6 +427,6 @@ def update_release_notification(shared_state, release, case, details=None):
             ):
                 any_success = True
         except Exception as e:
-            info(f"Pushover notification error: {e}")
+            info(translate("Pushover notification error: {e}", e=e))
 
     return any_success

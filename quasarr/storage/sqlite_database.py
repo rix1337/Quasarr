@@ -21,6 +21,7 @@ Locking contract:
 import sqlite3
 import time
 
+from quasarr.i18n import translate
 from quasarr.providers.log import error, warn
 from quasarr.storage.lock import get_lock, with_lock
 
@@ -86,8 +87,10 @@ class DataBase(object):
                 conn.close()
                 raise
             warn(
-                "Continuing after sqlite startup PRAGMA warning. Concurrent "
-                f"Quasarr database access may hit sqlite locks more often: {e}"
+                translate(
+                    "Continuing after sqlite startup PRAGMA warning. Concurrent Quasarr database access may hit sqlite locks more often: {e}",
+                    e=e,
+                )
             )
         except sqlite3.DatabaseError:
             conn.close()
@@ -120,8 +123,10 @@ class DataBase(object):
             result = conn.execute("PRAGMA integrity_check").fetchone()
             if result and result[0] != "ok":
                 error(
-                    "Quasarr.db integrity check failed. Restore a healthy backup "
-                    f"or delete Quasarr.db to recreate it: {result[0]}"
+                    translate(
+                        "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {result}",
+                        result=result[0],
+                    )
                 )
                 return False
             journal_mode = conn.execute("PRAGMA journal_mode").fetchone()
@@ -130,9 +135,9 @@ class DataBase(object):
                 checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                 if checkpoint and checkpoint[0]:
                     warn(
-                        "Quasarr.db startup maintenance skipped because the WAL "
-                        "checkpoint is busy. Check for another running Quasarr instance "
-                        "if this repeats."
+                        translate(
+                            "Quasarr.db startup maintenance skipped because the WAL checkpoint is busy. Check for another running Quasarr instance if this repeats."
+                        )
                     )
                     return None
                 conn.execute("PRAGMA journal_mode = DELETE").fetchone()
@@ -143,20 +148,25 @@ class DataBase(object):
         except sqlite3.OperationalError as e:
             if cls._is_integrity_error(e):
                 error(
-                    "Quasarr.db integrity check failed. Restore a healthy backup "
-                    f"or delete Quasarr.db to recreate it: {e}"
+                    translate(
+                        "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {e}",
+                        e=e,
+                    )
                 )
                 return False
             warn(
-                "Quasarr.db startup maintenance skipped because sqlite could not "
-                "open or maintain the database. Check for another running Quasarr "
-                f"instance, path/permission problems, or very slow storage: {e}"
+                translate(
+                    "Quasarr.db startup maintenance skipped because sqlite could not open or maintain the database. Check for another running Quasarr instance, path/permission problems, or very slow storage: {e}",
+                    e=e,
+                )
             )
             return None
         except sqlite3.DatabaseError as e:
             error(
-                "Quasarr.db integrity check failed. Restore a healthy backup "
-                f"or delete Quasarr.db to recreate it: {e}"
+                translate(
+                    "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {e}",
+                    e=e,
+                )
             )
             return False
         finally:
@@ -166,9 +176,10 @@ class DataBase(object):
     @staticmethod
     def _log_locked_database(error_message):
         warn(
-            "Quasarr.db stayed locked after a short retry. Concurrent Quasarr "
-            "database access is holding the sqlite lock too long; check for "
-            f"another Quasarr instance or very slow storage if this repeats: {error_message}"
+            translate(
+                "Quasarr.db stayed locked after a short retry. Concurrent Quasarr database access is holding the sqlite lock too long; check for another Quasarr instance or very slow storage if this repeats: {error_message}",
+                error_message=error_message,
+            )
         )
 
     @classmethod
@@ -177,11 +188,18 @@ class DataBase(object):
             cls._log_locked_database(error_message)
         elif cls._is_integrity_error(error_message):
             error(
-                "Quasarr.db integrity check failed. Restore a healthy backup "
-                f"or delete Quasarr.db to recreate it: {error_message}"
+                translate(
+                    "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {error_message}",
+                    error_message=error_message,
+                )
             )
         else:
-            error(f"Error accessing Quasarr.db: {error_message}")
+            error(
+                translate(
+                    "Error accessing Quasarr.db: {error_message}",
+                    error_message=error_message,
+                )
+            )
 
     def _with_retry(self, operation):
         last_error = None
@@ -200,7 +218,11 @@ class DataBase(object):
         try:
             self._conn.rollback()
         except sqlite3.Error as e:
-            warn(f"Quasarr.db rollback after failed operation also failed: {e}")
+            warn(
+                translate(
+                    "Quasarr.db rollback after failed operation also failed: {e}", e=e
+                )
+            )
 
     def _ensure_table(self):
         def operation():
@@ -229,7 +251,13 @@ class DataBase(object):
         except sqlite3.OperationalError as exc:
             if self._is_integrity_error(exc):
                 raise
-            warn(f"Using {self._table} without an optional lookup index: {exc}")
+            warn(
+                translate(
+                    "Using {_table} without an optional lookup index: {exc}",
+                    _table=self._table,
+                    exc=exc,
+                )
+            )
 
     @with_lock(lock)
     def increment(self, key, count=1, *, marker=None):

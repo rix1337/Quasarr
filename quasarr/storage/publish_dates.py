@@ -5,6 +5,7 @@ import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import debug
 from quasarr.storage.sqlite_database import SQLITE_TIMEOUT_SECONDS, lock
@@ -52,7 +53,12 @@ def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=Non
             finally:
                 conn.close()
     except (sqlite3.Error, OSError, TimeoutError) as exc:
-        debug(f"Could not persist fallback publication date: {type(exc).__name__}")
+        debug(
+            translate(
+                "Could not persist fallback publication date: {type_name}",
+                type_name=type(exc).__name__,
+            )
+        )
         return candidate
 
 

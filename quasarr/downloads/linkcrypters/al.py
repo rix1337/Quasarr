@@ -9,6 +9,7 @@ from Cryptodome.Cipher import AES
 from PIL import Image, ImageChops
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import translate
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import is_flaresolverr_available
 
@@ -121,7 +122,10 @@ def decrypt_content(
 
     if mirrors and not filtered:
         info(
-            f"No items found for mirrors='{mirrors}'. Falling back to all content_items."
+            translate(
+                "No items found for mirrors='{mirrors}'. Falling back to all content_items.",
+                mirrors=mirrors,
+            )
         )
         filtered = list(items_list)
 
@@ -133,7 +137,11 @@ def decrypt_content(
     for idx, item in enumerate(filtered):
         if not isinstance(item, dict):
             info(
-                f"[Item {idx}] Invalid item format; expected dict, got {type(item).__name__}"
+                translate(
+                    "[Item {idx}] Invalid item format; expected dict, got {type_name}",
+                    idx=idx,
+                    type_name=type(item).__name__,
+                )
             )
             continue
 
@@ -144,7 +152,11 @@ def decrypt_content(
 
         if not jnk or not crypted:
             info(
-                f"[Item {idx} | hoster={hoster_name}] Missing 'jk' or 'crypted' → skipping"
+                translate(
+                    "[Item {idx} | hoster={hoster_name}] Missing 'jk' or 'crypted' → skipping",
+                    idx=idx,
+                    hoster_name=hoster_name,
+                )
             )
             continue
 
@@ -152,10 +164,24 @@ def decrypt_content(
             decryptor = CNL(item)
             urls = decryptor.decrypt()
             decrypted_links.extend(urls)
-            debug(f"[Item {idx} | hoster={hoster_name}] Decrypted {len(urls)} URLs")
+            debug(
+                translate(
+                    "[Item {idx} | hoster={hoster_name}] Decrypted {count} URLs",
+                    idx=idx,
+                    hoster_name=hoster_name,
+                    count=len(urls),
+                )
+            )
         except Exception as e:
             # Log and keep going; one bad item won't stop the rest.
-            info(f"[Item {idx} | hoster={hoster_name}] Error during decryption: {e}")
+            info(
+                translate(
+                    "[Item {idx} | hoster={hoster_name}] Error during decryption: {e}",
+                    idx=idx,
+                    hoster_name=hoster_name,
+                    e=e,
+                )
+            )
 
     return decrypted_links
 
@@ -265,7 +291,11 @@ def solve_captcha(
         int(cumulated_percentage / len(images)) if images else int(cumulated_percentage)
     )
     info(
-        f'CAPTCHA image "{identified_captcha_image}" - difference to others: {different_pixels_percentage}%'
+        translate(
+            'CAPTCHA image "{identified_captcha_image}" - difference to others: {different_pixels_percentage}%',
+            identified_captcha_image=identified_captcha_image,
+            different_pixels_percentage=different_pixels_percentage,
+        )
     )
 
     response = fetch_via_requests_session(

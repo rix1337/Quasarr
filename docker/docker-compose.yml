@@ -13,6 +13,7 @@ services:
       - 'PASS=change-me'
       - 'AUTH=form'
       - 'TZ=Europe/Berlin'
+      # - 'QUASARR_LANGUAGE=en'  # Override the timezone for CLI and logs (en, de, fr, es)
 
   # Optional (sponsor-only): automatic CAPTCHA solving / decryption helper
   sponsorshelper:

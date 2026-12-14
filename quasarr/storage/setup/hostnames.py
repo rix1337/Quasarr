@@ -19,6 +19,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_CAT_SHOWS_DOCUMENTARY,
 )
+from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_button,
@@ -140,7 +141,7 @@ def import_hostnames_from_url():
             resp.raise_for_status()
             content = resp.text
         except requests.RequestException as e:
-            info(f"Failed to fetch hostnames URL: {e}")
+            info(translate("Failed to fetch hostnames URL: {e}", e=e))
             return {
                 "success": False,
                 "error": "Failed to fetch URL. Check the console log for details.",
@@ -208,7 +209,10 @@ def hostnames_config(shared_state):
         return check_credentials(shared_state, shorthand)
 
     info(
-        f'No sites added yet. Add one at: "{shared_state.values["external_address"]}".'
+        translate(
+            'No sites added yet. Add one at: "{external_address}".',
+            external_address=shared_state.values["external_address"],
+        )
     )
     return web_server.serve_setup(app)
 
@@ -364,7 +368,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
             DataBase("skip_login").update_store("sj", "true")
         elif sh_lower == "sj":
             DataBase("skip_login").update_store("dj", "true")
-        info(f'Login for "{sh}" skipped by user choice')
+        info(translate('Login for "{sh}" skipped by user choice', sh=sh))
         web_server.finish_setup_step()
         return {"success": True}
 
@@ -439,9 +443,16 @@ def hostname_credentials_config(shared_state, shorthand, domain):
         return render_fail(error_message)
 
     info(
-        f'"{shorthand.lower()}" credentials required to access download links. '
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            '"{shorthand}" credentials required to access download links. Starting web server for config at: "{external_address}".',
+            shorthand=shorthand.lower(),
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info(f"If needed register here: 'https://{domain}'")
-    info("Please set your credentials now, or skip to allow Quasarr to launch!")
+    info(translate("If needed register here: 'https://{domain}'", domain=domain))
+    info(
+        translate(
+            "Please set your credentials now, or skip to allow Quasarr to launch!"
+        )
+    )
     return web_server.serve_setup(app)

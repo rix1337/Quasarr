@@ -38,6 +38,7 @@ from quasarr.constants import (
 )
 from quasarr.downloads.mirror_filters import is_known_mirror, mirror_allowed
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import (
     UNREACHABLE_HTTP_STATUSES,
     SiteUnreachableError,
@@ -983,7 +984,7 @@ def _refresh_clearance(shared_state, host_session, url, timeout):
             debug, shared_state, host_session.session, url, timeout=timeout
         )
     except Exception as e:
-        debug(f"FlareSolverr could not pass the security check: {e}")
+        debug(translate("FlareSolverr could not pass the security check: {e}", e=e))
         return False
     if not solved or not solved.get("session"):
         return False
@@ -1018,9 +1019,17 @@ def fetch_markup(shared_state, url, timeout, use_flaresolverr, data=None):
     if _refresh_clearance(shared_state, host_session, url, timeout):
         retried = _fetch_once(shared_state, url, timeout, False, host_session, data)
         if not retried.blocked:
-            debug(f"Security check on {path} passed, session cookies kept")
+            debug(
+                translate(
+                    "Security check on {path} passed, session cookies kept", path=path
+                )
+            )
             return retried._replace(blocked=True)
-    debug(f"Security check on {path}: loading the page through FlareSolverr")
+    debug(
+        translate(
+            "Security check on {path}: loading the page through FlareSolverr", path=path
+        )
+    )
     return _fetch_once(shared_state, url, timeout, True, data=data)._replace(
         blocked=True
     )
@@ -1527,7 +1536,7 @@ def parse_download_links(markup, page_url, download, hostname=None):
             href = (element.get("href") or "").strip()
             accept(urljoin(page_url, href) if href else None, element)
         except Exception as e:
-            debug(f"Skipping download link: {e}")
+            debug(translate("Skipping download link: {e}", e=e))
     if not links and download["text_urls"] != "none":
         if download["text_urls"] == "container" and download["container"]:
             container = download["container"].select_one(soup)
@@ -1818,7 +1827,13 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         skipped = sum(report["skipped"].values())
         if not skipped:
             return
-        message = f"{operation}: skipped {skipped} of {report['items']} items {report['skipped']}"
+        message = translate(
+            "{operation}: skipped {skipped} of {items} items {reasons}",
+            operation=operation,
+            skipped=skipped,
+            items=report["items"],
+            reasons=report["skipped"],
+        )
         if skipped > report["items"] * SKIP_SHARE_WARNING:
             self._log("search").warn(message)
         else:
@@ -1857,7 +1872,11 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
             mark_hostname_issue(self.initials, "feed", e)
             return []
         finally:
-            self._log("search").debug(f"Time taken: {time.time() - start_time:.2f}s")
+            self._log("search").debug(
+                translate(
+                    "Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time
+                )
+            )
 
     def _search_query(
         self,
@@ -2032,7 +2051,11 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
             mark_hostname_issue(self.initials, "search", e)
             return []
         finally:
-            self._log("search").debug(f"Time taken: {time.time() - start_time:.2f}s")
+            self._log("search").debug(
+                translate(
+                    "Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time
+                )
+            )
 
     def load_download_links(self, shared_state, url):
         """Fetch one release page; returns (links, error, status, imdb_id).
@@ -2113,7 +2136,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
             if status == 404:
                 # a removed release, not a broken site
                 self._log("downloads").info(
-                    f"Release page for {title} no longer exists"
+                    translate("Release page for {title} no longer exists", title=title)
                 )
                 return result
             if link_error:
@@ -2139,7 +2162,11 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
                 links = [link for link in links if mirror_allowed(link[index], mirrors)]
                 if not links:
                     self._log("downloads").info(
-                        f"No download links for {title} match the mirrors {mirrors}"
+                        translate(
+                            "No download links for {title} match the mirrors {mirrors}",
+                            title=title,
+                            mirrors=mirrors,
+                        )
                     )
                     return result
             clear_hostname_issue(self.initials)

@@ -11,6 +11,7 @@ write stamps the same revision as custom sources, so every process reloads.
 
 import json
 
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error
 from quasarr.storage.custom_sources import bump_revision
@@ -46,7 +47,11 @@ def load_overrides():
         try:
             overrides[key] = json.loads(value)
         except Exception as e:
-            error(f"Could not read the changes to {key.upper()}: {e}")
+            error(
+                translate(
+                    "Could not read the changes to {key}: {e}", key=key.upper(), e=e
+                )
+            )
     return overrides
 
 

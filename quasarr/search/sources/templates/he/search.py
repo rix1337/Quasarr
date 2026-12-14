@@ -17,6 +17,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -64,7 +65,12 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_SHOWS:
             listing = "listing_shows"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         source_search = ""
@@ -76,7 +82,7 @@ class Source(AbstractSearchSource):
                     shared_state, imdb_id, "en", search_category
                 )
                 if not local_title:
-                    info(f"No title for IMDb {imdb_id}")
+                    info(translate("No title for IMDb {imdb_id}", imdb_id=imdb_id))
                     return releases
                 if not season and episode_date is None:
                     year = get_year(imdb_id)
@@ -117,7 +123,9 @@ class Source(AbstractSearchSource):
             soup = BeautifulSoup(r.content, "html.parser")
             results = soup.find_all("div", class_="item")
         except Exception as e:
-            info(f"{search_type} load error: {e}")
+            info(
+                translate("{search_type} load error: {e}", search_type=search_type, e=e)
+            )
             mark_hostname_issue(self.initials, search_type, e)
             return releases
 
@@ -155,7 +163,7 @@ class Source(AbstractSearchSource):
                     episode,
                     episode_date,
                 ):
-                    trace("invalid release {}", title)
+                    trace(translate("invalid release {}"), title)
                     continue
 
                 size_item = _extract_size(head_split[1].strip())
@@ -169,7 +177,7 @@ class Source(AbstractSearchSource):
                     txt = post_time.get_text(" ", strip=True)
                     published = _parse_posted_ago(txt)
                     if published == "":
-                        debug("missing publish date for {}", title)
+                        debug(translate("missing publish date for {}"), title)
 
                 release_imdb_id = None
                 try:
@@ -196,13 +204,25 @@ class Source(AbstractSearchSource):
                         release_imdb_id = re.search(r"tt\d+", imdb_link["href"]).group()
                         if imdb_id and release_imdb_id and release_imdb_id != imdb_id:
                             trace(
-                                f"IMDb ID mismatch: expected {imdb_id}, found {release_imdb_id}"
+                                translate(
+                                    "IMDb ID mismatch: expected {imdb_id}, found {release_imdb_id}",
+                                    imdb_id=imdb_id,
+                                    release_imdb_id=release_imdb_id,
+                                )
                             )
                             continue
                     else:
-                        trace(f"imdb link not found for title {title}")
+                        trace(
+                            translate(
+                                "imdb link not found for title {title}", title=title
+                            )
+                        )
                 except Exception:
-                    debug(f"failed to determine imdb_id for title {title}")
+                    debug(
+                        translate(
+                            "failed to determine imdb_id for title {title}", title=title
+                        )
+                    )
 
                 if release_imdb_id is None:
                     release_imdb_id = imdb_id
@@ -234,11 +254,11 @@ class Source(AbstractSearchSource):
                     }
                 )
             except Exception as e:
-                debug(f"error parsing search result: {e}")
+                debug(translate("error parsing search result: {e}", e=e))
                 continue
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
         if releases:
             clear_hostname_issue(self.initials)
         return releases

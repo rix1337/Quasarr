@@ -18,6 +18,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from quasarr.i18n import translate
+
 # Try importing dependencies
 try:
     import questionary
@@ -40,7 +42,7 @@ try:
     )
     from rich.table import Table
 except ImportError:
-    print("Please install 'rich' and 'questionary' to use this tool.")
+    print(translate("Please install 'rich' and 'questionary' to use this tool."))
     print("uv sync --group dev")
     sys.exit(1)
 
@@ -163,16 +165,23 @@ class LoadingScreen:
         lines.append(
             HTML(f"<b><ansicyan>--- {escape(self.title.upper())} ---</ansicyan></b>")
         )
-        lines.append(HTML("<grey>Keys: [Backspace/←] Cancel Operation</grey>"))
+        lines.append(
+            HTML(translate("<grey>Keys: [Backspace/←] Cancel Operation</grey>"))
+        )
         lines.append(HTML(""))
 
         if self.cancelled:
-            lines.append(HTML("<ansired>❌ Cancelled by user.</ansired>"))
+            lines.append(HTML(translate("<ansired>❌ Cancelled by user.</ansired>")))
         elif self.future and self.future.done():
-            lines.append(HTML("<ansigreen>✔ Done.</ansigreen>"))
+            lines.append(HTML(translate("<ansigreen>✔ Done.</ansigreen>")))
         else:
             lines.append(
-                HTML(f"<ansigreen>{spinner} Processing request...</ansigreen>")
+                HTML(
+                    translate(
+                        "<ansigreen>{spinner} Processing request...</ansigreen>",
+                        spinner=spinner,
+                    )
+                )
             )
 
         if self.status_obj and self.status_obj.text:
@@ -259,24 +268,30 @@ class PaginatedSelector:
         # Key: (Display Label, Sort Function)
         self.all_sort_logic = {
             "newest": (
-                "Newest",
+                translate("Newest"),
                 lambda: (
                     self.items[:]
                     if not self.original_items
                     else list(self.original_items)
                 ),
             ),
-            "oldest": ("Oldest", lambda: list(reversed(self.original_items))),
+            "oldest": (
+                translate("Oldest"),
+                lambda: list(reversed(self.original_items)),
+            ),
             "a-z": ("A-Z", lambda: sorted(self.items, key=lambda x: x[0])),
             "z-a": (
                 "Z-A",
                 lambda: sorted(self.items, key=lambda x: x[0], reverse=True),
             ),
             "size_desc": (
-                "Size ⬇",
+                translate("Size ⬇"),
                 lambda: sorted(self.items, key=self._get_size_key, reverse=True),
             ),
-            "size_asc": ("Size ⬆", lambda: sorted(self.items, key=self._get_size_key)),
+            "size_asc": (
+                translate("Size ⬆"),
+                lambda: sorted(self.items, key=self._get_size_key),
+            ),
         }
 
         # If no specific sorts provided, default to full list
@@ -333,17 +348,27 @@ class PaginatedSelector:
 
         # Header with Sort Info
         current_sort_key = self.allowed_sorts[self.sort_index]
-        sort_label = self.all_sort_logic.get(current_sort_key, ("Unknown",))[0]
+        sort_label = self.all_sort_logic.get(current_sort_key, (translate("Unknown"),))[
+            0
+        ]
 
         lines.append(
             HTML(
-                f"<grey>Keys: [↑/↓] Nav | [Enter] Select | [Tab] Sort: <b>{escape(sort_label)}</b> | [Back] Exit</grey>"
+                translate(
+                    "<grey>Keys: [↑/↓] Nav | [Enter] Select | [Tab] Sort: <b>{sort_label}</b> | [Back] Exit</grey>",
+                    sort_label=escape(sort_label),
+                )
             )
         )
 
-        summary = f"Page {page_idx + 1}/{total_pages} (Total: {len(self.items)})"
+        summary = translate(
+            "Page {page}/{total_pages} (Total: {count})",
+            page=page_idx + 1,
+            total_pages=total_pages,
+            count=len(self.items),
+        )
         if self.duration is not None:
-            summary += f" | Took {self.duration:.2f}s"
+            summary += translate(" | Took {duration:.2f}s", duration=self.duration)
 
         lines.append(HTML(f"<i>{escape(summary)}</i>"))
         lines.append(HTML(""))
@@ -453,13 +478,17 @@ class MenuSelector:
         if self.allow_back:
             lines.append(
                 HTML(
-                    "<grey>Keys: [↑/↓] Navigate | [Enter/→] Select | [Backspace/←] Back</grey>"
+                    translate(
+                        "<grey>Keys: [↑/↓] Navigate | [Enter/→] Select | [Backspace/←] Back</grey>"
+                    )
                 )
             )
         else:
             lines.append(
                 HTML(
-                    "<grey>Keys: [↑/↓] Navigate | [Enter/→] Select | [Ctrl+C] Quit</grey>"
+                    translate(
+                        "<grey>Keys: [↑/↓] Navigate | [Enter/→] Select | [Ctrl+C] Quit</grey>"
+                    )
                 )
             )
 
@@ -564,7 +593,11 @@ class TextInput:
         while True:
             try:
                 prompt_text = HTML(
-                    f"<b><ansicyan>--- {escape(self.title.upper())} ---</ansicyan></b>\n<grey>Keys: [Enter] Confirm | [Esc] Cancel</grey>\n[{escape(self.default)}]: "
+                    translate(
+                        "<b><ansicyan>--- {title} ---</ansicyan></b>\n<grey>Keys: [Enter] Confirm | [Esc] Cancel</grey>\n[{default}]: ",
+                        title=escape(self.title.upper()),
+                        default=escape(self.default),
+                    )
                 )
                 result = session.prompt(prompt_text, default=self.default)
 
@@ -577,7 +610,9 @@ class TextInput:
                     else:
                         clear_screen()
                         console.print(
-                            "[bold red]Invalid input. Please try again.[/bold red]"
+                            translate(
+                                "[bold red]Invalid input. Please try again.[/bold red]"
+                            )
                         )
                         time.sleep(1)
                         continue
@@ -586,7 +621,9 @@ class TextInput:
                 return None
 
 
-def press_any_key(message="Press any key to continue..."):
+def press_any_key(message=None):
+    if message is None:
+        message = translate("Press any key to continue...")
     kb = KeyBindings()
 
     def exit_app(event):
@@ -883,12 +920,14 @@ class QuasarrClient:
             ):
                 default_query = "tt0994314"
             query_prompt = (
-                f"{cat_name}: IMDb ID"
+                translate("{cat_name}: IMDb ID", cat_name=cat_name)
                 if base_config["query_validator"] == "imdb"
-                else f"{cat_name}: Query"
+                else translate("{cat_name}: Query", cat_name=cat_name)
             )
             search_suffix = (
-                "(IMDb)" if base_config["query_validator"] == "imdb" else "(Query)"
+                "(IMDb)"
+                if base_config["query_validator"] == "imdb"
+                else translate("(Query)")
             )
             category_key = f"cat_{cat_id}"
 
@@ -1124,12 +1163,12 @@ class QuasarrClient:
 
         resp = self._get(params, user_agent)
         if not resp:
-            return None, "Request failed"
+            return None, translate("Request failed")
 
         try:
             data = resp.json()
         except Exception:
-            return None, "Invalid JSON response"
+            return None, translate("Invalid JSON response")
 
         # Check for quasarr_error flag
         if data.get("quasarr_error"):
@@ -1138,7 +1177,7 @@ class QuasarrClient:
         # Also check status and nzo_ids as a fallback
         if data.get("status", False) and data.get("nzo_ids"):
             return data.get("nzo_ids"), None
-        return None, "Unknown error"
+        return None, translate("Unknown error")
 
     def delete_download(self, nzo_id, title=None):
         params = {"mode": "queue", "name": "delete", "value": nzo_id}
@@ -1147,22 +1186,22 @@ class QuasarrClient:
 
         resp = self._get(params, USER_AGENT_RADARR)
         if not resp:
-            return False, "Request failed"
+            return False, translate("Request failed")
 
         try:
             data = resp.json()
         except Exception:
-            return False, "Invalid JSON response"
+            return False, translate("Invalid JSON response")
 
         if data.get("quasarr_error"):
             error = data.get("quasarr_error")
             if isinstance(error, str):
                 return False, error
-            return False, "Delete request rejected"
+            return False, translate("Delete request rejected")
 
         if data.get("status", False):
             return True, None
-        return False, "Unknown error"
+        return False, translate("Unknown error")
 
     def fail_download(self, package_id):
         try:
@@ -1177,10 +1216,14 @@ class QuasarrClient:
         except Exception as e:
             if hasattr(e, "response") and e.response is not None:
                 console.print(
-                    f"[red]Fail download error: {e.response.status_code} - {e.response.text}[/red]"
+                    translate(
+                        "[red]Fail download error: {status_code} - {text}[/red]",
+                        status_code=e.response.status_code,
+                        text=e.response.text,
+                    )
                 )
             else:
-                console.print(f"[red]Fail download error: {e}[/red]")
+                console.print(translate("[red]Fail download error: {e}[/red]", e=e))
             return False
 
     def enable_sponsor_status(self):
@@ -1204,10 +1247,16 @@ class QuasarrClient:
         except Exception as e:
             if hasattr(e, "response") and e.response is not None:
                 console.print(
-                    f"[red]Enable sponsor status error: {e.response.status_code} - {e.response.text}[/red]"
+                    translate(
+                        "[red]Enable sponsor status error: {status_code} - {text}[/red]",
+                        status_code=e.response.status_code,
+                        text=e.response.text,
+                    )
                 )
             else:
-                console.print(f"[red]Enable sponsor status error: {e}[/red]")
+                console.print(
+                    translate("[red]Enable sponsor status error: {e}[/red]", e=e)
+                )
             return False
 
 
@@ -1226,11 +1275,11 @@ def format_size(size_bytes):
                 return f"{s:.2f} {unit}"
             s /= 1024
     except:
-        return "Unknown"
+        return translate("Unknown")
 
 
 def get_download_item_name(item):
-    return item.get("filename") or item.get("name") or "Unknown"
+    return item.get("filename") or item.get("name") or translate("Unknown")
 
 
 def delete_download_items(client, items):
@@ -1242,7 +1291,7 @@ def delete_download_items(client, items):
         nzo_id_to_title[nzo_id] = get_download_item_name(item)
 
     if not nzo_id_to_title:
-        console.print("[yellow]No deletable packages found.[/yellow]")
+        console.print(translate("[yellow]No deletable packages found.[/yellow]"))
         return True
 
     deleted_count = 0
@@ -1257,7 +1306,7 @@ def delete_download_items(client, items):
             transient=True,
         ) as progress:
             task_id = progress.add_task(
-                "Deleting packages...", total=len(nzo_id_to_title)
+                translate("Deleting packages..."), total=len(nzo_id_to_title)
             )
 
             with concurrent.futures.ThreadPoolExecutor(
@@ -1284,25 +1333,38 @@ def delete_download_items(client, items):
                         )
                     progress.advance(task_id)
     except KeyboardInterrupt:
-        console.print("[red]Cancelled delete-all operation.[/red]")
+        console.print(translate("[red]Cancelled delete-all operation.[/red]"))
         return False
 
     total = len(nzo_id_to_title)
     if deletion_errors:
-        console.print(f"[yellow]Deleted {deleted_count}/{total} packages.[/yellow]")
-        console.print("[red]Failed deletions:[/red]")
+        console.print(
+            translate(
+                "[yellow]Deleted {deleted_count}/{total} packages.[/yellow]",
+                deleted_count=deleted_count,
+                total=total,
+            )
+        )
+        console.print(translate("[red]Failed deletions:[/red]"))
         for error in deletion_errors:
             console.print(f"  - {error}")
         return False
 
-    console.print(f"[green]Deleted {deleted_count} packages.[/green]")
+    console.print(
+        translate(
+            "[green]Deleted {deleted_count} packages.[/green]",
+            deleted_count=deleted_count,
+        )
+    )
     return True
 
 
 def delete_all_packages(client, interactive=True):
     if interactive:
         clear_screen()
-        results = LoadingScreen("Fetching Downloads", client.get_downloads).run()
+        results = LoadingScreen(
+            translate("Fetching Downloads"), client.get_downloads
+        ).run()
         clear_screen()
         if results is None:
             return None
@@ -1331,7 +1393,11 @@ def delete_all_packages(client, interactive=True):
 
     if not all_items:
         console.print(
-            Panel("No packages to delete.", title="Downloads", border_style="blue")
+            Panel(
+                translate("No packages to delete."),
+                title=translate("Downloads"),
+                border_style="blue",
+            )
         )
         if interactive:
             press_any_key()
@@ -1343,7 +1409,12 @@ def delete_all_packages(client, interactive=True):
     )
     if (
         interactive
-        and not questionary.confirm(f"Delete all {deletable_count} packages?").ask()
+        and not questionary.confirm(
+            translate(
+                "Delete all {deletable_count} packages?",
+                deletable_count=deletable_count,
+            )
+        ).ask()
     ):
         return None
 
@@ -1355,6 +1426,19 @@ def delete_all_packages(client, interactive=True):
     return success
 
 
+def download_status(status):
+    """Translate display labels without changing the status used by menu actions."""
+    labels = {
+        "Downloading": translate("Downloading"),
+        "Paused": translate("Paused"),
+        "Extracting": translate("Extracting"),
+        "Completed": translate("Completed"),
+        "Failed": translate("Failed"),
+        "Error": translate("Error"),
+    }
+    return labels.get(status, status or translate("Unknown"))
+
+
 def show_downloads(client):
     last_idx = 0
     # For downloads, we skip "newest/oldest" as API data might be inconsistent for sorting
@@ -1362,7 +1446,9 @@ def show_downloads(client):
 
     while True:
         clear_screen()
-        results = LoadingScreen("Fetching Downloads", client.get_downloads).run()
+        results = LoadingScreen(
+            translate("Fetching Downloads"), client.get_downloads
+        ).run()
         clear_screen()  # Ensure loading screen is cleared immediately
 
         if results is None:
@@ -1387,7 +1473,11 @@ def show_downloads(client):
 
         if not all_items:
             console.print(
-                Panel("No active downloads.", title="Downloads", border_style="blue")
+                Panel(
+                    translate("No active downloads."),
+                    title=translate("Downloads"),
+                    border_style="blue",
+                )
             )
             press_any_key()
             clear_screen()
@@ -1399,9 +1489,9 @@ def show_downloads(client):
             name = (
                 item.get("filename")
                 if item["type"] == "queue"
-                else item.get("name", "Unknown")
+                else item.get("name", translate("Unknown"))
             )
-            status = item.get("status", "Unknown")
+            status = download_status(item.get("status"))
 
             # Size
             # Queue often has 'size' (total) or 'mb' (total)
@@ -1414,7 +1504,7 @@ def show_downloads(client):
                 # Queue usually has 'timeleft'
                 eta = item.get("timeleft", "")
                 if eta:
-                    time_info = f" | ETA: {eta}"
+                    time_info = translate(" | ETA: {eta}", eta=eta)
             else:
                 # History usually has completion date
                 completed = item.get("completed", "") or item.get("date", "")
@@ -1428,11 +1518,18 @@ def show_downloads(client):
                         time_info = f" | {completed}"
 
             icon = "⬇️" if item["type"] == "queue" else "📜"
-            label = f"{icon} {name} (Size: {size_str}{time_info}) [{status}]"
+            label = translate(
+                "{icon} {name} (Size: {size_str}{time_info}) [{status}]",
+                icon=icon,
+                name=name,
+                size_str=size_str,
+                time_info=time_info,
+                status=status,
+            )
             selector_items.append((label, item))
 
         result = PaginatedSelector(
-            "Downloads",
+            translate("Downloads"),
             selector_items,
             page_size=10,
             initial_index=last_idx,
@@ -1450,34 +1547,38 @@ def show_downloads(client):
 
         menu = []
         if "[CAPTCHA" in name:
-            menu.append(("🔓 Solve CAPTCHA", "captcha"))
-        menu.append(("🗑️ Delete", "delete"))
+            menu.append((translate("🔓 Solve CAPTCHA"), "captcha"))
+        menu.append((translate("🗑️ Delete"), "delete"))
         if item.get("status", "").lower() not in ["failed", "error"]:
-            menu.append(("❌ Mark Failed", "fail"))
+            menu.append((translate("❌ Mark Failed"), "fail"))
 
-        action = MenuSelector(f"Manage: {name}", menu).run()
+        action = MenuSelector(translate("Manage: {name}", name=name), menu).run()
         clear_screen()
 
         if action == "captcha":
             webbrowser.open(f"{client.url}/captcha?package_id={nzo_id}")
             time.sleep(2)
         elif action == "delete":
-            if questionary.confirm(f"Delete '{name}'?").ask():
+            if questionary.confirm(translate("Delete '{name}'?", name=name)).ask():
                 res = LoadingScreen(
-                    f"Deleting {name}", client.delete_download, nzo_id
+                    translate("Deleting {name}", name=name),
+                    client.delete_download,
+                    nzo_id,
                 ).run()
                 if res and res[0]:
-                    console.print("[green]Deleted[/green]")
+                    console.print(translate("[green]Deleted[/green]"))
                 else:
-                    err = res[1] if res else "Cancelled"
-                    console.print(f"[red]Failed: {err}[/red]")
+                    err = res[1] if res else translate("Cancelled")
+                    console.print(translate("[red]Failed: {err}[/red]", err=err))
                 time.sleep(1)
         elif action == "fail":
-            if questionary.confirm(f"Mark '{name}' failed?").ask():
-                if LoadingScreen(f"Failing {name}", client.fail_download, nzo_id).run():
-                    console.print("[green]Marked Failed[/green]")
+            if questionary.confirm(translate("Mark '{name}' failed?", name=name)).ask():
+                if LoadingScreen(
+                    translate("Failing {name}", name=name), client.fail_download, nzo_id
+                ).run():
+                    console.print(translate("[green]Marked Failed[/green]"))
                 else:
-                    console.print("[red]Failed[/red]")
+                    console.print(translate("[red]Failed[/red]"))
                 time.sleep(1)
 
 
@@ -1485,7 +1586,9 @@ def handle_results_pager(client, results, category=None, duration=None):
     clear_screen()
     if not results:
         console.print(
-            Panel("[yellow]No results found.[/yellow]", border_style="yellow")
+            Panel(
+                translate("[yellow]No results found.[/yellow]"), border_style="yellow"
+            )
         )
         press_any_key()
         clear_screen()
@@ -1501,7 +1604,7 @@ def handle_results_pager(client, results, category=None, duration=None):
     while True:
         clear_screen()
         result = PaginatedSelector(
-            "Search Results",
+            translate("Search Results"),
             selector_items,
             page_size=10,
             initial_index=last_idx,
@@ -1515,7 +1618,7 @@ def handle_results_pager(client, results, category=None, duration=None):
         item, last_idx = result
 
         res = LoadingScreen(
-            f"Adding: {item['title']}",
+            translate("Adding: {title}", title=item["title"]),
             client.add_download,
             item["title"],
             item["link"],
@@ -1525,11 +1628,19 @@ def handle_results_pager(client, results, category=None, duration=None):
         clear_screen()
 
         if res and res[0]:
-            console.print(f"[green]✅ Added '{item['title']}'[/green]")
+            console.print(
+                translate("[green]✅ Added '{title}'[/green]", title=item["title"])
+            )
         elif res:
-            console.print(f"[red]❌ Failed to add '{item['title']}': {res[1]}[/red]")
+            console.print(
+                translate(
+                    "[red]❌ Failed to add '{title}': {res}[/red]",
+                    title=item["title"],
+                    res=res[1],
+                )
+            )
         else:
-            console.print("[yellow]⚠️ Cancelled[/yellow]")
+            console.print(translate("[yellow]⚠️ Cancelled[/yellow]"))
         time.sleep(1)
 
 
@@ -1544,7 +1655,9 @@ def handle_feeds_menu(client):
         if not choices:
             console.print(
                 Panel(
-                    "[yellow]No feed categories are currently exposed by /api?t=caps.[/yellow]",
+                    translate(
+                        "[yellow]No feed categories are currently exposed by /api?t=caps.[/yellow]"
+                    ),
                     border_style="yellow",
                 )
             )
@@ -1552,7 +1665,7 @@ def handle_feeds_menu(client):
             return
 
         choice = MenuSelector(
-            "Select Feed",
+            translate("Select Feed"),
             choices,
         ).run()
         clear_screen()
@@ -1566,7 +1679,10 @@ def handle_feeds_menu(client):
 
         start = time.time()
         results = LoadingScreen(
-            f"Fetching {selected_category['category_name']} Feed",
+            translate(
+                "Fetching {category_name} Feed",
+                category_name=selected_category["category_name"],
+            ),
             client.get_feed,
             choice,
         ).run()
@@ -1592,7 +1708,9 @@ def handle_searches_menu(client):
         if not choices:
             console.print(
                 Panel(
-                    "[yellow]No search categories are currently exposed by /api?t=caps.[/yellow]",
+                    translate(
+                        "[yellow]No search categories are currently exposed by /api?t=caps.[/yellow]"
+                    ),
                     border_style="yellow",
                 )
             )
@@ -1600,7 +1718,7 @@ def handle_searches_menu(client):
             return
 
         choice = MenuSelector(
-            "Select Search Type",
+            translate("Select Search Type"),
             choices,
         ).run()
         clear_screen()
@@ -1631,7 +1749,11 @@ def handle_searches_menu(client):
 
         if selected_category["supports_season_episode"]:
             s = TextInput(
-                f"{selected_category['category_name']}: {q}\nSeason",
+                translate(
+                    "{category_name}: {q}\nSeason",
+                    category_name=selected_category["category_name"],
+                    q=q,
+                ),
                 default=remembered_inputs.get("season") or "1",
             ).run()
             if s is None:
@@ -1639,7 +1761,12 @@ def handle_searches_menu(client):
             client.remember_search_input_state(choice, season=s)
             clear_screen()
             e = TextInput(
-                f"{selected_category['category_name']}: {q} S{s}\nEpisode",
+                translate(
+                    "{category_name}: {q} S{s}\nEpisode",
+                    category_name=selected_category["category_name"],
+                    q=q,
+                    s=s,
+                ),
                 default=remembered_inputs.get("episode") or "1",
             ).run()
             if e is None:
@@ -1647,7 +1774,11 @@ def handle_searches_menu(client):
             client.remember_search_input_state(choice, episode=e)
             clear_screen()
             res = LoadingScreen(
-                f"Searching {selected_category['category_name']}: {q}",
+                translate(
+                    "Searching {category_name}: {q}",
+                    category_name=selected_category["category_name"],
+                    q=q,
+                ),
                 client.search,
                 choice,
                 q,
@@ -1656,7 +1787,11 @@ def handle_searches_menu(client):
             ).run()
         else:
             res = LoadingScreen(
-                f"Searching {selected_category['category_name']}: {q}",
+                translate(
+                    "Searching {category_name}: {q}",
+                    category_name=selected_category["category_name"],
+                    q=q,
+                ),
                 client.search,
                 choice,
                 q,
@@ -1676,8 +1811,8 @@ def handle_hostname_test(client, interactive=True):
     if interactive:
         clear_screen()
 
-    console.print("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]")
-    console.print("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]")
+    console.print(translate("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]"))
+    console.print(translate("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]"))
     console.print("")
 
     available_categories = client.get_available_categories()
@@ -1698,14 +1833,16 @@ def handle_hostname_test(client, interactive=True):
     feeds = [feed for group in feed_groups for feed in group]
     if not feeds:
         console.print(
-            "[bold red]Error: No feed categories are currently exposed by /api?t=caps.[/bold red]"
+            translate(
+                "[bold red]Error: No feed categories are currently exposed by /api?t=caps.[/bold red]"
+            )
         )
         if interactive:
             press_any_key()
         return False
 
     # 1. Fetch Feeds
-    console.print("[cyan]Fetching feeds...[/cyan]")
+    console.print(translate("[cyan]Fetching feeds...[/cyan]"))
     all_feed_items = []
 
     try:
@@ -1725,7 +1862,11 @@ def handle_hostname_test(client, interactive=True):
             # Different cache families run in parallel.
             for feed_type, _ in feeds:
                 prefix = "  " if feed_group_positions.get(feed_type, 0) > 0 else ""
-                description = f"{prefix}[dim]Pending {feed_names.get(feed_type, feed_type)} feed...[/dim]"
+                description = translate(
+                    "{prefix}[dim]Pending {feed} feed...[/dim]",
+                    prefix=prefix,
+                    feed=feed_names.get(feed_type, feed_type),
+                )
                 task_ids[feed_type] = progress.add_task(description, total=None)
 
             progress_lock = threading.Lock()
@@ -1738,7 +1879,11 @@ def handle_hostname_test(client, interactive=True):
                         progress.update(
                             task_ids[feed_type],
                             description=(
-                                f"{prefix}Fetching {feed_names.get(feed_type, feed_type)} feed..."
+                                translate(
+                                    "{prefix}Fetching {feed} feed...",
+                                    prefix=prefix,
+                                    feed=feed_names.get(feed_type, feed_type),
+                                )
                             ),
                             completed=0,
                             total=None,
@@ -1750,7 +1895,11 @@ def handle_hostname_test(client, interactive=True):
                                 task_ids[feed_type],
                                 completed=1,
                                 total=1,
-                                description=f"{prefix}[green]Fetched {feed_names.get(feed_type, feed_type)} feed[/green]",
+                                description=translate(
+                                    "{prefix}[green]Fetched {feed} feed[/green]",
+                                    prefix=prefix,
+                                    feed=feed_names.get(feed_type, feed_type),
+                                ),
                             )
                         if feed_items:
                             for item in feed_items:
@@ -1767,7 +1916,11 @@ def handle_hostname_test(client, interactive=True):
                                 task_ids[feed_type],
                                 completed=1,
                                 total=1,
-                                description=f"{prefix}[red]Failed {feed_names.get(feed_type, feed_type)} feed[/red]",
+                                description=translate(
+                                    "{prefix}[red]Failed {feed} feed[/red]",
+                                    prefix=prefix,
+                                    feed=feed_names.get(feed_type, feed_type),
+                                ),
                             )
                 return family_items
 
@@ -1785,11 +1938,11 @@ def handle_hostname_test(client, interactive=True):
                     except Exception:
                         pass
     except KeyboardInterrupt:
-        console.print("[red]Cancelled fetching feeds.[/red]")
+        console.print(translate("[red]Cancelled fetching feeds.[/red]"))
         return False
 
     if not all_feed_items:
-        console.print("[bold red]Error: No feed items received.[/bold red]")
+        console.print(translate("[bold red]Error: No feed items received.[/bold red]"))
         if interactive:
             press_any_key()
         return False
@@ -1908,12 +2061,14 @@ def handle_hostname_test(client, interactive=True):
 
     if interactive:
         clear_screen()
-        console.print("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]")
-        console.print("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]")
+        console.print(translate("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]"))
+        console.print(translate("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]"))
         console.print("")
 
     if not tasks_to_process:
-        console.print("[bold red]Error: No items to download found.[/bold red]")
+        console.print(
+            translate("[bold red]Error: No items to download found.[/bold red]")
+        )
         if interactive:
             press_any_key()
         return False
@@ -1924,7 +2079,10 @@ def handle_hostname_test(client, interactive=True):
     attempted_release_keys = set()
     attempted_release_lock = threading.Lock()
     console.print(
-        f"[cyan]Attempting to add {len(tasks_to_process)} downloads (with retries)...[/cyan]"
+        translate(
+            "[cyan]Attempting to add {count} downloads (with retries)...[/cyan]",
+            count=len(tasks_to_process),
+        )
     )
 
     def process_download_task(task):
@@ -1936,8 +2094,8 @@ def handle_hostname_test(client, interactive=True):
         # Duplicate candidates do not count against this budget.
         max_add_attempts = 3
         add_attempts = 0
-        last_error = "No candidates"
-        last_title = "Unknown"
+        last_error = translate("No candidates")
+        last_title = translate("Unknown")
 
         for candidate in candidates:
             title = candidate["item"]["title"]
@@ -1957,7 +2115,7 @@ def handle_hostname_test(client, interactive=True):
             if release_key[1]:
                 with attempted_release_lock:
                     if release_key in attempted_release_keys:
-                        last_error = "Duplicate across categories"
+                        last_error = translate("Duplicate across categories")
                         continue
                     attempted_release_keys.add(release_key)
 
@@ -1977,7 +2135,7 @@ def handle_hostname_test(client, interactive=True):
                 break
 
         if add_attempts == 0 and candidates:
-            last_error = "All candidates were duplicates across categories"
+            last_error = translate("All candidates were duplicates across categories")
 
         return {
             "feed": feed,
@@ -1997,7 +2155,7 @@ def handle_hostname_test(client, interactive=True):
             transient=True,
         ) as progress:
             task_id = progress.add_task(
-                "Adding downloads...", total=len(tasks_to_process)
+                translate("Adding downloads..."), total=len(tasks_to_process)
             )
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
@@ -2015,14 +2173,18 @@ def handle_hostname_test(client, interactive=True):
                         pass
                     progress.advance(task_id)
     except KeyboardInterrupt:
-        console.print("[red]Cancelled adding downloads.[/red]")
+        console.print(translate("[red]Cancelled adding downloads.[/red]"))
         # Proceed to summary/cleanup with whatever results we have
 
     # 3. Summary
     if interactive:
         clear_screen()
     console.print(
-        Panel("Summary of Hostname Test", title="Results", border_style="blue")
+        Panel(
+            translate("Summary of Hostname Test"),
+            title=translate("Results"),
+            border_style="blue",
+        )
     )
 
     # Stats for summary
@@ -2054,11 +2216,15 @@ def handle_hostname_test(client, interactive=True):
 
     for feed, res_list in grouped_results.items():
         console.print(
-            f"[bold underline]{feed_names.get(feed, feed)}[/bold underline] ({len(res_list)} items)"
+            translate(
+                "[bold underline]{feed}[/bold underline] ({count} items)",
+                feed=feed_names.get(feed, feed),
+                count=len(res_list),
+            )
         )
         for res in res_list:
             color = "green" if res["success"] else "red"
-            status = "OK" if res["success"] else "FAIL"
+            status = "OK" if res["success"] else translate("FAIL")
             console.print(
                 f"  [{color}]{status}[/{color}] - {res['host'].upper()} - {res['title']}"
             )
@@ -2066,22 +2232,26 @@ def handle_hostname_test(client, interactive=True):
 
     if interactive:
         console.print(
-            "[yellow]Press any key to delete these downloads and exit...[/yellow]"
+            translate(
+                "[yellow]Press any key to delete these downloads and exit...[/yellow]"
+            )
         )
         press_any_key()
 
     # 4. Cleanup
     if interactive:
         clear_screen()
-        console.print("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]")
-        console.print("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]")
+        console.print(translate("[bold cyan]--- TEST ALL HOSTNAMES ---[/bold cyan]"))
+        console.print(translate("[dim]Keys: [Ctrl+C] Cancel Operation[/dim]"))
         console.print("")
 
-    console.print("[cyan]Cleaning up...[/cyan]")
+    console.print(translate("[cyan]Cleaning up...[/cyan]"))
 
     if not client.wait_for_linkgrabber_idle(timeout=120, poll_interval=2):
         console.print(
-            "[bold red]Error: Linkgrabber is still active after waiting. Skipping delete cleanup.[/bold red]"
+            translate(
+                "[bold red]Error: Linkgrabber is still active after waiting. Skipping delete cleanup.[/bold red]"
+            )
         )
         if interactive:
             press_any_key()
@@ -2141,7 +2311,7 @@ def handle_hostname_test(client, interactive=True):
                 transient=True,
             ) as progress:
                 task_id = progress.add_task(
-                    "Deleting downloads...", total=len(nzo_ids_to_delete)
+                    translate("Deleting downloads..."), total=len(nzo_ids_to_delete)
                 )
 
                 with concurrent.futures.ThreadPoolExecutor(
@@ -2170,21 +2340,28 @@ def handle_hostname_test(client, interactive=True):
                         except Exception:
                             if feed in stats:
                                 stats[feed]["del_fail"] += 1
-                            deletion_errors.append(f"ID {nzo_id}: Exception")
+                            deletion_errors.append(
+                                translate("ID {nzo_id}: Exception", nzo_id=nzo_id)
+                            )
                         progress.advance(task_id)
 
-            console.print(f"[green]Deleted {deleted_count} downloads.[/green]")
+            console.print(
+                translate(
+                    "[green]Deleted {deleted_count} downloads.[/green]",
+                    deleted_count=deleted_count,
+                )
+            )
         except KeyboardInterrupt:
-            console.print("[red]Cancelled cleanup.[/red]")
+            console.print(translate("[red]Cancelled cleanup.[/red]"))
 
     if interactive:
         time.sleep(2)
 
     # Print Summary Table
-    table = Table(title="Bulk Test Summary")
-    table.add_column("Feed", style="cyan")
-    table.add_column("Downloads (Success/Total)", justify="right")
-    table.add_column("Deletions (Success/Total)", justify="right")
+    table = Table(title=translate("Bulk Test Summary"))
+    table.add_column(translate("Feed"), style="cyan")
+    table.add_column(translate("Downloads (Success/Total)"), justify="right")
+    table.add_column(translate("Deletions (Success/Total)"), justify="right")
 
     for feed in feed_keys:
         data = stats[feed]
@@ -2220,16 +2397,16 @@ def handle_hostname_test(client, interactive=True):
     # Show failures
     failures = [r for r in results if not r["success"]]
     if failures or deletion_errors:
-        console.print("[bold red]Failures:[/bold red]")
+        console.print(translate("[bold red]Failures:[/bold red]"))
         if failures:
-            console.print("[red]Downloads:[/red]")
+            console.print(translate("[red]Downloads:[/red]"))
             for f in failures:
                 console.print(
                     f"  - {feed_names.get(f['feed'], f['feed'])} / {f['host'].upper()}: {f['error']} ({f['title']})"
                 )
 
         if deletion_errors:
-            console.print("[red]Deletions:[/red]")
+            console.print(translate("[red]Deletions:[/red]"))
             for err in deletion_errors:
                 console.print(f"  - {err}")
         console.print("")
@@ -2240,7 +2417,9 @@ def handle_hostname_test(client, interactive=True):
     # If we attempted downloads but none succeeded
     if results and successful_downloads == 0:
         console.print(
-            "[bold red]Error: No downloads were successfully added.[/bold red]"
+            translate(
+                "[bold red]Error: No downloads were successfully added.[/bold red]"
+            )
         )
         if interactive:
             press_any_key()
@@ -2252,7 +2431,11 @@ def handle_hostname_test(client, interactive=True):
     # Let's just check if we deleted at least the number of successful ones.
     if deleted_count < successful_downloads:
         console.print(
-            f"[bold red]Error: Mismatch! Added {successful_downloads} but deleted {deleted_count}.[/bold red]"
+            translate(
+                "[bold red]Error: Mismatch! Added {successful_downloads} but deleted {deleted_count}.[/bold red]",
+                successful_downloads=successful_downloads,
+                deleted_count=deleted_count,
+            )
         )
         if interactive:
             press_any_key()
@@ -2264,8 +2447,19 @@ def handle_hostname_test(client, interactive=True):
     return True
 
 
+class CliHelpFormatter(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, prefix or translate("usage: "))
+
+    def start_section(self, heading):
+        super().start_section(translate("options") if heading == "options" else heading)
+
+
 def run_cli():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(add_help=False, formatter_class=CliHelpFormatter)
+    parser.add_argument(
+        "-h", "--help", action="help", help=translate("show this help message and exit")
+    )
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--key")
     parser.add_argument("--test-movie", action="store_true")
@@ -2287,7 +2481,7 @@ def run_cli():
         ]
     ):
         if not api_key:
-            sys.exit("API Key required for tests")
+            sys.exit(translate("API Key required for tests"))
         client = QuasarrClient(args.url, api_key)
         if args.test_movie:
             sys.exit(0 if client.search_movie("tt0499549") else 1)
@@ -2303,14 +2497,17 @@ def run_cli():
 
     if not IS_TTY:
         console.print(
-            Panel("[yellow]Non-interactive terminal detected[/yellow]", title="Error")
+            Panel(
+                translate("[yellow]Non-interactive terminal detected[/yellow]"),
+                title=translate("Error"),
+            )
         )
         sys.exit(1)
 
     clear_screen()
     if not api_key:
         console.print(Panel.fit(f"[bold blue]Quasarr CLI[/bold blue]\n{args.url}"))
-        api_key = questionary.password("API Key:").ask()
+        api_key = questionary.password(translate("API Key:")).ask()
         if not api_key:
             sys.exit(1)
 
@@ -2320,16 +2517,16 @@ def run_cli():
         clear_screen()
         try:
             choice = MenuSelector(
-                "Main Menu",
+                translate("Main Menu"),
                 [
-                    ("🧪 Test All Hostnames", "test_hostnames"),
-                    ("🔍 Searches", "search"),
-                    ("🗞️ Feeds", "feeds"),
-                    ("⬇️ Downloads", "downloads"),
-                    ("🗑️ Delete All Packages", "delete_all_packages"),
-                    ("🔓 Enable Sponsor Status", "enable_sponsor"),
-                    ("🌐 Open Web UI", "web"),
-                    ("🚪 Exit", "exit"),
+                    (translate("🧪 Test All Hostnames"), "test_hostnames"),
+                    (translate("🔍 Searches"), "search"),
+                    (translate("🗞️ Feeds"), "feeds"),
+                    (translate("⬇️ Downloads"), "downloads"),
+                    (translate("🗑️ Delete All Packages"), "delete_all_packages"),
+                    (translate("🔓 Enable Sponsor Status"), "enable_sponsor"),
+                    (translate("🌐 Open Web UI"), "web"),
+                    (translate("🚪 Exit"), "exit"),
                 ],
                 allow_back=False,
             ).run()
@@ -2345,16 +2542,20 @@ def run_cli():
                 handle_hostname_test(client)
             elif choice == "enable_sponsor":
                 if LoadingScreen(
-                    "Enabling Sponsor Status", client.enable_sponsor_status
+                    translate("Enabling Sponsor Status"), client.enable_sponsor_status
                 ).run():
-                    console.print("[green]Sponsor status enabled![/green]")
+                    console.print(translate("[green]Sponsor status enabled![/green]"))
                 else:
-                    console.print("[red]Failed to enable sponsor status.[/red]")
+                    console.print(
+                        translate("[red]Failed to enable sponsor status.[/red]")
+                    )
                 time.sleep(2)
             elif choice == "web":
                 webbrowser.open(client.url)
             elif choice == "exit":
-                if questionary.confirm("Are you sure you want to exit?").ask():
+                if questionary.confirm(
+                    translate("Are you sure you want to exit?")
+                ).ask():
                     sys.exit(0)
             elif choice is None:
                 sys.exit(0)
@@ -2366,7 +2567,7 @@ if __name__ == "__main__":
     try:
         run_cli()
     except Exception as e:
-        console.print(f"[red]Error: {e}[/red]")
+        console.print(translate("[red]Error: {e}[/red]", e=e))
         import traceback
 
         traceback.print_exc()

@@ -132,6 +132,7 @@ class SQLiteDatabaseTests(unittest.TestCase):
         lock_log.assert_not_called()
         generic_log.assert_called_once()
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_integrity_error_uses_recovery_log(self):
         for message in (
             "database disk image is malformed",
@@ -154,6 +155,7 @@ class SQLiteDatabaseTests(unittest.TestCase):
                 error_log.assert_called_once()
                 self.assertIn("Restore a healthy backup", error_log.call_args.args[0])
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_database_error_uses_recovery_log(self):
         with (
             patch.object(

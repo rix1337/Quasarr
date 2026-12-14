@@ -15,6 +15,7 @@ from quasarr.downloads.linkcrypters.hide import (
     confirm_hide_episode_selection,
 )
 from quasarr.downloads.mirror_filters import link_priority_rank
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info, warn
@@ -35,7 +36,9 @@ def require_helper_active(func):
             last_seen = shared_state.values.get("helper_last_seen", 0)
             if last_seen > 0 and time.time() - last_seen > 300:
                 warn(
-                    "SponsorsHelper last seen more than 5 minutes ago. Deactivating..."
+                    translate(
+                        "SponsorsHelper last seen more than 5 minutes ago. Deactivating..."
+                    )
                 )
                 shared_state.update("helper_active", False)
 
@@ -175,7 +178,11 @@ def setup_sponsors_helper_routes(app):
             data = json.loads(raw_data) if raw_data else None
         except Exception as e:
             info(
-                f'Error reading protected package "{package_id}" for notification: {e}'
+                translate(
+                    'Error reading protected package "{package_id}" for notification: {e}',
+                    package_id=package_id,
+                    e=e,
+                )
             )
             return None
         return data if isinstance(data, dict) else None
@@ -209,7 +216,11 @@ def setup_sponsors_helper_routes(app):
             shared_state.get_db("protected").delete(package_id)
         except Exception as e:
             info(
-                f'Error deleting protected package "{package_id}" after helper failure: {e}'
+                translate(
+                    'Error deleting protected package "{package_id}" after helper failure: {e}',
+                    package_id=package_id,
+                    e=e,
+                )
             )
         update_release_notification(
             shared_state,
@@ -240,7 +251,11 @@ def setup_sponsors_helper_routes(app):
         protected_db = shared_state.get_db("protected")
         protected_db.update_store(package_id, json.dumps(protected_release))
         info(
-            f"Manual CAPTCHA solution required for <y>{protected_release.get('title', 'Unknown')}</y>: {reason}"
+            translate(
+                "Manual CAPTCHA solution required for <y>{title}</y>: {reason}",
+                title=protected_release.get("title", "Unknown"),
+                reason=reason,
+            )
         )
         update_release_notification(
             shared_state,
@@ -392,7 +407,11 @@ def setup_sponsors_helper_routes(app):
                     return mark_helper_package_failed(package_id, title, str(e))
 
             info(
-                f"Received <green>{len(download_links)}</green> download links for <y>{title}</y>"
+                translate(
+                    "Received <green>{count}</green> download links for <y>{title}</y>",
+                    count=len(download_links),
+                    title=title,
+                )
             )
 
             if download_links:
@@ -410,7 +429,9 @@ def setup_sponsors_helper_routes(app):
                     StatsHelper(shared_state).increment_package_with_links(final_links)
                     StatsHelper(shared_state).increment_captcha_decryptions_automatic()
 
-                    log_msg = f"Download successfully started for <y>{title}</y>"
+                    log_msg = translate(
+                        "Download successfully started for <y>{title}</y>", title=title
+                    )
                     providers = notification.get("solvers")
                     used_providers = []
                     if isinstance(providers, list) and providers:
@@ -422,10 +443,14 @@ def setup_sponsors_helper_routes(app):
                                 used_providers.append(str(provider_name))
                     if used_providers:
                         unique_providers = sorted(set(used_providers))
-                        log_msg += f" | Providers: {', '.join(unique_providers)}"
+                        log_msg += translate(
+                            " | Providers: {unique_providers}",
+                            unique_providers=", ".join(unique_providers),
+                        )
                     if notification.get("duration_seconds") is not None:
-                        log_msg += (
-                            f" | Duration: {notification.get('duration_seconds')}s"
+                        log_msg += translate(
+                            " | Duration: {duration_seconds}s",
+                            duration_seconds=notification.get("duration_seconds"),
                         )
                     info(log_msg)
                     return f"Downloaded {len(final_links)} download links for {title}"
@@ -437,7 +462,7 @@ def setup_sponsors_helper_routes(app):
                         "reason": submit_result["reason"],
                     }
                 else:
-                    info(f"Download failed for <y>{title}</y>")
+                    info(translate("Download failed for <y>{title}</y>", title=title))
             else:
                 return mark_helper_package_failed(
                     package_id,
@@ -449,7 +474,7 @@ def setup_sponsors_helper_routes(app):
         except HTTPResponse:
             raise
         except Exception as e:
-            info(f"Error decrypting: {e}")
+            info(translate("Error decrypting: {e}", e=e))
 
         StatsHelper(shared_state).increment_failed_decryptions_automatic()
         return abort(500, "Failed")
@@ -482,7 +507,7 @@ def setup_sponsors_helper_routes(app):
             shared_state.get_db("protected").update_store(
                 package_id, json.dumps(package_data)
             )
-            info(f"Disabled package {title}")
+            info(translate("Disabled package {title}", title=title))
 
             StatsHelper(shared_state).increment_captcha_decryptions_automatic()
 
@@ -499,7 +524,7 @@ def setup_sponsors_helper_routes(app):
             return f"Package <y>{title}</y> disabled"
 
         except Exception as e:
-            info(f"Error handling disable: {e}")
+            info(translate("Error handling disable: {e}", e=e))
             return {"error": str(e)}, 500
 
     @app.delete("/sponsors_helper/api/fail/")
@@ -529,13 +554,17 @@ def setup_sponsors_helper_routes(app):
                             if pkg_data.get("title") == title:
                                 package_id = pkg[0]
                                 info(
-                                    f"Found package ID <y>{package_id}</y> for title <y>{title}</y>"
+                                    translate(
+                                        "Found package ID <y>{package_id}</y> for title <y>{title}</y>",
+                                        package_id=package_id,
+                                        title=title,
+                                    )
                                 )
                                 break
                         except Exception:
                             pass
                 except Exception as e:
-                    info(f"Error searching protected DB by title: {e}")
+                    info(translate("Error searching protected DB by title: {e}", e=e))
 
             # 2. If we have an ID, try to get canonical title from DB (if not provided or to verify)
             protected_release = None
@@ -559,7 +588,11 @@ def setup_sponsors_helper_routes(app):
 
             if package_id:
                 info(
-                    f"Marking package <y>{title}</y> with ID <y>{package_id}</y> as failed"
+                    translate(
+                        "Marking package <y>{title}</y> with ID <y>{package_id}</y> as failed",
+                        title=title,
+                        package_id=package_id,
+                    )
                 )
                 failed = fail(
                     title,
@@ -572,13 +605,16 @@ def setup_sponsors_helper_routes(app):
                 try:
                     shared_state.get_db("protected").delete(package_id)
                 except Exception as e:
-                    info(f"Error deleting from protected DB: {e}")
+                    info(translate("Error deleting from protected DB: {e}", e=e))
 
                 # Verify deletion
                 try:
                     if shared_state.get_db("protected").retrieve(package_id):
                         info(
-                            f"Verification failed: Package {package_id} still exists in protected DB"
+                            translate(
+                                "Verification failed: Package {package_id} still exists in protected DB",
+                                package_id=package_id,
+                            )
                         )
                 except Exception:
                     pass
@@ -598,7 +634,7 @@ def setup_sponsors_helper_routes(app):
         except HTTPResponse:
             raise
         except Exception as e:
-            info(f"Error moving to failed: {e}")
+            info(translate("Error moving to failed: {e}", e=e))
 
         return abort(500, "Failed")
 
@@ -611,7 +647,7 @@ def setup_sponsors_helper_routes(app):
             if payload["activate"]:
                 shared_state.update("helper_active", True)
                 shared_state.update("helper_last_seen", int(time.time()))
-                info("Sponsor status activated successfully")
+                info(translate("Sponsor status activated successfully"))
                 return "Sponsor status activated successfully!"
         except:
             pass

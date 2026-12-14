@@ -14,6 +14,7 @@ from datetime import date, datetime
 import requests
 from urllib3.exceptions import NameResolutionError
 
+from quasarr.i18n import LogMessage
 from quasarr.providers.log import log_source_issue
 
 # Overloaded or rate-limiting sites, including Cloudflare's origin errors (52x).
@@ -77,7 +78,11 @@ def mark_hostname_issue(shorthand, operation, error):
     message = str(error) or type(error).__name__
     unreachable = is_site_unreachable(error)
     if not unreachable:
-        log_source_issue(shorthand, operation, message)
+        log_source_issue(
+            shorthand,
+            operation,
+            error.localized if isinstance(error, LogMessage) else message,
+        )
 
     db = _get_db("hostname_issues")
 

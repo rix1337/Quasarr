@@ -22,6 +22,7 @@ from quasarr.constants import (
     SEARCH_REQUEST_TIMEOUT_SECONDS,
     XXX_REGEX,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -70,7 +71,12 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_MUSIC:
             feed_type = "feed_music"
         else:
-            warn(f"Invalid search category: {search_category}")
+            warn(
+                translate(
+                    "Invalid search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return []
 
         base_url = f"https://{by}"
@@ -88,10 +94,10 @@ class Source(AbstractSearchSource):
                 search_category=search_category,
             )
         except Exception as e:
-            warn(f"Error loading feed: {e}")
+            warn(translate("Error loading feed: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
             releases = []
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -114,7 +120,12 @@ class Source(AbstractSearchSource):
         if imdb_id:
             title = get_localized_title(shared_state, imdb_id, "de", search_category)
             if not title:
-                info(f"Could not extract title from IMDb-ID {imdb_id}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id}",
+                        imdb_id=imdb_id,
+                    )
+                )
                 return []
             search_string = html.unescape(title)
             if not season and episode_date is None:
@@ -183,10 +194,10 @@ class Source(AbstractSearchSource):
                         if page_url not in visited and page_url not in pending:
                             pending.append(page_url)
         except Exception as e:
-            warn(f"Error loading search: {e}")
+            warn(translate("Error loading search: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
             releases = []
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -297,7 +308,7 @@ class Source(AbstractSearchSource):
 
                     published = _convert_to_rss_date(date_str) if date_str else ""
                     if not published:
-                        debug("fuck")
+                        debug(translate("Missing publication date"))
                     size_info = (
                         _extract_size(size_str)
                         if size_str
@@ -375,7 +386,7 @@ class Source(AbstractSearchSource):
                     }
                 )
             except Exception as e:
-                debug(f"Error parsing: {e}")
+                debug(translate("Error parsing: {e}", e=e))
                 continue
 
         return releases

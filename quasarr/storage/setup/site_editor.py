@@ -11,6 +11,7 @@ says that issues about it are not supported.
 
 from bottle import abort, request, response
 
+from quasarr.i18n import translate
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info
 from quasarr.storage.config import Config
@@ -131,9 +132,11 @@ def setup_site_editor_routes(app, shared_state, onboarding=False):
             response.status = 400
             return {"success": False, "error": str(e)}
         info(
-            f"{key.upper()} now runs your changes to its built-in template"
+            translate(
+                "{key} now runs your changes to its built-in template", key=key.upper()
+            )
             if changes
-            else f"{key.upper()} runs its shipped template again"
+            else translate("{key} runs its shipped template again", key=key.upper())
         )
         return {"success": True, **template_state(key)}
 
@@ -148,7 +151,7 @@ def setup_site_editor_routes(app, shared_state, onboarding=False):
             response.status = 404
             return {"success": False, "error": "Unknown built-in site"}
         if delete_override(key):
-            info(f"{key.upper()} runs its shipped template again")
+            info(translate("{key} runs its shipped template again", key=key.upper()))
         return {"success": True, **template_state(key)}
 
     @app.post("/api/sites/<key>/template/changes")

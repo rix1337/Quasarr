@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +9,20 @@ import check_trail
 
 
 class TrailContentTests(unittest.TestCase):
+    def setUp(self):
+        # A linked worktree's commit hook exports its Git directory and index.
+        # Temporary repositories must discover their own, even during a commit.
+        self.enterContext(mock.patch.dict(os.environ))
+        for key in (
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ):
+            os.environ.pop(key, None)
+
     def write(self, root: Path, name: str, content: str) -> None:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
