@@ -10,7 +10,6 @@ from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     show_logout_link,
 )
-from quasarr.providers.hostname_issues import get_all_hostname_issues
 from quasarr.providers.utils import (
     get_search_capability_category,
     has_source_capability_for_category,
@@ -18,9 +17,6 @@ from quasarr.providers.utils import (
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers import (
     get_hostnames,
-    get_login_required_hostnames,
-    get_radarr_required_hostnames,
-    get_sonarr_required_hostnames,
 )
 from quasarr.storage.categories import (
     get_download_categories,
@@ -30,10 +26,7 @@ from quasarr.storage.categories import (
     get_search_category_whitelist_owner,
 )
 from quasarr.storage.config import Config
-from quasarr.storage.custom_sources import get_custom_sources
-from quasarr.storage.setup.arr import missing_arr_client_requirement
-from quasarr.storage.setup.radarr import is_radarr_configured
-from quasarr.storage.setup.sonarr import is_sonarr_configured
+from quasarr.storage.setup.sites import sites_overview
 from quasarr.storage.sqlite_database import DataBase
 from quasarr.web.categories import render_categories
 from quasarr.web.overview import render_overview
@@ -51,47 +44,13 @@ def overview():
     jd_pass = jd_config.get("password") or ""
     jd_device = jd_config.get("device") or ""
 
-    # Calculate hostname status
-    hostnames_config = Config("Hostnames")
-    skip_login_db = DataBase("skip_login")
-    hostname_issues = get_all_hostname_issues()
-
-    working_count = 0
-    total_count = 0
-
-    radarr_required = set(get_radarr_required_hostnames())
-    radarr_ok = is_radarr_configured(shared_state)
-    sonarr_required = set(get_sonarr_required_hostnames())
-    sonarr_ok = is_sonarr_configured(shared_state)
-
-    login_required = set(get_login_required_hostnames())
-    for site_key in shared_state.values["sites"]:
-        shorthand = site_key.lower()
-        current_value = hostnames_config.get(shorthand)
-
-        # Skip unset hostnames and skipped logins
-        if not current_value:
-            continue
-        if shorthand in login_required:
-            skip_val = skip_login_db.retrieve(shorthand)
-            if skip_val and str(skip_val).lower() == "true":
-                continue
-        # This hostname counts toward total
-        total_count += 1
-
-        # Check if it's working (no issues and dependencies met)
-        if shorthand in hostname_issues:
-            continue
-        if missing_arr_client_requirement(
-            shorthand, radarr_required, sonarr_required, radarr_ok, sonarr_ok
-        ):
-            continue
-        working_count += 1
-
-    for custom_key in get_custom_sources():
-        total_count += 1
-        if custom_key not in hostname_issues:
-            working_count += 1
+    sites = sites_overview(shared_state)["sites"]
+    # The dashboard needs only counts and the names affected by each setting.
+    requirements = [
+        {"key": site["key"], "name": site["name"], "missing": site["missing"]}
+        for site in sites
+        if site["missing"]
+    ]
 
     # FlareSolverr status
     skip_flaresolverr_db = DataBase("skip_flaresolverr")
@@ -115,8 +74,9 @@ def overview():
         jd_user=jd_user,
         jd_pass=jd_pass,
         jd_device=jd_device,
-        working_count=working_count,
-        total_count=total_count,
+        working_count=sum(site["state"] == "ok" for site in sites),
+        total_count=len(sites),
+        requirements=requirements,
         is_flaresolverr_skipped=is_flaresolverr_skipped,
         flaresolverr_url=flaresolverr_url,
         radarr_url=radarr_url,

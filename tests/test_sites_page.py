@@ -35,6 +35,67 @@ def _template():
     )
 
 
+class SiteRequirementsTests(unittest.TestCase):
+    def overview(self, radarr=False, sonarr=False, onboarding=False):
+        source = _template()
+        source.requires_flaresolverr = True
+        source.requires_login = True
+        _Config.store = {("Hostnames", "ab"): "ab.invalid", ("AB", "user"): "example"}
+        with (
+            patch.object(sites, "Config", _Config),
+            patch.object(sites, "DataBase") as db,
+            patch.object(sites, "get_all_hostname_issues", return_value={}),
+            patch.object(sites, "_flaresolverr_ready", return_value=False),
+            patch(
+                "quasarr.search.sources.templates.get_templates",
+                return_value={"ab": source},
+            ),
+            patch("quasarr.search.sources.templates.is_modified", return_value=False),
+            patch(
+                "quasarr.search.sources.helpers.get_radarr_required_hostnames",
+                return_value=["ab", "c1"],
+            ),
+            patch(
+                "quasarr.search.sources.helpers.get_sonarr_required_hostnames",
+                return_value=["ab"],
+            ),
+            patch(
+                "quasarr.storage.setup.radarr.is_radarr_configured", return_value=radarr
+            ),
+            patch(
+                "quasarr.storage.setup.sonarr.is_sonarr_configured", return_value=sonarr
+            ),
+            patch(
+                "quasarr.storage.custom_sources.load_definitions",
+                return_value={"c1": {"enabled": True}, "c2": {"enabled": False}},
+            ),
+            patch(
+                "quasarr.search.sources.helpers.custom_source.CustomSource",
+                return_value=source,
+            ),
+        ):
+            db.return_value.retrieve.return_value = None
+            return sites.sites_overview(None, onboarding)["sites"]
+
+    def test_all_requirements_survive_login_and_custom_site_checks(self):
+        for onboarding in (False, True):
+            builtin, custom, disabled = self.overview(onboarding=onboarding)
+            self.assertEqual(
+                builtin["missing"], ["FlareSolverr", "Radarr or Sonarr", "Login"]
+            )
+            self.assertEqual(custom["missing"], ["FlareSolverr", "Radarr"])
+            self.assertEqual(disabled["missing"], [])
+            self.assertEqual(builtin["state"], "warn")
+            self.assertEqual(custom["state"], "warn")
+            self.assertNotIn("password", builtin)
+
+    def test_either_metadata_client_satisfies_dual_site_only(self):
+        for radarr, sonarr in [(True, False), (False, True)]:
+            builtin, custom, _ = self.overview(radarr, sonarr)
+            self.assertEqual(builtin["missing"], ["FlareSolverr", "Login"])
+            self.assertEqual("Radarr" in custom["missing"], not radarr)
+
+
 class ParseHostnameListTests(unittest.TestCase):
     def test_reads_lines_urls_and_community_pairs(self):
         entries = sites.parse_hostname_list(

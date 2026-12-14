@@ -32,6 +32,7 @@ def render_overview(
     jd_user,
     jd_pass,
     jd_device,
+    requirements,
     working_count,
     total_count,
     is_flaresolverr_skipped,
@@ -68,8 +69,8 @@ def render_overview(
                 <dt translate="no">JDownloader</dt>
                 <dd><span translate="no">{device}</span> <span data-ui>{connection}</span></dd>
             </div>
-            <div class="{hostname_status_class}">
-                <dt>Sites</dt>
+            <div id="site-health" class="{hostname_status_class}">
+                <dt><a href="/hostnames">Sites</a></dt>
                 <dd data-ui>{hostname_status_text}</dd>
             </div>
         </dl>
@@ -206,6 +207,7 @@ def render_overview(
     link_protection_keys_data = list(LINK_PROTECTION_NAMES)
 
     settings = {
+        "requirements": requirements,
         "notification_cases": notification_cases_data,
         "timeout_slow_mode_keys": timeout_slow_mode_keys_data,
         "timeout_slow_mode_definitions": timeout_slow_mode_definitions_data,
@@ -218,6 +220,7 @@ def render_overview(
         {icon("captcha")}<strong data-ui>CAPTCHA required</strong>
         <span class="captcha-count">{pending}</span><span data-ui>Solve now</span>
     </a>
+    <section class="setup-alert" id="site-requirements" aria-live="polite" hidden></section>
     {status_bars}
 
     <div class="settings-workspace">
@@ -334,7 +337,7 @@ def render_overview(
             <summary id="arrSummary">{icon("arr")}<span data-ui>Metadata Lookup</span></summary>
             <div class="api-settings">
                 <p class="api-hint">
-                    Required for configured movie or TV sources. Configure the client(s) you use.
+                    Use Radarr for movies and Sonarr for TV shows. For a site that supports both, either app is enough.
                 </p>
 
                 <div class="notification-provider-card">
@@ -474,7 +477,7 @@ def render_overview(
       </div>
     </div>
     <div class="section help-link">
-        <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#instructions" target="_blank">
+        <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#getting-started" target="_blank" rel="noopener noreferrer">
             Setup Instructions & Documentation
         </a>
     </div>
@@ -483,6 +486,7 @@ def render_overview(
 
 
     <script type="application/json" id="settings-config">{json_for_script(settings)}</script>
+    <script src="/static/site-requirements.js"></script>
     <script src="/static/settings.js"></script>
     """
     # Add logout link for form auth

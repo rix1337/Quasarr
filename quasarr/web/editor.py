@@ -12,7 +12,7 @@ def render_editor(title, config):
     return render_form(
         title,
         body,
-        '<link rel="stylesheet" href="/static/editor.css"><script src="/static/search-guide.js"></script><script src="/static/editor.js"></script>',
+        '<link rel="stylesheet" href="/static/editor.css"><script src="/static/site-requirements.js"></script><script src="/static/search-guide.js"></script><script src="/static/editor.js"></script>',
     )
 
 

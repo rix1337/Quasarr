@@ -510,6 +510,12 @@ def setup_custom_source_routes(app, shared_state):
             "suggest_flaresolverr": fetched.blocked and not use_flaresolverr,
         }
         if fetched.error:
+            if use_flaresolverr:
+                from quasarr.providers.utils import is_flaresolverr_available
+
+                result["missing_flaresolverr"] = not is_flaresolverr_available(
+                    shared_state
+                )
             return {**result, "success": False, "error": fetched.error}
 
         soup = annotate_page(fetched.markup)

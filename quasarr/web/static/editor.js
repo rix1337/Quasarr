@@ -598,6 +598,23 @@
   var matchBox = el('div', {className: 'wizard-notes', id: 'site-matches', 'aria-live': 'polite'});
   $('site-notes').parentNode.insertBefore(matchBox, $('site-notes'));
 
+  // Saving a template and completing the services it needs are separate outcomes.
+  async function checkSavedSite(key, container) {
+    const status = el('section', {className: 'setup-alert', 'aria-live': 'polite'});
+    status.hidden = true;
+    container.appendChild(status);
+    const data = await request('/api/sites', undefined, 'GET');
+    if (!status.isConnected) return;
+    const site = data.success && data.sites.find(entry => entry.key === key.toUpperCase());
+    if (!site) {
+      status.hidden = false;
+      status.append(uiMessage('Site saved. Open Sites to check its settings.'));
+      return;
+    }
+    renderSiteRequirements(status, [site], config.sites_url === '/');
+    if (!status.hidden) status.scrollIntoView({block: 'nearest'});
+  }
+
   function useTemplate(key, button) {
     if (!host()) { $('w-hostname').focus(); return; }
     var selectedHost = host();
@@ -606,7 +623,7 @@
       done();
       clear('site-matches');
       if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use template {id}.', {id: key}), ' ', uiMessage(data.error)]); return; }
-      // the built-in template is the whole setup: the wizard ends here
+      // A matched built-in needs no further template editing.
       document.querySelectorAll('.wizard-step').forEach(function(section) { section.hidden = true; });
       $('wizard-steps').hidden = true;
       $('wizard-steps').parentNode.appendChild(el('section', {className: 'wizard-done'}, [
@@ -617,6 +634,7 @@
             onclick: function() { window.location.href = config.sites_url; }})
         ])
       ]));
+      checkSavedSite(key, document.querySelector('.wizard-done'));
     });
   }
   function openDraft(definition, starter) {
@@ -722,6 +740,14 @@
         if (data.suggest_flaresolverr && !$('w-flaresolverr').checked) {
           $('w-flaresolverr').checked = true;
           $('site-next').click();
+          return;
+        }
+        if (!data.success && data.missing_flaresolverr) {
+          const message = config.sites_url === '/'
+            ? [uiMessage('This site needs FlareSolverr. Return to Sites and continue setup first.')]
+            : [uiMessage('This site needs FlareSolverr. Open settings in a new tab, save the URL, then try again here.'), ' ',
+               el('a', {href: '/#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up FlareSolverr'})];
+          note('site-notes', 'error', message);
           return;
         }
         if (!data.success) { note('site-notes', 'error', [uiMessage('Could not open the site:'), ' ', uiMessage(data.error)]); return; }
@@ -2257,6 +2283,7 @@
           : uiMessage('{id} is using the original template.', {id: builtin.key}));
         box.appendChild(el('button', {type: 'button', className: 'btn-secondary chip-button', text: 'Back to your sites',
           onclick: function() { window.location.href = config.sites_url; }}));
+        checkSavedSite(builtin.key, $('save-notes'));
       });
       return;
     }
@@ -2265,8 +2292,9 @@
       done();
       if (!data.success) { note('save-notes', 'error', [uiMessage('Could not save:'), ' ', uiMessage(plain(data.error))]); return; }
       draft.key = data.source.key;
-      var box = note('save-notes', 'ok', uiMessage('Saved as {id}. Quasarr will use this site for the next feed and search.', {id: data.source.key.toUpperCase()}));
+      var box = note('save-notes', 'ok', uiMessage('Saved as {id}.', {id: data.source.key.toUpperCase()}));
       box.appendChild(el('button', {type: 'button', className: 'btn-secondary chip-button', text: 'Back to your sites', onclick: function() { window.location.href = config.sites_url; }}));
+      checkSavedSite(draft.key, $('save-notes'));
       $('save').textContent = 'Save changes';
     });
   };

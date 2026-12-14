@@ -128,7 +128,7 @@ body .app-bar:has(.primary-nav) { position: fixed; inset: 0 auto 0 0; width: 222
 .app-bar :focus-visible { outline-color: var(--accent); }
 body:has(.primary-nav) .outer { padding: clamp(24px, 4vw, 60px) clamp(20px, 4.5vw, 72px); }
 body:has(.primary-nav) .inner { background: transparent; padding: 0; border: 0; max-width: 1180px; }
-body:has(.primary-nav) .inner > h2 { font-size: clamp(2rem,4vw,2.8rem); margin-bottom: 26px; }
+body:has(.primary-nav) .inner > h2, body:has(.primary-nav) .section-tools h2 { font-size: clamp(2rem,4vw,2.8rem); margin-bottom: 26px; }
 .inner .section.help-link { text-align: left; margin: 20px 0; max-width: none; font-size: .9rem; }
 body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 /* Read-only values sit directly on the page. Only controls have a surface. */
@@ -181,13 +181,9 @@ body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 .split .section:not(:has(details[open])) { display: none; }
 .split summary { pointer-events: none; font-size: 1.25rem; padding: 22px 26px; }
 .split summary::after, .split summary svg { display: none; }
-.inner:has(.sites) .sites { max-width: none; }
-.inner .sites .site-list { padding: 0; }
-.inner .sites .sites-card, .inner .package-card, .inner .hist-card, .inner .category-list {
+.inner .package-card, .inner .hist-card, .inner .category-list {
     border: 1px solid var(--card-border); background: var(--card-bg); border-radius: 12px; box-shadow: none; }
-.inner .sites .sites-card { padding: clamp(16px,2.2vw,28px); margin-bottom: 16px; }
-.inner .sites textarea { background: var(--code-bg); color: var(--fg-color); }
-.inner .sites h3, .inner:has(.category-list) > h3, .inner .stats-container > h3, .inner .packages-container h3 {
+.inner:has(.category-list) > h3, .inner .stats-container > h3, .inner .packages-container h3 {
     font-size: 1.22rem; letter-spacing: -.025em; font-weight: 680; text-align: left; margin-top: 0; }
 .inner:has(.category-list) > h3 { margin-top: 28px; }
 .inner:has(.category-list) .description { text-align: left; color: var(--text-muted); }
@@ -244,6 +240,7 @@ body .app-bar { flex-shrink: 0; }
 body .inner { --btn-primary-bg: var(--primary); }
 .inner .section-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .inner .section-tools :is(h2,h3) { margin: 0; }
+body:has(.primary-nav) .section-tools h2 { margin: 0; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }
 .inner .section-tools input[type=search] { width: min(100%, 19rem); margin: 0; background: var(--card-bg); color: var(--fg-color); padding: .65rem .9rem; border: 1px solid var(--card-border); border-radius: 8px; }
 .inner .count { margin-inline-start: .5em; font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: 600; }
 .inner :is(#site-list > li, .package-card, .section-tools input)[hidden] { display: none; }
@@ -321,3 +318,28 @@ body.login [role=alert] { color: var(--error-color); }
 
 footer .helper .symbol { width: 16px; height: 16px; vertical-align: middle; color: var(--text-muted); }
 footer .helper.active .symbol { fill: currentColor; color: var(--link-color); }
+
+.setup-alert {
+    background: #fff1d2; color: #583109; border-left: 4px solid #ce7700; border-radius: 6px;
+    padding: 18px 22px; margin: 0 0 24px; text-align: left;
+}
+.setup-alert h3 { margin: 0; font-size: 1.12rem; font-weight: 720; letter-spacing: -.02em; }
+.setup-alert p { margin: 2px 0 10px; font-size: .95rem; }
+.setup-alert ul { list-style: none; margin: 0; padding: 0; }
+.setup-alert li {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px 20px;
+    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); padding-block: 9px;
+}
+.setup-alert li:last-child { padding-bottom: 0; }
+.setup-alert li strong { font-size: .92rem; max-width: 46%; text-align: right; }
+.setup-alert a { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: .21em; }
+.setup-alert a:hover { text-decoration-thickness: 2px; }
+.service-health dt a { color: inherit; text-underline-offset: .2em; }
+.settings-panels :is(details, .notification-provider-card) { scroll-margin-block-start: 18px; }
+@media (max-width: 600px) {
+    .setup-alert { padding: 14px 16px; }
+    .setup-alert li strong { max-width: 38%; }
+}
+@media (prefers-color-scheme: dark) {
+    .setup-alert { background: #412e15; color: #ffe4ab; border-color: #ffba43; }
+}

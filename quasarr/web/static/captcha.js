@@ -16,6 +16,8 @@
     if (!challenge) return;
     const guide = document.getElementById('setup-guide');
     const ready = document.getElementById('script-ready');
+    const countdown = document.getElementById('script-countdown');
+    let timer;
     const open = document.getElementById('open-provider');
     const manual = document.getElementById('bypass-form');
     const submit = manual.querySelector('[type=submit]');
@@ -24,6 +26,15 @@
 
     function refresh() {
         ready.checked = localStorage.getItem(challenge.dataset.guide) === 'true';
+        clearInterval(timer);
+        ready.disabled = !ready.checked;
+        countdown.hidden = ready.checked;
+        if (!ready.checked) {
+            timer = showCountdown(countdown, 5, () => {
+                countdown.hidden = true;
+                ready.disabled = false;
+            });
+        }
         guide.open = !ready.checked;
         open.disabled = !ready.checked;
         submit.disabled = false;
@@ -34,7 +45,10 @@
     }
     ready.onchange = () => {
         open.disabled = !ready.checked;
-        if (!ready.checked) localStorage.removeItem(challenge.dataset.guide);
+        if (!ready.checked) {
+            localStorage.removeItem(challenge.dataset.guide);
+            refresh();
+        }
     };
     open.onclick = () => {
         localStorage.setItem(challenge.dataset.guide, 'true');
