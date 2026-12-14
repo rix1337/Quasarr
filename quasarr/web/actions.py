@@ -29,10 +29,18 @@ def confirm_action(title, message, label, cancel, package_id=""):
 
 
 def confirm_delete(package_id):
+    if request.path.startswith("/captcha/"):
+        return confirm_action(
+            "Delete Package?",
+            "Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.",
+            "Delete Package",
+            "/captcha",
+            package_id,
+        )
     return confirm_action(
         "Delete Package?",
         "This will permanently delete the package AND all associated files from disk. This action cannot be undone!",
         "Delete Package &amp; Files",
-        "/captcha" if request.path.startswith("/captcha/") else "/packages",
+        "/packages",
         package_id,
     )

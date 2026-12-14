@@ -62,7 +62,7 @@
         form.onsubmit = event => {
             if (form.id === 'credentialsForm' && document.getElementById('fsSubmitBtn')) {
                 event.preventDefault();
-                showModal('flaresolverr-next Required', 'You must configure flaresolverr-next below or skip login for this site.');
+                showModal('FlareSolverr Required', 'You must configure FlareSolverr below or skip login for this site.');
                 return;
             }
             if (save.disabled) return event.preventDefault();
@@ -75,6 +75,7 @@
             try {
                 const response = await quasarrApiFetch(form.action + '/skip', {method: 'POST'});
                 if (response.ok) return location.assign('/skip-success');
+                if (response.status === 409) return location.replace('/');
                 showModal('Error', skip.dataset.skip);
             } catch {
                 showModal('Error', 'Quasarr did not answer');

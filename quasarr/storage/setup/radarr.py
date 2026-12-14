@@ -212,8 +212,8 @@ def _save_radarr_form(shared_state):
     """Handle form-encoded POST during the startup setup flow."""
     from quasarr.providers.html_templates import render_fail
 
-    url = request.forms.get("url", "")
-    api_key = request.forms.get("api_key", "")
+    url = request.forms.getunicode("url", "")
+    api_key = request.forms.getunicode("api_key", "")
     url, api_key, err = _normalize_inputs(url, api_key)
     if err:
         return render_fail(err)

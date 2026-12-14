@@ -263,7 +263,7 @@ def render_packages_content(downloads):
         queue_items = "".join(_render_queue_item(item) for item in quasarr_queue)
         queue_html = f"""
             <div class="section">
-                <h3>Downloading <span class="count">{len(quasarr_queue)}</span></h3>
+                <h3>Downloads in progress <span class="count">{len(quasarr_queue)}</span></h3>
                 <div class="packages-list">{queue_items}</div>
             </div>
         """

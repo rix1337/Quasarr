@@ -64,8 +64,8 @@ async function refreshSiteHealth() {
         document.body.appendChild(textarea);
         textarea.select();
         try {
-            document.execCommand('copy');
-            showCopied(button, callback);
+            if (document.execCommand('copy')) showCopied(button, callback);
+            else showModal('Error', 'Copy failed. Please copy manually.');
         } catch (e) {
             showModal('Error', 'Copy failed. Please copy manually.');
         }

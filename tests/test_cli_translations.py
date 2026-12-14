@@ -158,8 +158,9 @@ class LanguageTests(unittest.TestCase):
             ("America/Mexico_City", "es"),
         ):
             with self.subTest(zone=zone):
-                self.assertEqual(expected, i18n.resolve_language(None, zone))
-                self.assertEqual(expected, i18n.resolve_language("invalid", zone))
+                for unset in (None, "", "invalid"):
+                    self.assertEqual("en", i18n.resolve_language(unset, zone))
+                self.assertEqual(expected, i18n.resolve_language("auto", zone))
                 for code in ("en", *LANGUAGES):
                     self.assertEqual(
                         code, i18n.resolve_language(f" {code.upper()} ", zone)
@@ -186,7 +187,7 @@ class LanguageTests(unittest.TestCase):
         )
         self.assertIn("contient les deux caractères", debug.call_args.args[0])
 
-    def test_site_error_file_localizes_only_the_description(self):
+    def test_site_report_uses_original_message_across_locales(self):
         self.language("es")
         directory = self.enterContext(tempfile.TemporaryDirectory())
         handler = log.configure_error_log(directory)
@@ -196,7 +197,7 @@ class LanguageTests(unittest.TestCase):
         entry = json.loads(database.return_value.update_store.call_args_list[0].args[1])
         self.assertEqual("Missing credentials", entry["error"])
         line = log.error_log_path(directory).read_text(encoding="utf-8")
-        self.assertIn(" ERROR/XX session: Faltan las credenciales", line)
+        self.assertIn(" ERROR/XX session: Missing credentials", line)
 
     def test_cli_labels_and_action_ids(self):
         for code, menu, status in (
@@ -223,8 +224,12 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(status, cli_tester.download_status("Paused"))
                 self.assertEqual("custom", cli_tester.download_status("custom"))
 
-    def test_timezone_selects_cli_help(self):
+    def test_upgrading_with_only_a_timezone_keeps_english(self):
         self.language("")
+        self.assertEqual("Main Menu", i18n.translate("Main Menu"))
+
+    def test_timezone_selects_cli_help_when_requested(self):
+        self.language("auto")
         output = io.StringIO()
         with (
             patch("sys.argv", ["cli_tester.py", "--help"]),

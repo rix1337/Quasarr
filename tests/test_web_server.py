@@ -1,6 +1,7 @@
 import json
 import re
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from wsgiref.util import setup_testing_defaults
 
@@ -47,6 +48,29 @@ class WebServerTests(unittest.TestCase):
         self.assertEqual(self.call("/complete", "POST"), ("200", b"finished"))
         self.assertFalse(current.is_set())
         self.assertEqual(self.call("/complete"), ("200", b"main"))
+
+    def test_concurrent_setup_posts_cannot_save_twice(self):
+        stage = Bottle()
+        self.server.routes = (stage, Event(), True)
+        entered, release = Event(), Event()
+        saved = []
+
+        @stage.post("/save")
+        def save():
+            saved.append("submitted")
+            entered.set()
+            release.wait(3)
+            finish_setup_step()
+            return "ok"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.call, "/save", "POST")
+            self.assertTrue(entered.wait(2))
+            second = pool.submit(self.call, "/save", "POST")
+            release.set()
+            self.assertEqual(first.result()[0], "200")
+            self.assertEqual(second.result()[0], "503")
+        self.assertEqual(saved, ["submitted"])
 
     def test_skip_redirect_survives_transition_without_reopening_setup(self):
         stage = Bottle()

@@ -43,7 +43,7 @@ from quasarr.storage.setup.notifications import (
     save_notification_settings,
     send_notification_test,
 )
-from quasarr.storage.setup.path import path_config
+from quasarr.storage.setup.path import path_config, recover_api_key
 from quasarr.storage.setup.radarr import (
     delete_skip_radarr_preference,
     get_radarr_settings_data,
@@ -98,6 +98,7 @@ __all__ = [
     "jdownloader_config",
     "missing_arr_client_requirement",
     "path_config",
+    "recover_api_key",
     "radarr_config",
     "refresh_crypter_settings",
     "refresh_notification_settings",

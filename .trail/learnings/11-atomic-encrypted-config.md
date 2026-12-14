@@ -16,4 +16,4 @@ Why: Credentials must not appear as plain persistent values, and a process inter
 
 ## Watch out
 
-Callers see decrypted settings in memory; disk format remains encrypted for secrets and complete-file replacement is the persistence operation. A failed decrypt never overwrites ciphertext, and only an explicit integrity failure blocks startup.
+Callers see decrypted settings in memory; disk format remains encrypted for secrets and complete-file replacement is the persistence operation. A failed decrypt never overwrites ciphertext. In particular, generating a first API key requires an empty field. If a stored key is unreadable, keep it until the user restores the matching database or explicitly replaces the key. Remove the encryption padding before decoding UTF-8 so passwords keep their original characters and whitespace.

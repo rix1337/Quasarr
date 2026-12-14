@@ -76,6 +76,41 @@ class EditorBrowserTests(unittest.TestCase):
             0,
         )
 
+    def test_template_sharing_without_clipboard_access(self):
+        self.pending = 0
+        self.page.add_init_script(
+            "Object.defineProperty(navigator, 'clipboard', {value: undefined})"
+        )
+        site = dict(
+            kind="custom",
+            key="C1",
+            name="Example",
+            hostname="sample.invalid",
+            status="Working",
+            state="ok",
+            missing=[],
+        )
+        self.page.route(
+            "**/api/sites",
+            lambda r: r.fulfill(
+                json=dict(success=True, sites=[site], catalog=[], issue_count=0)
+            ),
+        )
+        self.page.route(
+            "**/api/custom-sources/c1/export",
+            lambda r: r.fulfill(json=dict(success=True, module="Sample <template>")),
+        )
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        self.page.locator("#site-C1 summary").click()
+        self.page.get_by_role("button", name="Compartir").click()
+        self.page.get_by_role("button", name="Seleccionar plantilla").click()
+        self.assertEqual(
+            self.page.evaluate("getSelection().toString()"), "Sample <template>"
+        )
+        self.assertIn("Copiar", self.page.locator("dialog [role=status]").inner_text())
+
     def test_sites_first_run_then_fix_login_and_metadata(self):
         self.pending = 0
         site = {
@@ -444,6 +479,41 @@ class EditorBrowserTests(unittest.TestCase):
         }""")
         self.page.locator("#packages-content").get_by_text("Updated").wait_for()
         self.assertEqual(len(calls), 1)
+
+    def test_package_status_and_delete_warning_match_the_selected_row(self):
+        self.pending = 1
+        self.render_fixture(
+            lambda: render_packages(
+                {
+                    "queue": [
+                        dict(
+                            filename="[CAPTCHA not solved!] Example",
+                            cat="movies",
+                            nzo_id="one",
+                        ),
+                        dict(
+                            filename="Example download",
+                            cat="movies",
+                            nzo_id="two",
+                            percentage=20,
+                        ),
+                    ]
+                },
+                None,
+            )
+        )
+        self.page.get_by_text("Descargando", exact=True).wait_for()
+        self.page.locator("#packages-content h3").filter(
+            has_text="Descargas en curso"
+        ).wait_for()
+        buttons = self.page.locator('[data-action="delete"]')
+        buttons.first.click()
+        self.page.locator(".modal-warning").filter(
+            has_text="cola de CAPTCHA"
+        ).wait_for()
+        self.page.get_by_role("button", name="Cancelar").click()
+        buttons.last.click()
+        self.assertNotIn("CAPTCHA", self.page.locator(".modal-warning").inner_text())
 
     def test_package_modal_and_live_badge_preserve_user_data(self):
         title = 'Example "A" & <b>sample</b>'

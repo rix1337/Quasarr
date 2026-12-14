@@ -61,7 +61,11 @@ def set_files(config_path):
 def generate_api_key():
     api_key = os.urandom(32).hex()
     Config("API").save("key", api_key)
-    info(translate('API Key replaced with: "{api_key}!"', api_key=api_key))
+    info(
+        translate(
+            "Generated a new API key. You can find it under Settings in the web UI."
+        )
+    )
     return api_key
 
 

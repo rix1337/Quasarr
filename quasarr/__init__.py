@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from quasarr.api import get_api
 from quasarr.constants import FALLBACK_USER_AGENT
 from quasarr.i18n import LogMessage, translate
-from quasarr.providers import shared_state, version, web_server
+from quasarr.providers import auth, shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
     clear_all_hostname_issues,
     record_configured_hostnames,
@@ -61,6 +61,7 @@ from quasarr.storage.setup import (
     jdownloader_config,
     path_config,
     radarr_config,
+    recover_api_key,
     select_arr_client_config,
     sonarr_config,
     split_arr_required_sites,
@@ -181,6 +182,13 @@ def run():
         Config.prune_unsupported_keys(shared_state.values["configfile"])
         shared_state.update("config", Config)
         shared_state.update("database", DataBase)
+        auth.initialize_browser_actions()
+        # The first Sites page already uses the authenticated API.
+        api = Config("API")
+        if not api.has_stored_value("key"):
+            shared_state.generate_api_key()
+        elif not api.get("key"):
+            recover_api_key(shared_state)
         StatsHelper(shared_state).prune()
         supported_hostnames = extract_allowed_keys(Config._DEFAULT_CONFIG, "Hostnames")
         shared_state.update("sites", [key.upper() for key in supported_hostnames])
@@ -336,11 +344,6 @@ def run():
         initialize_notification_settings(shared_state)
         initialize_timeout_slow_mode_settings(shared_state)
         initialize_crypter_settings(shared_state)
-
-        api_key = Config("API").get("key")
-        if not api_key:
-            api_key = shared_state.generate_api_key()
-            info(translate("API-Key generated: <g>{api_key}</g>", api_key=api_key))
 
         print(
             translate(

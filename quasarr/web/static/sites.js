@@ -177,7 +177,7 @@
     var done = busyButton(button, 'Resetting…');
     api('/api/sites/' + encodeURIComponent(site.key.toLowerCase()) + '/template', undefined, 'DELETE').then(function(data) {
       done();
-      if (data.success) load(); else alert(data.error);
+      if (data.success) load(); else showModal('Error', data.error);
     });
   }
   function closeForms(row) { row.querySelectorAll('.inline-form').forEach(function(form) { form.remove(); }); }
@@ -230,7 +230,7 @@
       : uiText('Remove {name}? Releases already sent to your apps still download.', {name: site.name + ' (' + site.hostname + ')'});
     if (!confirm(question)) return;
     api('/api/sites/' + encodeURIComponent(site.key.toLowerCase()), undefined, 'DELETE').then(function(data) {
-      if (data.success) load(); else alert(data.error);
+      if (data.success) load(); else showModal('Error', data.error);
     });
   }
   function share(site, button) {
@@ -241,17 +241,31 @@
       var content = document.getElementById('global-modal-content');
       content.textContent = '';
       if (data.success) {
-        content.appendChild(el('p', {text: 'Your site as a template, without its hostname. Others can import it in their own setup under Set it up yourself.'}));
-        content.appendChild(el('p', {text: 'If it runs stable for you, please share it with the community: save it as a new file in quasarr/search/sources/templates/, named after a free two-letter key such as xy.py, and open a pull request. Then everyone gets the site built in.'}));
-        content.appendChild(el('pre', {text: data.module}));
-        var copy = el('button', {type: 'button', className: 'btn-primary', text: 'Copy'});
-        copy.onclick = function() { navigator.clipboard.writeText(data.module).then(function() { copy.textContent = 'Copied'; }); };
+        content.append(uiMessage('This template leaves out your site address. To use it elsewhere, open the editor, choose “Import a template someone shared” and paste the text below.'));
+        const source = el('pre', {text: data.module, tabIndex: 0});
+        const feedback = el('p', {role: 'status'});
+        content.append(source, feedback);
+        const copy = el('button', {type: 'button', className: 'btn-primary', text: navigator.clipboard ? 'Copy' : 'Select template'});
+        copy.onclick = async function() {
+          if (!navigator.clipboard) {
+            source.focus();
+            window.getSelection().selectAllChildren(source);
+            setMessage(feedback, 'Template selected. Use your browser’s Copy command.');
+            return;
+          }
+          try {
+            await navigator.clipboard.writeText(data.module);
+            setMessage(feedback, 'Copied');
+          } catch {
+            setMessage(feedback, 'Copy failed. Please copy manually.');
+          }
+        };
         var buttons = document.getElementById('global-modal-buttons');
         buttons.insertBefore(copy, buttons.firstChild);
       } else {
         content.appendChild(el('p', {text: 'Sharing needs a working feed and search. Quasarr found:'}));
         content.appendChild(el('ul', {}, (data.problems || [data.error || 'The check failed.']).map(function(problem) {
-          return el('li', {text: problem});
+          return el('li', {}, [uiMessage(problem)]);
         })));
       }
     });
@@ -467,7 +481,7 @@
     var button = $('finish');
     var done = busyButton(button, 'Starting…');
     api('/api/sites/finish-setup', {}).then(function(data) {
-      if (!data.success) { done(); alert(data.error); return; }
+      if (!data.success) { done(); showModal('Error', data.error); return; }
       button.textContent = 'Quasarr is starting…';
       (function wait(attempt) {
         setTimeout(function() {

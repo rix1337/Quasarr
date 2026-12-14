@@ -32,6 +32,6 @@ def render_login(next_url, error, version):
                 </form>
             </div>
         </div>
-        <footer>Quasarr v.{escape(version)}</footer>
+        <footer>Quasarr v{escape(version)}</footer>
     </body>
     </html>'''
