@@ -14,6 +14,7 @@ from bottle import Bottle
 
 import quasarr.downloads as downloads
 from quasarr.providers import shared_state
+from quasarr.providers.auth import browser_action_token
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
 
@@ -55,8 +56,7 @@ class BypassSubmitTests(unittest.TestCase):
             "http://q.invalid/captcha/bypass-submit",
             files={
                 "package_id": (None, PACKAGE),
-                "title": (None, TITLE),
-                "password": (None, ""),
+                "csrf": (None, browser_action_token()),
                 "links": (None, "https://hoster.invalid/file/1"),
             },
         ).prepare()

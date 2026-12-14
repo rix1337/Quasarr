@@ -22,9 +22,7 @@ from quasarr.constants import (
 from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
-    render_button,
     render_fail,
-    render_form,
     render_success,
 )
 from quasarr.providers.log import info
@@ -41,6 +39,7 @@ from quasarr.storage.setup.common import (
 )
 from quasarr.storage.setup.flaresolverr import save_flaresolverr_url
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.setup import credentials_page
 
 _CATEGORY_CHIP_ORDER = (
     (SEARCH_CAT_MOVIES, "MOVIES", "Movies"),
@@ -236,123 +235,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
             source_meta.get("requires_flaresolverr") and not flaresolverr_url
         )
 
-        flaresolverr_section = ""
-        if is_missing_flaresolverr:
-            flaresolverr_section = """
-             <div style="margin-bottom: 1.5rem; padding: 1rem; background: #fff3cd; border: 1px solid #ffeeba; border-radius: 0.5rem;">
-                <h4 style="margin-top:0; font-size:1rem; color:#856404;">⚠️ flaresolverr-next Required</h4>
-                <p style="font-size:0.875rem; margin-bottom:0.5rem; color:#856404;">
-                    This site requires flaresolverr-next. Please configure it below before checking credentials.
-                </p>
-                <form action="/api/flaresolverr_inline" method="post" onsubmit="return handleFlareSolverrSubmit(this)">
-                    <div style="display:flex; gap:0.5rem;">
-                        <input type="text" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" style="flex:1; margin-bottom:0;">
-                        <button type="submit" class="btn-secondary" id="fsSubmitBtn" style="margin-top:0;">Save URL</button>
-                    </div>
-                </form>
-             </div>
-             <script>
-             function handleFlareSolverrSubmit(form) {{
-                 var btn = document.getElementById('fsSubmitBtn');
-                 if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-                 return true;
-             }}
-             </script>
-             """
-
-        disabled_attr = "disabled" if is_missing_flaresolverr else ""
-
-        credentials_inputs = f"""
-        <span>If required register account at: <a href="https://{domain}">{domain}</a>!</span><br><br>
-        <label for="user">Login</label>
-        <input type="text" id="user" name="user" placeholder="User" autocorrect="off" {disabled_attr}><br>
-
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" placeholder="Password" {disabled_attr}><br>
-        """
-
-        form_html = f"""
-        <style>
-            .button-row {{
-                display: flex;
-                gap: 0.75rem;
-                justify-content: center;
-                flex-wrap: wrap;
-                margin-top: 1rem;
-            }}
-            .btn-warning {{
-                background-color: #ffc107;
-                color: #212529;
-                border: 1.5px solid #d39e00;
-                padding: 0.5rem 1rem;
-                font-size: 1rem;
-                border-radius: 0.5rem;
-                font-weight: 500;
-                cursor: pointer;
-            }}
-            .btn-warning:hover {{
-                background-color: #e0a800;
-                border-color: #c69500;
-            }}
-        </style>
-        {flaresolverr_section}
-        <form id="credentialsForm" action="/api/credentials/{shorthand}" method="post" onsubmit="return handleSubmit(this)">
-            {credentials_inputs}
-            <div class="button-row">
-                {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
-                <button type="button" class="btn-warning" id="skipBtn" onclick="skipLogin()">Skip for now</button>
-            </div>
-        </form>
-        <p style="font-size:0.875rem; color:var(--secondary, #6c757d); margin-top:1rem;">
-            Skipping will allow Quasarr to start, but this site won't work until credentials are provided.
-        </p>
-        <script>
-        var formSubmitted = false;
-        var isMissingFlaresolverr = {"true" if is_missing_flaresolverr else "false"};
-
-        function handleSubmit(form) {{
-            if (isMissingFlaresolverr) {{
-                showModal('flaresolverr-next Required', 'You must configure flaresolverr-next below or skip login for this site.');
-                return false;
-            }}
-
-            if (formSubmitted) return false;
-            formSubmitted = true;
-            var btn = document.getElementById('submitBtn');
-            if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-            document.getElementById('skipBtn').disabled = true;
-            return true;
-        }}
-        function skipLogin() {{
-            if (formSubmitted) return;
-            formSubmitted = true;
-            var skipBtn = document.getElementById('skipBtn');
-            var submitBtn = document.getElementById('submitBtn');
-            if (skipBtn) {{ skipBtn.disabled = true; skipBtn.textContent = 'Skipping...'; }}
-            if (submitBtn) {{ submitBtn.disabled = true; }}
-
-            quasarrApiFetch('/api/credentials/{shorthand}/skip', {{ method: 'POST' }})
-            .then(response => {{
-                if (response.ok) {{
-                    window.location.href = '/skip-success';
-                }} else {{
-                    showModal('Error', 'Failed to skip login');
-                    formSubmitted = false;
-                    if (skipBtn) {{ skipBtn.disabled = false; skipBtn.textContent = 'Skip for now'; }}
-                    if (submitBtn) {{ submitBtn.disabled = false; }}
-                }}
-            }})
-            .catch(error => {{
-                showModal('Error', 'Error: ' + error.message);
-                formSubmitted = false;
-                if (skipBtn) {{ skipBtn.disabled = false; skipBtn.textContent = 'Skip for now'; }}
-                if (submitBtn) {{ submitBtn.disabled = false; }}
-            }});
-        }}
-        </script>
-        """
-
-        return render_form(f"Set User and Password for {shorthand}", form_html)
+        return credentials_page(shorthand, domain, is_missing_flaresolverr)
 
     @app.get("/skip-success")
     def skip_success():
@@ -396,7 +279,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
 
             if sh_lower == "al":
                 error_message = (
-                    "User and Password wrong or empty.<br><br>"
+                    "User and Password wrong or empty. "
                     "Or if you skipped Flaresolverr setup earlier, "
                     "you must chose to skip login for this site, "
                     "set up flaresolverr-next in the UI and then restart Quasarr!"

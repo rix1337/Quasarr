@@ -4,15 +4,17 @@ import json
 import sys
 import unittest
 import zlib
-from base64 import urlsafe_b64encode
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from io import BytesIO
 from unittest.mock import MagicMock, patch
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from bottle import Bottle
+from bs4 import BeautifulSoup
 
 from quasarr.api.captcha import setup_captcha_routes
 from quasarr.providers import shared_state
+from quasarr.providers.auth import browser_action_token
 
 
 class FakeProtectedDb:
@@ -161,6 +163,52 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         self.assertTrue(status.startswith("30"))
         self.assertIn("/captcha/he?data=", headers["Location"])
 
+    def test_queue_redirect_contains_only_the_identifier_and_page_uses_saved_package(
+        self,
+    ):
+        title = "Example </script><b>title</b>"
+        key, record = build_package(
+            "current", "https://demo.invalid/item", "filecrypt", "private"
+        )
+        package = (key, json.dumps({**json.loads(record), "title": title}))
+        other = build_package(
+            "next", "https://other.invalid/example", "filecrypt", "other-secret"
+        )
+        app = self._serve([package, other])
+        _, headers, _ = self._request(app, "/captcha")
+        query = parse_qs(urlsplit(headers["Location"]).query)
+        self.assertEqual(
+            json.loads(urlsafe_b64decode(query["data"][0])), {"package_id": key}
+        )
+        stale = build_package(key, "https://stale.invalid/item", "filecrypt")
+        _, headers, body = self._request(
+            app, "/captcha/filecrypt", f"data={encode_data_param(stale)}"
+        )
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        page = BeautifulSoup(body, "html.parser")
+        self.assertEqual(page.select_one(".challenge-main h3").text, title)
+        self.assertIsNone(page.select_one(".challenge-main h3 b"))
+        self.assertNotIn("other-secret", body)
+        self.assertNotIn("stale.invalid", body)
+        self.assertIn(
+            "https://demo.invalid/item?",
+            page.select_one("#open-provider")["data-destination"],
+        )
+        self.assertEqual(
+            page.select_one("#waiting-packages a")["href"], "/captcha?package_id=next"
+        )
+
+    def test_manual_submission_requires_a_browser_token(self):
+        package = build_package("current", "https://demo.invalid/item", "filecrypt")
+        app = self._serve([package])
+        status, _, _ = self._post_form(
+            app,
+            "/captcha/bypass-submit",
+            {"package_id": "current", "links": "https://demo.invalid/link"},
+        )
+        self.assertEqual(status, "403 Forbidden")
+
     def test_filecrypt_page_renders_standard_userscript_section(self):
         package = build_package(
             "pkg-fc",
@@ -174,7 +222,8 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
 
         self.assertEqual("200 OK", status)
-        self.assertIn("Open FileCrypt & Get Download Links", body)
+        button = BeautifulSoup(body, "html.parser").select_one("#open-provider")
+        self.assertEqual(button.get_text(strip=True), "Open FileCrypt")
         self.assertIn("/captcha/filecrypt.user.js", body)
         self.assertIn("abc.html?transfer_url=", body)
 
@@ -191,7 +240,10 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
 
         self.assertEqual("200 OK", status)
-        self.assertIn("abc.html?mirror=2&transfer_url=", body)
+        destination = BeautifulSoup(body, "html.parser").select_one("#open-provider")[
+            "data-destination"
+        ]
+        self.assertIn("abc.html?mirror=2&transfer_url=", destination)
         self.assertNotIn("mirror=2?transfer_url=", body)
 
     def test_keeplinks_page_still_renders_standard_userscript_section(self):
@@ -205,7 +257,8 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
 
         self.assertEqual("200 OK", status)
-        self.assertIn("Open KeepLinks & Get Download Links", body)
+        button = BeautifulSoup(body, "html.parser").select_one("#open-provider")
+        self.assertEqual(button.get_text(strip=True), "Open KeepLinks")
         self.assertIn("/captcha/keeplinks.user.js", body)
         self.assertIn("quick-transfer", body)
 
@@ -220,7 +273,8 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
 
         self.assertEqual("200 OK", status)
-        self.assertIn("Open HE & Get Download Links", body)
+        button = BeautifulSoup(body, "html.parser").select_one("#open-provider")
+        self.assertEqual(button.get_text(strip=True), "Open HE")
         self.assertIn("/captcha/he.user.js", body)
         self.assertIn("quick-transfer", body)
 
@@ -235,7 +289,8 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
 
         self.assertEqual("200 OK", status)
-        self.assertIn("Open HE & Get Download Links", body)
+        button = BeautifulSoup(body, "html.parser").select_one("#open-provider")
+        self.assertEqual(button.get_text(strip=True), "Open HE")
 
     def test_he_userscript_uses_configured_hostname(self):
         package = build_package(
@@ -523,6 +578,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
                 "/captcha/bypass-submit",
                 {
                     "package_id": "pkg-hide",
+                    "csrf": browser_action_token(),
                     "title": "Synthetic.Release.2024.German.1080p.WEB.H264-GRP",
                     "links": "https://hoster.invalid/file/synthetic",
                 },

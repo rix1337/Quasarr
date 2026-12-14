@@ -3,8 +3,6 @@
 from functools import cache
 from pathlib import Path
 
-from quasarr.providers import shared_state
-
 _DIRECTORY = Path(__file__).with_name("userscripts")
 SCRIPTS = {
     "filecrypt": (),
@@ -25,10 +23,8 @@ def _read(name):
     return header + marker, body
 
 
-def render_userscript(name):
-    fields = SCRIPTS[name]
+def render_userscript(name, metadata):
     header, body = _read(name)
-    if fields:
-        config = shared_state.values["config"]("Hostnames")
-        header = header.format(**{key: config.get(key) for key in fields})
+    if metadata:
+        header = header.format(**metadata)
     return header + body

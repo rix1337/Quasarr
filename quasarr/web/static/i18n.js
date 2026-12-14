@@ -31,7 +31,7 @@
     const originals = new WeakMap();
     let language = 'en';
     const skip = 'script,style,pre,code,textarea,iframe,[translate=no],.package-name,.modal-package-name,.site-title,.site-host,#download-release,#w-device,option:not([value]),[contenteditable]';
-    const copy = '[data-message],.site-status,.chip,.form-note,.summary-line,.timeout-slow-mode-value,#jd-status,#global-modal-title,#global-modal-content,.modal-warning,.category-mirrors,.summary dd[data-option],button,summary,h1,h2,h3,h4,label,p,a,dt,legend,th,option,small,strong,b,.note,.hint,.action-label,.status-pill,.notification-toggle-header,.notification-toggle-label,.alert,.slow-warning,.empty-state,.modal-title,.modal-content,.wizard-lead,.feed-row > span,.notification-status,.stat-subtitle,.field-name,.preview-bar span,.alert span,.stats-container,.summary dd[data-label],.summary dd[data-feed],.preview-bar,.site-actions,.sites-lead,.sample-row span,[data-ui]';
+    const copy = '[data-message],.site-status,.chip,.form-note,.summary-line,.timeout-slow-mode-value,#global-modal-title,#global-modal-content,.modal-warning,.category-mirrors,.summary dd[data-option],button,summary,h1,h2,h3,h4,label,p,a,dt,legend,th,option,small,strong,b,.note,.hint,.action-label,.status-line,.notification-toggle-header,.notification-toggle-label,.alert,.slow-warning,.empty-state,.modal-title,.modal-content,.wizard-lead,.feed-row > span,.stat-subtitle,.field-name,.preview-bar span,.alert span,.stats-container,.summary dd[data-label],.summary dd[data-feed],.preview-bar,.site-actions,.sites-lead,.sample-row span,[data-ui]';
     function translate(value) {
         const text = value.trim().replace(/\s+/g,' ');
         if (!text || language === 'en') return value;

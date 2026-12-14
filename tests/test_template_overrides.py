@@ -155,7 +155,7 @@ class OverrideTests(unittest.TestCase):
         with (
             patch.object(site_editor, "Config"),
             patch(
-                "quasarr.storage.setup.custom_sources.render_form",
+                "quasarr.web.editor.render_form",
                 side_effect=lambda _title, body, _extra: body,
             ),
         ):

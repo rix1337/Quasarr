@@ -1,0 +1,51 @@
+(() => {
+    const result = document.querySelector('[data-clear]');
+    if (result?.dataset.clear) localStorage.removeItem('captcha_attempts_' + result.dataset.clear);
+
+    const hint = document.getElementById('sponsors-hint');
+    if (hint) {
+        setMessage(hint.querySelector('span'), 'Manual CAPTCHAs today: {today}. Last 30 days: {month}, roughly {minutes} minutes.', hint.dataset);
+        hint.hidden = localStorage.getItem('sponsorsHintHidden') === new Date().toDateString();
+        hint.querySelector('button').onclick = () => {
+            localStorage.setItem('sponsorsHintHidden', new Date().toDateString());
+            hint.hidden = true;
+        };
+    }
+
+    const challenge = document.querySelector('.challenge');
+    if (!challenge) return;
+    const guide = document.getElementById('setup-guide');
+    const ready = document.getElementById('script-ready');
+    const open = document.getElementById('open-provider');
+    const manual = document.getElementById('bypass-form');
+    const submit = manual.querySelector('[type=submit]');
+    const attempts = 'captcha_attempts_' + challenge.dataset.package;
+    const warning = document.getElementById('failed-attempts-warning');
+
+    function refresh() {
+        ready.checked = localStorage.getItem(challenge.dataset.guide) === 'true';
+        guide.open = !ready.checked;
+        open.disabled = !ready.checked;
+        submit.disabled = false;
+        warning.hidden = Number(localStorage.getItem(attempts)) < 2;
+    }
+    function recordAttempt() {
+        localStorage.setItem(attempts, String(Number(localStorage.getItem(attempts)) + 1));
+    }
+    ready.onchange = () => {
+        open.disabled = !ready.checked;
+        if (!ready.checked) localStorage.removeItem(challenge.dataset.guide);
+    };
+    open.onclick = () => {
+        localStorage.setItem(challenge.dataset.guide, 'true');
+        recordAttempt();
+        open.disabled = true;
+        location.assign(open.dataset.destination);
+    };
+    manual.onsubmit = event => {
+        if (submit.disabled) return event.preventDefault();
+        submit.disabled = true;
+        recordAttempt();
+    };
+    window.addEventListener('pageshow', refresh);
+})();

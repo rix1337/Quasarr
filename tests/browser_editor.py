@@ -8,12 +8,13 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from test_custom_source import make_definition
 
-from quasarr.api.packages import _render_queue_item
-from quasarr.api.statistics.chart import render_history_charts
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.search.sources.templates import get_template_keys
 from quasarr.storage.setup.custom_sources import custom_source_wizard_page
 from quasarr.storage.setup.site_editor import _changed_parts
+from quasarr.web import captcha, setup
+from quasarr.web.packages import _render_queue_item
+from quasarr.web.statistics import render_history_charts
 
 
 class EditorBrowserTests(unittest.TestCase):
@@ -39,6 +40,117 @@ class EditorBrowserTests(unittest.TestCase):
         if path.endswith("/template/changes"):
             return route.fulfill(json={"success": True, "changed": []})
         return route.abort()
+
+    def select_language(self, code):
+        menu = self.page.locator(".menu-toggle")
+        if menu.is_visible():
+            menu.click()
+        self.page.select_option("#ui-language", code)
+        if menu.is_visible():
+            menu.click()
+
+    def render_fixture(self, render):
+        with (
+            patch(
+                "quasarr.providers.html_templates.Config",
+                return_value={"key": "fixture"},
+            ),
+            patch(
+                "quasarr.providers.html_templates.is_auth_enabled", return_value=False
+            ),
+        ):
+            self.html = render()
+        self.page.goto("https://ui.invalid/")
+        self.page.locator("html[lang=es]").wait_for()
+        self.assertEqual(
+            self.page.locator(
+                'script:not([src]):not([type="application/json"]), [onclick], [onsubmit], [style]'
+            ).count(),
+            0,
+        )
+
+    def test_mobile_navigation_and_arriving_captcha(self):
+        self.pending = 0
+        self.render_fixture(captcha.empty)
+        menu = self.page.locator(".menu-toggle")
+        self.assertTrue(self.page.locator("#queue-empty").is_visible())
+        menu.click()
+        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 6)
+        self.page.keyboard.press("Escape")
+        self.assertTrue(self.page.locator(".primary-nav").is_hidden())
+        self.assertTrue(menu.evaluate("(el) => el === document.activeElement"))
+        self.pending = 3
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.page.locator("#queue-arrived a").wait_for()
+        self.assertEqual(
+            self.page.locator(".queue-shortcut").get_attribute("href"), "/captcha"
+        )
+        self.assertEqual(
+            self.page.locator(".queue-shortcut .captcha-count").inner_text(), "3"
+        )
+        self.page.set_viewport_size({"width": 1200, "height": 800})
+        self.assertTrue(menu.is_hidden())
+        self.assertEqual(self.page.locator("#captcha-badge").inner_text(), "3")
+        self.assertTrue(self.page.locator(".primary-nav").is_visible())
+
+    def test_challenge_installation_queue_and_manual_submission(self):
+        self.pending = 2
+        self.render_fixture(
+            lambda: captcha.challenge(
+                "filecrypt",
+                "abc",
+                "Music",
+                "https://demo.invalid/step",
+                None,
+                [("abc", "Music"), ("next", "Example")],
+                "",
+                csrf="example",
+            )
+        )
+        self.assertEqual(self.page.locator(".challenge-main h3").inner_text(), "Music")
+        button = self.page.locator("#open-provider")
+        self.assertTrue(button.is_disabled())
+        self.assertEqual(button.inner_text().strip(), "Abrir FileCrypt")
+        self.page.locator("#setup-guide summary").click()
+        self.page.locator("#script-ready").check()
+        self.assertTrue(button.is_enabled())
+        self.page.route(
+            "https://demo.invalid/step", lambda r: r.fulfill(body="Example")
+        )
+        button.click()
+        self.page.wait_for_url("https://demo.invalid/step")
+        self.page.go_back()
+        self.page.locator("#open-provider:enabled").wait_for()
+        self.assertFalse(self.page.locator("#setup-guide").evaluate("el => el.open"))
+        self.page.locator(".queue-meta a").click()
+        self.assertEqual(
+            self.page.locator("#waiting-packages a").get_attribute("href"),
+            "/captcha?package_id=next",
+        )
+        self.page.locator("#manualSubmitDetails summary").click()
+        self.page.fill("#links-input", "https://demo.invalid/file")
+        self.page.route("**/captcha/bypass-submit", lambda r: r.fulfill(body="Example"))
+        with self.page.expect_request("**/captcha/bypass-submit") as sent:
+            self.page.locator("#bypass-form button").click()
+        self.assertEqual(sent.value.method, "POST")
+        for value in ("abc", "example", "https://demo.invalid/file"):
+            self.assertIn(value, sent.value.post_data)
+
+    def test_setup_verifies_and_invalidates_changed_credentials(self):
+        self.pending = 0
+        self.render_fixture(setup.device_page)
+        self.page.route(
+            "**/api/verify_jdownloader",
+            lambda r: r.fulfill(json={"success": True, "devices": ["Studio"]}),
+        )
+        self.page.fill("#user", "example")
+        self.page.fill("#pass", "fixture")
+        self.page.click("#verifyButton")
+        self.page.locator("#deviceForm").wait_for()
+        self.assertEqual(self.page.input_value("#device"), "Studio")
+        self.page.fill("#user", "different")
+        self.assertTrue(self.page.locator("#deviceForm").is_hidden())
+        self.assertTrue(self.page.locator("#verifyButton").is_enabled())
 
     def test_chart_details_are_text_and_legends_are_independent(self):
         name = "</script><b>Sample</b>" + "x" * 100
@@ -99,8 +211,10 @@ class EditorBrowserTests(unittest.TestCase):
                 f'<div id="packages-content">{card}</div><script src="/static/packages.js"></script>'
             )
         self.page.goto("https://ui.invalid/")
-        self.page.locator("#captcha-badge").wait_for()
-        self.assertEqual(self.page.locator("#captcha-badge").inner_text(), "2")
+        self.page.locator(".queue-shortcut .captcha-count").wait_for()
+        self.assertEqual(
+            self.page.locator(".queue-shortcut .captcha-count").inner_text(), "2"
+        )
         self.page.locator('[data-action="info"]').click()
         modal = self.page.locator("#global-modal-content")
         modal.wait_for(state="visible")
@@ -115,13 +229,15 @@ class EditorBrowserTests(unittest.TestCase):
             ("es", "Resultados: 7"),
             ("en", "Results found: 7"),
         ):
-            self.page.select_option("#ui-language", code)
+            self.page.keyboard.press("Escape")
+            self.select_language(code)
+            self.page.locator('[data-action="info"]').click()
             self.page.get_by_text(expected, exact=True).wait_for()
             self.assertIn(title, modal.inner_text())
             self.assertEqual(modal.locator("b").count(), 0)
         self.pending = 0
         self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        self.page.locator("#captcha-badge").wait_for(state="hidden")
+        self.page.locator(".queue-shortcut .captcha-count").wait_for(state="hidden")
         self.assertTrue(modal.is_visible())
 
     def review(self):
@@ -218,7 +334,7 @@ class EditorBrowserTests(unittest.TestCase):
             ("es", "Probar búsqueda", "Falta el enlace"),
             ("en", "Test search", "link not found"),
         ):
-            self.page.select_option("#ui-language", code)
+            self.select_language(code)
             self.page.locator(f"html[lang={code}]").wait_for()
             self.assertEqual(self.page.inner_text("#search-test"), label)
             cells = self.page.locator("#search-results td")

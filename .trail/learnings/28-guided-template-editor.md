@@ -7,6 +7,7 @@ touches:
   - quasarr/storage/setup/site_editor.py
   - quasarr/api/config/custom_sources.py
   - quasarr/providers/html_templates.py
+  - quasarr/web/editor.py
   - quasarr/web/static/editor.js
   - quasarr/web/static/search-guide.js
   - quasarr/search/sources/helpers/custom_suggest.py
@@ -57,7 +58,7 @@ Changing the site invalidates all evidence. Changing a listing invalidates its d
 
 1. Keep Bottle and current routes. Improve labels, recovery and review in place. Separate copy changes from request or extraction changes so each can be reverted independently.
 2. Extract shared CSS and ordinary JavaScript into bundled local files one screen at a time. Start with a simple read-only view. Check authentication, relative URLs, offline startup and standalone packaging. Keep preview content isolated and generated userscripts untouched.
-3. Pilot autoescaped Jinja2 for a small shared layout and outcome component. Keep script-safe JSON serialization. Compare rendered forms, submission payloads and navigation before moving the wizard. Use native JavaScript for picking and draft state. Consider locally bundled HTMX only for simple independent fragments if it removes code. No frontend build service.
+3. Keep configuration and queue reads in controllers. Pass explicit values to views and escape them for their output context. Browser code uses local scripts, inert JSON and DOM nodes. This lets a draft survive a language change and keeps titles and site data out of executable markup. The package refresh route still serves the same fragment as the initial page because clients expect HTML.
 4. Leave package polling cadence unchanged until reading package state is separated from automatic cleanup and startup. Otherwise hiding a tab could change automation.
 
 ## Watch out

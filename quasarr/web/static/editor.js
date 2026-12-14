@@ -43,6 +43,9 @@
       else if (key.slice(0, 2) === 'on') node.addEventListener(key.slice(2), value);
       else node.setAttribute(key, value);
     });
+    if (node.dataset.field && config.colors[node.dataset.field]) {
+      node.style.setProperty('--part', config.colors[node.dataset.field]);
+    }
     (children || []).forEach(function(child) {
       node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
     });
@@ -663,7 +666,7 @@
   var importBox = $('import-box');
   var importButton = el('button', {type: 'button', className: 'btn-primary', id: 'import-apply', text: 'Import'});
   $('import-open').onclick = function() {
-    showModal('Import a template', '', '<button type="button" class="btn-secondary" onclick="closeModal()">Close</button>');
+    showModal('Import a template', '');
     importBox.hidden = false;
     $('global-modal-content').appendChild(importBox);
     // Import sits next to Close, as the dialog's main action
@@ -969,7 +972,7 @@
     var table = el('table');
     var head = el('tr');
     columns.forEach(function(column) {
-      head.appendChild(el('th', {scope: 'col', text: column.label, className: column.field ? 'col-' + column.field : ''}));
+      head.appendChild(el('th', {scope: 'col', text: column.label, 'data-field': column.field || ''}));
     });
     table.appendChild(el('thead', {}, [head]));
     var body = el('tbody');
@@ -977,7 +980,7 @@
       var tr = el('tr', {className: row.skipped ? 'skipped' : ''});
       columns.forEach(function(column) {
         var value = column.value(row);
-        var cell = el('td', {className: column.field ? 'col-' + column.field : ''});
+        var cell = el('td', {'data-field': column.field || ''});
         if (column.message && value) cell.appendChild(uiMessage(value));
         else {
           cell.translate = false;

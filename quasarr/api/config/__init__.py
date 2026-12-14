@@ -9,6 +9,7 @@ import time
 from bottle import request, response
 
 from quasarr.api.config.custom_sources import setup_custom_source_routes
+from quasarr.api.config.pages import categories_ui
 from quasarr.i18n import translate
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info
@@ -42,7 +43,6 @@ from quasarr.storage.setup import (
 )
 from quasarr.storage.setup.custom_sources import setup_custom_source_pages
 from quasarr.storage.setup.sites import setup_site_routes, sites_page
-from quasarr.web.categories import categories_ui
 
 
 def setup_config(app, shared_state):

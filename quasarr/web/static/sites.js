@@ -40,8 +40,8 @@
     if (about.language) {
       var language = el('span', {className: 'chip'});
       // Windows draws no flag emoji; the SVGs are Quasarr's own constants
-      var flag = windows && config.flags[about.lang] ? el('span', {className: 'flag'}) : null;
-      if (flag) flag.innerHTML = config.flags[about.lang];
+      var flag = windows && document.getElementById('flag-' + about.lang);
+      if (flag) flag = flag.content.firstElementChild.cloneNode(true);
       language.appendChild(flag || document.createTextNode(about.flag ? about.flag + ' ' : ''));
       language.appendChild(document.createTextNode((flag ? ' ' : '') + about.language));
       list.appendChild(language);
@@ -213,8 +213,7 @@
     var done = busyButton(button, 'Checking…');
     api('/api/custom-sources/' + encodeURIComponent(site.key.toLowerCase()) + '/export').then(function(data) {
       done();
-      showModal('Share as a template', '', null);
-      document.querySelector('#global-modal-overlay .status-modal').classList.add('share-modal');
+      showModal('Share as a template', '').classList.add('share-modal');
       var content = document.getElementById('global-modal-content');
       content.textContent = '';
       if (data.success) {

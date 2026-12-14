@@ -10,7 +10,6 @@ from quasarr.constants import FALLBACK_USER_AGENT
 from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
-    render_button,
     render_fail,
     render_form,
 )
@@ -23,6 +22,7 @@ from quasarr.storage.setup.common import (
     setup_auth,
 )
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.setup import flaresolverr_form
 
 
 def save_flaresolverr_url(shared_state, is_setup=False):
@@ -95,108 +95,7 @@ def flaresolverr_form_html(shared_state, is_setup=False):
     is_skipped = skip_db.retrieve("skipped")
     current_url = Config("FlareSolverr").get("url") or ""
 
-    skip_indicator = ""
-    if is_skipped and not is_setup:
-        skip_indicator = """
-        <div class="skip-indicator" style="margin-bottom:1rem; padding:0.75rem; background:var(--code-bg, #f8f9fa); border-radius:0.25rem; font-size:0.875rem;">
-            <span style="color:#dc3545;">⚠️ flaresolverr-next setup was skipped</span>
-            <p style="margin:0.5rem 0 0 0; font-size:0.75rem; color:var(--secondary, #6c757d);">
-                Some sites (like AL) won't work until flaresolverr-next is configured.
-            </p>
-        </div>
-        """
-
-    form_content = f'''
-    {skip_indicator}
-    <span><a href="https://github.com/rix1337/flaresolverr-next" target="_blank">flaresolverr-next</a>
-    must be running and reachable to Quasarr for some sites to work.</span><br><br>
-    <label for="url">flaresolverr-next URL</label>
-    <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" value="{current_url}"><br>
-    '''
-
-    buttons = render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})
-    extra_js = ""
-
-    if is_setup:
-        buttons += ' <button type="button" class="btn-warning" id="skipBtn" onclick="skipFlaresolverr()">Skip for now</button>'
-        extra_js = """
-        function skipFlaresolverr() {
-            if (formSubmitted) return;
-            formSubmitted = true;
-            var skipBtn = document.getElementById('skipBtn');
-            var submitBtn = document.getElementById('submitBtn');
-            if (skipBtn) { skipBtn.disabled = true; skipBtn.textContent = 'Skipping...'; }
-            if (submitBtn) { submitBtn.disabled = true; }
-
-            quasarrApiFetch('/api/flaresolverr/skip', { method: 'POST' })
-            .then(response => {
-                if (response.ok) {
-                    window.location.href = '/skip-success';
-                } else {
-                    showModal('Error', 'Failed to skip flaresolverr-next setup');
-                    formSubmitted = false;
-                    if (skipBtn) { skipBtn.disabled = false; skipBtn.textContent = 'Skip for now'; }
-                    if (submitBtn) { submitBtn.disabled = false; }
-                }
-            })
-            .catch(error => {
-                showModal('Error', 'Error: ' + error.message);
-                formSubmitted = false;
-                if (skipBtn) { skipBtn.disabled = false; skipBtn.textContent = 'Skip for now'; }
-                if (submitBtn) { submitBtn.disabled = false; }
-            });
-        }
-        """
-
-    form_html = f"""
-    <style>
-        .button-row {{
-            display: flex;
-            gap: 0.75rem;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-top: 1rem;
-        }}
-        .btn-warning {{
-            background-color: #ffc107;
-            color: #212529;
-            border: 1.5px solid #d39e00;
-            padding: 0.5rem 1rem;
-            font-size: 1rem;
-            border-radius: 0.5rem;
-            font-weight: 500;
-            cursor: pointer;
-        }}
-        .btn-warning:hover {{
-            background-color: #e0a800;
-            border-color: #c69500;
-        }}
-    </style>
-    <form action="/api/flaresolverr" method="post" onsubmit="return handleSubmit(this)">
-        {form_content}
-        <div class="button-row">
-            {buttons}
-        </div>
-    </form>
-    <script>
-    var formSubmitted = false;
-    function handleSubmit(form) {{
-        if (formSubmitted) return false;
-        formSubmitted = true;
-        var btn = document.getElementById('submitBtn');
-        if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-        var skipBtn = document.getElementById('skipBtn');
-        if (skipBtn) {{ skipBtn.disabled = true; }}
-        return true;
-    }}
-    {extra_js}
-    </script>
-    """
-
-    if not is_setup:
-        form_html += f"""<p>{render_button("Back", "secondary", {"onclick": "location.href='/'"})}</p>"""
-
-    return form_html
+    return flaresolverr_form(current_url, is_skipped, is_setup)
 
 
 def flaresolverr_config(shared_state):

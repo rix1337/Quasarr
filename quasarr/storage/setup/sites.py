@@ -33,11 +33,11 @@ from quasarr.providers.hostname_issues import (
     is_unresolved_name,
     record_configured_hostnames,
 )
-from quasarr.providers.html_images import FLAG_SVGS, LANGUAGE_FLAG_EMOJI
-from quasarr.providers.html_templates import json_for_script, render_form
+from quasarr.providers.html_images import LANGUAGE_FLAG_EMOJI
 from quasarr.providers.shared_state import extract_valid_hostname
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.sites import render_sites
 
 # hostnames checked at once; each check loads up to a few pages of that site
 MAX_HOSTNAMES = 40
@@ -415,72 +415,7 @@ def setup_site_routes(app, shared_state, onboarding=False):
 def sites_page(shared_state, onboarding=False):
     config = {
         "onboarding": onboarding,
-        "flags": FLAG_SVGS,
         "import_url": Config("Settings").get("hostnames_url") or "",
         "max": MAX_HOSTNAMES,
     }
-    title = "Add your sites" if onboarding else "Sites"
-    body = (
-        '<script type="application/json" id="sites-config">'
-        + json_for_script(config)
-        + "</script>"
-        + _PAGE_HTML.replace("{{BACK}}", "" if onboarding else _BACK_BUTTON)
-    )
-    return render_form(
-        title,
-        body,
-        '<link rel="stylesheet" href="/static/sites.css"><script src="/static/sites.js"></script>',
-    )
-
-
-_BACK_BUTTON = '<button type="button" class="btn-secondary" onclick="location.href=\'/\'">Back</button>'
-
-_PAGE_HTML = """
-<div class="sites" id="sites">
-  <section class="sites-card" aria-labelledby="add-title">
-    <div class="section-tools"><h3 id="add-title">Add sites</h3>
-      <a href="/sources/custom">Create or import a template</a>
-    </div>
-    <p class="sites-lead">Paste the addresses of the sites you use, one per line. Quasarr checks which of them it
-      already knows. Lines such as <code>xy = example.org</code> from community lists work too.</p>
-    <label for="add-input" class="visually-hidden">Hostnames</label>
-    <textarea id="add-input" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
-      placeholder="example.org"></textarea>
-    <div class="sites-row">
-      <button type="button" class="btn-primary" id="add-check">Check</button>
-      <button type="button" class="link-button" id="import-toggle" aria-expanded="false">or load a list from a URL</button>
-    </div>
-    <div id="import-box" hidden>
-      <label for="import-url">Address of a hostname list</label>
-      <div class="sites-row">
-        <input id="import-url" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…">
-        <button type="button" class="btn-secondary" id="import-load">Load</button>
-      </div>
-    </div>
-    <div id="check-results" aria-live="polite"></div>
-  </section>
-
-  <section class="sites-card" aria-labelledby="mine-title">
-    <div class="section-tools"><h3 id="mine-title">Your sites</h3>
-      <input type="search" id="site-filter" aria-label="Filter sites" placeholder="Filter sites" hidden>
-    </div>
-    <p id="no-sites-found" hidden>No matching sites</p>
-    <div id="attention" aria-live="polite"></div>
-    <ul class="site-list" id="site-list"></ul>
-    <p class="sites-empty" id="sites-empty" hidden>No sites yet. Add one above.</p>
-  </section>
-
-  <details class="sites-card" id="catalog-box">
-    <summary>All built-in sites</summary>
-    <p class="hint">Quasarr ships support for these sites. Each needs its address, which Quasarr does not provide.</p>
-    <div class="catalog" id="catalog"></div>
-  </details>
-
-
-
-  <div class="sites-footer">
-    {{BACK}}
-    <button type="button" class="btn-primary" id="finish" hidden disabled>Continue</button>
-  </div>
-</div>
-"""
+    return render_sites(config)

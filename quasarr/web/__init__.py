@@ -6,9 +6,12 @@ HEAD = """
 <script defer src="/static/app.js"></script>
 """
 
-HEADER = """
+
+def _app_bar(navigation=""):
+    return f"""
 <header class="app-bar">
   <a href="/" class="brand" translate="no"><img src="/static/images/logo.webp" alt="" width="34" height="34">Quasarr</a>
+  {navigation}
   <div class="language">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
     <select id="ui-language" aria-label="Interface language" translate="no">
@@ -21,8 +24,19 @@ HEADER = """
 </header>
 """
 
+
 # All navigation and settings symbols use the same 24-unit stroke grid.
 _ICONS = {
+    "check": "m5 12 4 4 10-10",
+    "clock": "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2",
+    "heart": "M12 20 4 12C-2 5 7 0 12 6c5-6 14-1 8 6Z",
+    "menu": "M3 5h18M3 12h18M3 19h18",
+    "close": "m5 5 14 14M19 5 5 19",
+    "alert": "M12 3 2 21h20L12 3Zm0 6v5m0 3v.1",
+    "external": "M14 4h6v6m0-6L9 15m1-10H4v15h15v-6",
+    "trash": "M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7",
+    "info": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5m0-9v.5",
+    "next": "m9 6 6 6-6 6",
     "home": "M3 11 12 3l9 8v9H15v-6H9v6H3z",
     "packages": "M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 4l9 5",
     "statistics": "M4 20V9M12 20V4M20 20v-7",
@@ -42,14 +56,13 @@ def icon(name):
     return f'<svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="{_ICONS[name]}"/></svg>'
 
 
-def header():
-    from bottle import request
-
-    if request.environ.get("quasarr.setup"):
-        return HEADER
-    path = request.path
+def header(path=None):
+    if path is None:
+        return _app_bar()
     if path.startswith(("/sites/", "/sources/")):
         path = "/hostnames"
+    if path.startswith("/captcha/"):
+        path = "/captcha"
     nav = []
     for address, name, label in [
         ("/", "home", "Overview"),
@@ -68,7 +81,13 @@ def header():
         nav.append(
             f'<a href="{address}"{active}>{icon(name)}<span data-ui>{label}</span>{badge}</a>'
         )
-    return HEADER.replace(
-        '<div class="language">',
-        '<nav class="primary-nav">' + "".join(nav) + '</nav><div class="language">',
-    )
+    return _app_bar(f"""
+        <a href="/captcha" class="queue-shortcut" hidden>
+            {icon("captcha")}<span class="sr-only" data-ui>CAPTCHAs</span>
+            <span class="captcha-count" aria-live="polite"></span>
+        </a>
+        <button type="button" class="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="primary-nav ui-language">
+            {icon("menu")}{icon("close")}
+        </button>
+        <nav class="primary-nav" id="primary-nav">{"".join(nav)}</nav>
+    """)

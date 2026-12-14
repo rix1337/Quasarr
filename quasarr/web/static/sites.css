@@ -31,11 +31,10 @@ details.sites-card summary { cursor: pointer; font-weight: 600; }
 .site-status { font-size: .875rem; color: var(--text-muted); margin-top: .15rem; }
 .site-status.warn { color: #b7791f; }
 .site-status.error { color: var(--error-color); }
-.chips { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .3rem; }
-.chip { font-size: .75rem; padding: .1rem .5rem; border-radius: .65rem; border: 1px solid rgba(108,117,125,.25);
-  background: rgba(108,117,125,.08); white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: .2rem .7rem; margin-top: .3rem; }
+.chip { font-size: .82rem; color: var(--text-muted); white-space: normal; }
 .chip .flag svg { width: 1em; height: .75em; vertical-align: -.05em; }
-.chip.warn { background: #fff3cd; border-color: #d39e00; color: #856404; }
+.chip.warn { color: var(--fg-color); font-weight: 570; }
 .site-actions { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; }
 .site-actions button, .check-actions button { padding: .3rem .7rem; font-size: .85rem; margin: 0; }
 .check-actions { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
