@@ -26,7 +26,7 @@ from quasarr.storage.categories import (
     get_search_category_whitelist_owner,
 )
 from quasarr.storage.config import Config
-from quasarr.storage.setup.sites import sites_overview
+from quasarr.storage.setup.sites import site_issue_count, sites_overview
 from quasarr.storage.sqlite_database import DataBase
 from quasarr.web.categories import render_categories
 from quasarr.web.overview import render_overview
@@ -77,6 +77,7 @@ def overview():
         working_count=sum(site["state"] == "ok" for site in sites),
         total_count=len(sites),
         requirements=requirements,
+        issue_count=site_issue_count(sites),
         is_flaresolverr_skipped=is_flaresolverr_skipped,
         flaresolverr_url=flaresolverr_url,
         radarr_url=radarr_url,

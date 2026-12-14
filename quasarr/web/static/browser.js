@@ -1,5 +1,34 @@
 const browserKey = JSON.parse(document.getElementById('browser-key').textContent);
 
+function showNavCount(name, count) {
+    const badge = document.getElementById(name + '-badge');
+    if (!badge || !Number.isSafeInteger(count) || count < 0) return;
+    const shortcut = document.querySelector('.' + name + '-shortcut');
+    for (const element of [badge, shortcut.querySelector('.nav-count')]) {
+        if (element.textContent !== String(count)) element.textContent = String(count);
+    }
+    badge.hidden = shortcut.hidden = count === 0;
+}
+
+// A site save can finish while an earlier navigation check is still in flight.
+let siteCountRevision = 0;
+function showSiteIssues(count) {
+    ++siteCountRevision;
+    showNavCount('sites', count);
+}
+
+async function refreshSiteIssues() {
+    const revision = ++siteCountRevision;
+    try {
+        const response = await quasarrApiFetch('/api/sites?view=issues', {cache: 'no-store'});
+        if (!response.ok) return;
+        const data = await response.json();
+        if (revision === siteCountRevision && data.success) showSiteIssues(data.issue_count);
+    } catch {
+        // Keep the last known count if the request was interrupted.
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     if (browserKey) {
         document.querySelectorAll('form[action^="/api"]').forEach(function(form) {

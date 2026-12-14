@@ -604,6 +604,7 @@
     status.hidden = true;
     container.appendChild(status);
     const data = await request('/api/sites', undefined, 'GET');
+    if (data.success) showSiteIssues(data.issue_count);
     if (!status.isConnected) return;
     const site = data.success && data.sites.find(entry => entry.key === key.toUpperCase());
     if (!site) {

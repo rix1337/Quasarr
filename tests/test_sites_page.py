@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import requests
+from bottle import Bottle
 from urllib3.exceptions import MaxRetryError, NameResolutionError
 
 from quasarr.search.sources.helpers.custom_source import FetchResult
@@ -36,6 +37,31 @@ def _template():
 
 
 class SiteRequirementsTests(unittest.TestCase):
+    def test_navigation_counts_sites_once_and_exposes_only_the_count(self):
+        app = Bottle()
+        sites.setup_site_routes(app, None)
+        listing = next(
+            route.callback for route in app.routes if route.rule == "/api/sites"
+        )
+        overview = {
+            "sites": [
+                {"state": "warn", "missing": ["Login", "FlareSolverr"]},
+                {"state": "error", "missing": []},
+                {"state": "warn", "missing": []},
+                {"state": "ok", "missing": []},
+            ],
+            "catalog": [],
+        }
+        with (
+            patch.object(sites, "sites_overview", return_value=overview),
+            patch.object(sites, "request") as request,
+            patch.object(sites, "response"),
+        ):
+            request.query = {"view": "issues"}
+            self.assertEqual(listing(), {"success": True, "issue_count": 2})
+            request.query = {}
+            self.assertEqual(listing(), {"success": True, "issue_count": 2, **overview})
+
     def overview(self, radarr=False, sonarr=False, onboarding=False):
         source = _template()
         source.requires_flaresolverr = True
