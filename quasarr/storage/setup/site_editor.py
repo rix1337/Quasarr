@@ -9,6 +9,8 @@ resetting deletes them. A changed site is the user's to maintain, so the page
 says that issues about it are not supported.
 """
 
+import json
+
 from bottle import abort, request, response
 
 from quasarr.i18n import translate
@@ -65,6 +67,8 @@ def _changed_parts(key, current):
     if not isinstance(current, dict):
         raise ValueError("The template must be a JSON object")
     shipped = shipped_definition(key)
+    # JSON object keys, including category IDs inside search.urls, are strings.
+    shipped = json.loads(json.dumps(shipped))
     # a part the shipped template leaves out stays unchanged while it is empty
     return {
         part: current[part]

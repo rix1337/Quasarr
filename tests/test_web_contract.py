@@ -10,8 +10,11 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
 
+from test_custom_source import make_definition, post
+
 from quasarr.api import create_app
 from quasarr.providers import auth, shared_state, web_server
+from quasarr.search.sources.helpers.custom_source import FetchResult
 from quasarr.web.userscript import SCRIPTS
 
 
@@ -29,7 +32,7 @@ class WebContractTests(unittest.TestCase):
         self.server = web_server.Server()
         self.server.routes = (self.app, Event(), False)
 
-    def call(self, path, key=None, method="GET", fields=None):
+    def call(self, path, key=None, method="GET", fields=None, payload=None):
         env = {}
         setup_testing_defaults(env)
         env["PATH_INFO"] = path
@@ -41,6 +44,10 @@ class WebContractTests(unittest.TestCase):
                 CONTENT_LENGTH=str(len(data)),
             )
             env["wsgi.input"] = io.BytesIO(data)
+        if payload is not None:
+            data = json.dumps(payload).encode()
+            env.update(CONTENT_TYPE="application/json", CONTENT_LENGTH=str(len(data)))
+            env["wsgi.input"] = io.BytesIO(data)
         if key is not None:
             env["HTTP_X_API_KEY"] = key
         headers = {}
@@ -51,6 +58,90 @@ class WebContractTests(unittest.TestCase):
 
         body = b"".join(self.server(env, start))
         return headers, body
+
+    def preview(self, draft, **params):
+        headers, body = self.call(
+            "/api/custom-sources/preview",
+            key="fixture",
+            method="POST",
+            payload={"definition": draft, **params},
+        )
+        self.assertEqual(headers["status"], 200, body)
+        return json.loads(body)
+
+    @patch("quasarr.search.sources.helpers.custom_source.fetch_markup")
+    def test_examples_follow_category_and_use_the_configured_feed_form(self, fetch):
+        draft = make_definition(
+            feeds=[
+                {
+                    "category": 5000,
+                    "method": "post",
+                    "url": "https://{host}/latest",
+                    "body": "limit=40",
+                }
+            ]
+        )
+        movie = post("Synthetic.Movie.2026.1080p", "/movie")
+        show = post("Example.Show.S01E02.1080p", "/series")
+        fetch.return_value = FetchResult(movie + show, None, 200)
+        result = self.preview(draft, step="feed", category=5000)
+        self.assertEqual(fetch.call_args.args[-1], {"limit": "40"})
+        self.assertEqual(result["parsed"], 2)
+        self.assertEqual(
+            [x["title"] for x in result["examples"]], ["Example.Show.S01E02.1080p"]
+        )
+
+    @patch("quasarr.search.sources.helpers.custom_source.fetch_markup")
+    def test_preview_searches_every_section_and_counts_a_release_once(self, fetch):
+        draft = make_definition(
+            search={
+                "mode": "title",
+                "categories": [2000],
+                "urls": {
+                    "2000": [
+                        "https://{host}/first?q={q}",
+                        "https://{host}/second?q={q}",
+                    ]
+                },
+            }
+        )
+        other = post("Sample.Series.S02E01.1080p", "/series")
+        movie = post("Sample.Movie.2026", "/movie")
+        fetch.side_effect = [
+            FetchResult(other, None, 200),
+            FetchResult(movie + movie, None, 200),
+        ]
+        result = self.preview(draft, step="search", category=2000, query="Sample")
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(result["parsed"], 1)
+        self.assertIsInstance(result["warnings"], dict)
+        self.assertTrue(result["quality"]["works"])
+        self.assertEqual(result["matched_title"], "Sample.Movie.2026")
+
+    @patch("quasarr.search.sources.helpers.custom_source.fetch_markup")
+    def test_search_does_not_pass_when_source_returns_the_feed(self, fetch):
+        draft = make_definition(
+            search={
+                "mode": "title",
+                "url": "https://{host}/?s={q}",
+                "categories": [2000],
+            }
+        )
+        titles = ["Sample.Movie.2026", "Other.Movie.2025", "Third.Movie.2026"]
+        fetch.return_value = FetchResult(
+            "".join(post(title, f"/r/{i}") for i, title in enumerate(titles)), None, 200
+        )
+        feed = self.preview(draft, step="feed", category=2000)
+        search = self.preview(
+            draft,
+            step="search",
+            category=2000,
+            query="Sample",
+            feed_sample=feed["examples"],
+        )
+        self.assertTrue(search["quality"]["same_as_feed"])
+        self.assertFalse(search["quality"]["works"])
+        self.assertNotIn("matched_title", search)
 
     def test_destructive_browser_actions_need_confirmed_post(self):
         self.enterContext(patch.object(auth, "check_form_auth", return_value=True))

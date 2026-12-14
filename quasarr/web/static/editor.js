@@ -11,6 +11,8 @@
   if (imported && (imported.path || '/sources/custom') === window.location.pathname) {
     config.definition = Object.assign({}, imported.definition, {hostname: imported.hostname});
     config.imported = true;
+    config.starter = imported.starter;
+    config.menu = imported.menu;
   }
   var draft = config.definition || {};
   // a built-in site: the shipped template with your changes laid over it. Steps its code
@@ -59,12 +61,11 @@
   function timedOut(data) { return data && !data.success && /timed? ?out|did not answer in time/i.test(String(data.error || '')); }
   function api(path, body, method) {
     return request(path, body, method).then(function(data) {
-      if (!timedOut(data)) return data;
+      if (!timedOut(data) || method === 'PUT' || method === 'DELETE' || path === '/api/custom-sources') return data;
       return request(path, body, method).then(function(again) {
         // searches wait as long as they will for your apps; a slower site needs slow mode
         if (timedOut(again)) {
-          again.error = 'the site did not answer in time, twice. It may only be slow: turn on Slow Mode for its ' +
-            'timeout under Timeouts on the home page, then test again';
+          again.error = 'The site did not answer in time. Turn on slow mode under Timeouts and try again.';
         }
         return again;
       });
@@ -81,19 +82,20 @@
       });
     }).catch(function() { return {success: false, error: 'Quasarr did not answer'}; });
   }
-  function busy(button, text) {
-    var original = button.textContent;
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    button.textContent = text;
-    return function() { button.disabled = false; button.removeAttribute('aria-busy'); button.textContent = original; };
-  }
   // the name follows the hostname, as "example" for example.org, until the user types one
   var nameTyped = false;
   $('w-name').addEventListener('input', function() { nameTyped = !!$('w-name').value.trim(); });
   $('w-hostname').addEventListener('input', function() {
     $('site-next').textContent = config.definition ? 'Continue' : 'Find releases';
     state.matchedHost = null;
+    if (state.shown && !inCode('feed')) {
+      setFeedTested(false);
+      clear('feed-results');
+      clear('search-results');
+      clear('download-results');
+      clear('download-notes');
+      invalidateSearch();
+    }
     $('site-next').className = 'btn-primary';
     // the match notice belongs to the hostname it was found for
     if ($('site-matches')) clear('site-matches');
@@ -105,6 +107,7 @@
   // while Quasarr sets a step up on its own, the step cannot be changed under it
   function lockStep(step, locked) {
     var section = document.querySelector('.wizard-step[data-step="' + step + '"]');
+    $('wizard-steps').inert = locked;
     if (locked) section.setAttribute('inert', '');
     else section.removeAttribute('inert');
   }
@@ -129,7 +132,11 @@
   function show(step) {
     pickers.forEach(function(picker) { picker.stopPicking(); });
     if (step === 'feed') offerPastedPage();
-    if (step === 'search' && !inCode('search')) { renderSearchQueries(); $('w-search-language').value = $('w-language').value; }
+    if (step === 'search' && !inCode('search')) {
+      if (state.searchReport && state.testedSearch !== searchSnapshot()) invalidateSearch();
+      if (!state.searchReport) renderSearchQueries();
+      $('w-search-language').value = $('w-language').value;
+    }
     state.step = step;
     state.reached = Math.max(state.reached, ORDER.indexOf(step));
     document.querySelectorAll('.wizard-step').forEach(function(section) {
@@ -591,11 +598,11 @@
   function useTemplate(key, button) {
     if (!host()) { $('w-hostname').focus(); return; }
     var selectedHost = host();
-    var done = busy(button, 'Saving…');
+    var done = busyButton(button, 'Saving…');
     api('/api/sites/' + encodeURIComponent(key.toLowerCase()), {hostname: host()}, 'PUT').then(function(data) {
       done();
       clear('site-matches');
-      if (!data.success) { note('site-matches', 'error', 'Could not use ' + key + ': ' + data.error + '.'); return; }
+      if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use template {id}.', {id: key}), ' ', uiMessage(data.error)]); return; }
       // the built-in template is the whole setup: the wizard ends here
       document.querySelectorAll('.wizard-step').forEach(function(section) { section.hidden = true; });
       $('wizard-steps').hidden = true;
@@ -608,6 +615,12 @@
         ])
       ]));
     });
+  }
+  function openDraft(definition, starter) {
+    sessionStorage.setItem('quasarr-import', JSON.stringify({
+      definition: definition, hostname: host(), path: window.location.pathname, starter: starter, menu: starter && state.feedSuggest
+    }));
+    window.location.reload();
   }
   function offerTemplates(keys, reason) {
     if (!keys.length) return;
@@ -622,7 +635,7 @@
       if (match.same_hostname) button.disabled = true;
       else button.onclick = function() {
         var address = host();
-        var done = busy(button, 'Checking the site…');
+        var done = busyButton(button, 'Checking the site…');
         request('/api/sites/' + encodeURIComponent(match.key.toLowerCase()) + '/template', undefined, 'GET').then(function(info) {
           done();
           if (!button.isConnected || host() !== address) return;
@@ -634,7 +647,16 @@
         });
       };
       entry.appendChild(button);
+      if (!config.definition && !match.same_hostname && match.rows && match.starter) {
+        var customize = el('button', {type: 'button', className: 'btn-secondary', text: 'Customize a copy'});
+        customize.onclick = function() { openDraft(match.starter, match.key); };
+        var actions = el('div', {className: 'template-actions'}, [button, customize]);
+        entry.appendChild(actions);
+      }
     });
+    if (line.querySelector('.template-actions')) {
+      line.appendChild(el('p', {className: 'hint', text: 'Use the template to add the site with search already set up. Customize a copy to test and change it before saving.'}));
+    }
     $('site-matches').appendChild(line);
   }
   // importing is a detour from the wizard, so it opens on top of it
@@ -652,22 +674,20 @@
     clear('import-notes');
     var text = $('w-import').value.trim();
     if (!text) { $('w-import').focus(); return; }
-    var done = busy(importButton, 'Checking…');
+    var done = busyButton(importButton, 'Checking…');
     api('/api/custom-sources/import', {text: text}).then(function(data) {
       done();
-      if (!data.success) { note('import-notes', 'error', 'Could not import it: ' + plain(data.error) + '.'); return; }
+      if (!data.success) { note('import-notes', 'error', [uiMessage('Could not import it:'), ' ', uiMessage(plain(data.error))]); return; }
       if (config.definition && !config.imported && !confirm(uiText('Replace the setup of this site with the imported template?'))) return;
       var definition = Object.assign({}, data.definition, draft.key ? {key: draft.key} : {});
-      sessionStorage.setItem('quasarr-import', JSON.stringify({definition: definition, hostname: host(),
-        path: window.location.pathname}));
-      window.location.reload();
+      openDraft(definition);
     });
   };
 
   $('site-next').onclick = function() {
     clear('site-notes');
     // a built-in site is already set up: its hostname is changed under Address on your sites
-    if (builtin) { show('feed'); return; }
+    if (builtin || config.starter) { show('feed'); return; }
     if (state.matchedHost === host()) { startFeed(); return; }
     if (!$('w-name').value.trim()) { $('site-options').open = true; note('site-notes', 'error', 'Give the site a name.'); $('w-name').focus(); return; }
     if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host())) {
@@ -676,7 +696,7 @@
       return;
     }
     var requestedHost = host();
-    var done = busy($('site-next'), 'Checking the site…');
+    var done = busyButton($('site-next'), 'Checking the site…');
     var waiting = note('site-notes', 'busy', 'Quasarr opens the site and looks through its menu for release pages. On a slow connection this takes a moment.');
     api('/api/custom-sources/page', {hostname: host(), url: '/', language: $('w-language').value,
       flaresolverr: $('w-flaresolverr').checked})
@@ -701,7 +721,7 @@
           $('site-next').click();
           return;
         }
-        if (!data.success) { note('site-notes', 'error', 'Could not open the site: ' + data.error + '.'); return; }
+        if (!data.success) { note('site-notes', 'error', [uiMessage('Could not open the site:'), ' ', uiMessage(data.error)]); return; }
         // the site's own language, unless the user chose one; menus and title searches depend on it
         if (data.language && !state.languageChosen && !config.definition &&
             $('w-language').querySelector('option[value="' + data.language + '"]') && $('w-language').value !== data.language) {
@@ -711,6 +731,8 @@
           return;
         }
         state.feedSuggest = data.feeds || {};
+        var matches = (data.templates || []).filter(function(match) { return match.starter && match.rows; });
+        state.supported = matches.length === 1 ? matches[0].starter.feeds.map(function(feed) { return feed.category; }) : null;
         // a matching template is shown first; the next click sets the site up anyway
         var matched = (data.builtin && data.builtin.length) || (data.templates && data.templates.length);
         if (matched && state.matchedHost !== host()) {
@@ -736,7 +758,15 @@
   config.categories.forEach(function(category) {
     var box = el('input', {type: 'checkbox', id: 'cat-' + category.id});
     box.checked = category.id in feedUrls;
-    box.onchange = function() { renderFeedRows(); setFeedTested(false); };
+    box.onchange = function() {
+      if (box.checked && !feedUrls[category.id]) feedUrls[category.id] = state.feedSuggest?.[category.id] || '/';
+      renderFeedRows();
+      setFeedTested(false);
+      clear('feed-results');
+      $('feed-choice').hidden = false;
+      $('feed-report').open = false;
+      $('feed-options').open = false;
+    };
     $('feed-categories').appendChild(el('label', {className: 'check'}, [box, ' ' + category.name]));
   });
   function selectedCategories() {
@@ -745,13 +775,21 @@
   function setFeedTested(ok) {
     state.feedOk = ok;
     if (!ok) {
+      state.searchReport = null;
+      state.searchTried = false;
+      state.downloadTried = false;
+      state.feedByKind = {};
+      state.feedRows = [];
       clear('feed-samples');
       state.directLinks = false;
       state.linkCheck = null;
       $('feed-options').open = true;
       $('feed-report').open = true;
     }
-    if (ok) $('pasted-page').hidden = true;
+    if (ok) {
+      $('pasted-page').hidden = true;
+      $('feed-choice').hidden = true;
+    }
     $('feed-next').disabled = !ok;
     $('feed-next').title = ok ? '' : 'Test the feed first';
   }
@@ -776,11 +814,6 @@
     var id = $('pasted-kind').value;
     var page = $('pasted-path').textContent;
     state.usePastedPage = true;
-    // Remove only untouched fallback choices, never a user's category selection.
-    if (state.defaultKinds) {
-      $('cat-2000').checked = $('cat-5000').checked = false;
-      state.defaultKinds = false;
-    }
     $('cat-' + id).checked = true;
     feedUrls[id] = page;
     setFeedTested(false);
@@ -790,20 +823,27 @@
     lockStep('feed', true);
     loadFeedPage(page);
   };
-  $('feed-categories').addEventListener('change', function() { state.defaultKinds = false; });
-  $('feed-rows').addEventListener('input', function() { state.defaultKinds = false; });
   function loadFeedDefaults() {
     clear('feed-info');
     if ($('w-flaresolverr').checked) {
       note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through FlareSolverr.');
     }
     if (!selectedCategories().length) {
-      var suggested = Object.keys(state.feedSuggest || {});
+      // A menu link alone is weak evidence. Leave additional categories available
+      // for explicit selection when a single verified template covers fewer kinds.
+      var suggested = Object.keys(state.feedSuggest || {}).filter(function(id) {
+        return !state.supported || state.supported.includes(Number(id));
+      });
       suggested.forEach(function(id) {
         $('cat-' + id).checked = true;
         feedUrls[id] = state.feedSuggest[id];
       });
-      if (!suggested.length) { state.defaultKinds = true; $('cat-2000').checked = true; $('cat-5000').checked = true; }
+      if (!suggested.length) {
+        $('feed-choice').hidden = false;
+        $('feed-options').open = false;
+        $('feed-report').open = false;
+        return;
+      }
     }
     renderFeedRows();
     state.autoTest = true;
@@ -853,7 +893,7 @@
         waiting.remove();
         if (!data.success) {
           lockStep('feed', false);
-          note('feed-notes', 'error', 'Could not load the page: ' + data.error + '.');
+          note('feed-notes', 'error', [uiMessage('Could not load the page:'), ' ', uiMessage(data.error)]);
           return;
         }
         // the page offers its own RSS feed: every kind moves to its feed, which reads more reliably
@@ -936,14 +976,21 @@
     rows.forEach(function(row) {
       var tr = el('tr', {className: row.skipped ? 'skipped' : ''});
       columns.forEach(function(column) {
-        tr.appendChild(el('td', {text: column.value(row), className: column.field ? 'col-' + column.field : ''}));
+        var value = column.value(row);
+        var cell = el('td', {className: column.field ? 'col-' + column.field : ''});
+        if (column.message && value) cell.appendChild(uiMessage(value));
+        else {
+          cell.translate = false;
+          cell.textContent = value;
+        }
+        tr.appendChild(cell);
       });
       body.appendChild(tr);
     });
     table.appendChild(body);
     (typeof target === 'string' ? $(target) : target).appendChild(table);
   }
-  function sizeText(mb) { return mb ? (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB') : 'not shown'; }
+  function sizeText(mb) { return mb ? (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB') : '—'; }
   function dateText(value) { var d = new Date(value); return isNaN(d) ? value : d.toLocaleString(); }
   // a skipped item shows the text its fields read, and why it was left out
   var RELEASE_COLUMNS = [
@@ -951,11 +998,14 @@
     {label: 'Size', field: 'size', value: function(r) { return r.size_mb !== undefined ? sizeText(r.size_mb) : r.size || '—'; }},
     {label: 'Date', field: 'date', value: function(r) { return r.date ? dateText(r.date) : '—'; }},
     {label: 'IMDb', value: function(r) { return r.imdb_id || ''; }},
-    {label: 'Skipped', optional: true, value: function(r) { return r.skipped || ''; }}
+    {label: 'Skipped', optional: true, message: true, value: function(r) { return r.skipped || ''; }}
   ];
-  function skippedText(data) {
-    var reasons = Object.keys(data.skipped || {}).map(function(reason) { return data.skipped[reason] + ' × ' + reason; });
-    return reasons.length ? ' Skipped: ' + reasons.join(', ') + '.' : '';
+  function skippedReasons(data) {
+    var parts = [];
+    Object.entries(data.skipped || {}).forEach(function(pair) {
+      parts.push(' · ' + pair[1] + ' × ', uiMessage(pair[0]));
+    });
+    return parts;
   }
 
   // --- the definition being built ---------------------------------------------------
@@ -992,6 +1042,12 @@
     var search = searchSettings();
     if (search) {
       result.search = Object.assign({}, draft.search || {}, search);
+      if (!search.urls && (state.rediscovered || (!draft.search?.url && search.url))) delete result.search.urls;
+      if (state.rediscovered) {
+        if (!search.follow) delete result.search.follow;
+        if (!search.kind_link) delete result.search.kind_link;
+        if (!search.body) delete result.search.body;
+      }
       var saved = draft.search || {};
       if (saved.categories) {
         // A site may search categories that have no separate feed. Only derive a
@@ -1080,7 +1136,13 @@
     $('feed-report').open = true;
     var categories = selectedCategories();
     if (!categories.length) { note('feed-results', 'error', 'Choose at least one kind of release.'); return; }
-    var done = busy($('feed-test'), 'Testing…');
+    if (!config.definition && !state.feedLoadedOnce && !state.feedIsRss) {
+      state.autoTest = true;
+      lockStep('feed', true);
+      loadFeedPage($('feed-page').value);
+      return;
+    }
+    var done = busyButton($('feed-test'), 'Testing…');
     // a test Quasarr started on its own explains itself instead of moving the page
     var auto = state.autoRun;
     state.autoRun = false;
@@ -1094,31 +1156,31 @@
       waiting.remove();
       var allGood = true;
       state.feedRows = [];
+      state.feedByKind = {};
       var failing = results.filter(function(run) { return !run.data.success || run.data.issue; });
       // a kind Quasarr chose on its own that reads nothing is left out instead of blocking the others
-      var leaveOut = auto && failing.length < results.length;
+      var leaveOut = auto && !config.definition && failing.length < results.length;
       results.forEach(function(run) {
         var data = run.data;
-        var problem = !data.success ? (data.error || 'the test failed') : data.issue;
-        if (problem) {
+        var details = [uiMessage(run.category.name), ' · '];
+        if (!data.success || data.issue) {
+          details.push(uiMessage(data.success ? 'No releases found. Check the listing address first. If you see releases in the preview, choose Pick and select one title.' : data.error || 'Check failed'));
           if (leaveOut) {
             $('cat-' + run.category.id).checked = false;
             delete feedUrls[run.category.id];
-            note('feed-results', 'warn', run.category.name + ': ' + problem + '.' + (data.success ? skippedText(data) : '') +
-              ' Quasarr left ' + run.category.name + ' out. Choose it again above to set it up yourself.');
-            return;
-          }
-          allGood = false;
-          note('feed-results', 'error', run.category.name + ': ' + problem + '.' + (data.success ? skippedText(data) : ''));
+            details.push(' ', uiMessage('Quasarr left this category out. Select it above to try again.'));
+          } else allGood = false;
+          note('feed-results', leaveOut ? 'warn' : 'error', details.concat(skippedReasons(data)));
           return;
         }
-        note('feed-results', 'ok', [el('strong', {text: run.category.name}), ' · ', uiMessage('Releases read: {count}', {count: data.parsed}), skippedText(data)]);
+        details.push(uiMessage('Releases read: {count}', {count: data.parsed}));
+        note('feed-results', 'ok', details.concat(skippedReasons(data)));
         resultsTable('feed-results', (data.table || data.rows).slice(0, 10), RELEASE_COLUMNS);
         state.feedRows = state.feedRows.concat(data.rows);
-        state.feedByKind[run.category.id] = data.rows;
+        state.feedByKind[run.category.id] = data.examples;
       });
       if (leaveOut && failing.length) renderFeedRows();
-      var shift = !state.feedIsRss && !state.utcOffset && auto ? futureShift(state.feedRows) : 0;
+      var shift = !config.definition && !state.feedIsRss && !state.utcOffset && auto ? futureShift(state.feedRows) : 0;
       if (shift) {
         // read the dates again in the site's time, then tell the user
         state.utcOffset = shift;
@@ -1141,12 +1203,14 @@
           var sample = el('section', {className: 'sample-row'});
           sample.appendChild(el('strong', {text: run.category.name}));
           var examples = el('div', {});
-          examples.setAttribute('translate', 'no');
-          run.data.rows.slice(0, 2).forEach(function(row) {
+          if (state.feedByKind[run.category.id].length) examples.setAttribute('translate', 'no');
+          var eligible = state.feedByKind[run.category.id];
+          if (!eligible.length) examples.appendChild(uiMessage('No example in this category yet.'));
+          eligible.slice(0, 2).forEach(function(row) {
             examples.appendChild(el('div', {text: row.title}));
           });
           sample.appendChild(examples);
-          sample.appendChild(el('span', {}, [String(run.data.parsed) + ' ', el('span', {text: 'releases found'})]));
+          if (eligible.length) sample.appendChild(uiMessage('Examples: {count}', {count: eligible.length}));
           $('feed-samples').appendChild(sample);
         });
         if (state.offsetNote) { note('feed-notes', 'ok', state.offsetNote); state.offsetNote = null; }
@@ -1155,15 +1219,24 @@
     });
   };
   setFeedTested(state.feedOk);
-  $('feed-next').onclick = function() {
+  $('feed-next').onclick = async function() {
     show('search');
-    // like the newest releases, the search is found on its own the first time
-    if (!builtin && !state.searchTried && !$('w-search-url').value.trim()) {
-      state.searchTried = true;
+    if (inCode('search') || state.searchTried || !state.feedRows.length) return;
+    state.searchTried = true;
+    lockStep('search', true);
+    var picking = note('search-notes', 'busy', 'Testing search with examples from the feed…');
+    await collectSearchExamples();
+    await examplesFromFeed();
+    picking.remove();
+    if (searchSettings()) {
+      state.autoRun = true;
+      $('search-test').click();
+    } else if (!config.definition) {
       state.autoSearch = true;
-      lockStep('search', true);
-      var picking = note('search-notes', 'busy', 'Testing search with examples from the feed…');
-      examplesFromFeed().then(function() { picking.remove(); $('search-discover').click(); });
+      $('search-discover').click();
+    } else {
+      lockStep('search', false);
+      note('search-notes', 'warn', 'Search is off. Choose Set up search to try it.');
     }
   };
 
@@ -1182,57 +1255,30 @@
   state.searchList = draft.search_list || null;
   if (state.searchList) setLayout('own');
 
-  // the examples cli_tester.py searches with, well known enough that sites list them
-  var SEARCH_EXAMPLES = {2000: 'tt0499549', 5000: 'tt0944947', 3000: 'Taylor Swift', 7000: 'PC Gamer UK'};
   var searchQueries = {};
-  function isVideo(category) { return category.id === 2000 || category.id === 5000; }
-  function renderSearchQueries() {
-    var wrap = $('search-queries');
-    wrap.textContent = '';
-    selectedCategories().forEach(function(category) {
-      var input = el('input', {spellcheck: 'false', placeholder: isVideo(category) ? 'tt0111161' : 'a name',
-        'aria-label': 'Search ' + category.name + ' for'});
-      if (!(category.id in searchQueries)) searchQueries[category.id] = SEARCH_EXAMPLES[category.id] || '';
-      input.value = searchQueries[category.id];
-      var named = el('span', {className: 'imdb-name'});
-      var timer = null;
-      input.oninput = function() {
-        searchQueries[category.id] = input.value.trim();
-        renderSearchPages();
-        clearTimeout(timer);
-        timer = setTimeout(function() { nameImdb(category, named); }, 400);
-      };
-      var parts = [el('span', {text: category.name}), input];
-      if (isVideo(category)) {
-        // a title typed into the box becomes its IMDb ID
-        var grab = el('button', {type: 'button', className: 'btn-secondary', text: 'Grab IMDb ID'});
-        grab.onclick = function() { grabImdb(category, input, grab, named); };
-        input.addEventListener('keydown', function(event) {
-          if (event.key === 'Enter') { event.preventDefault(); grab.click(); }
-        });
-        parts.push(grab);
-      }
-      wrap.appendChild(el('div', {className: 'feed-row inline'}, parts));
-      if (isVideo(category)) {
-        wrap.appendChild(named);
-        nameImdb(category, named);
-      }
-    });
+  var guide = createSearchGuide($('search-queries'), function(id, value) {
+    searchQueries[id] = value;
+    invalidateSearch();
     renderSearchPages();
+  });
+
+  function invalidateSearch() {
+    state.searchReport = null;
+    state.sentQueries = {};
+    guide.clear();
+    clear('search-results');
+    clear('search-notes');
+    $('search-report').open = false;
   }
-  function grabImdb(category, input, button, named) {
-    var title = input.value.trim();
-    if (!title || /^tt\d{5,10}$/.test(title)) { nameImdb(category, named); return; }
-    var done = busy(button, 'Grabbing…');
-    api('/api/custom-sources/imdb-lookup', {term: title, kind: category.id === 5000 ? 'tv' : 'movie'}).then(function(data) {
-      done();
-      var hit = data.success && data.results[0];
-      if (!hit) { named.textContent = data.success ? 'No IMDb ID found for “' + title + '”.' : data.error + '.'; return; }
-      input.value = hit.imdb_id;
-      searchQueries[category.id] = hit.imdb_id;
-      named.textContent = hit.title + (hit.year ? ' (' + hit.year + ')' : '');
-      renderSearchPages();
-    });
+  function isVideo(category) { return category.id === 2000 || category.id === 5000; }
+  function searchCategories() {
+    var current = definition().search;
+    var ids = current ? current.categories : selectedCategories().map(function(c) { return c.id; });
+    return config.categories.filter(function(category) { return ids.includes(category.id); });
+  }
+  function renderSearchQueries() {
+    guide.render(searchCategories(), searchQueries, state.choices || {});
+    renderSearchPages();
   }
   // the results page of each kind can be shown, as each kind's page in the newest releases
   function renderSearchPages() {
@@ -1245,18 +1291,7 @@
     if (select.querySelector('option[value="' + current + '"]')) select.value = current;
   }
   function siteQuery(id) { return state.sentQueries[id] || searchQueries[id]; }
-  $('search-page').onchange = function() { loadResults(siteQuery(Number($('search-page').value)), true); };
-  // what an IMDb ID stands for, so the examples are not just numbers
-  function nameImdb(category, target) {
-    var id = searchQueries[category.id];
-    target.textContent = '';
-    if (!/^tt\d{5,10}$/.test(id || '')) return;
-    api('/api/custom-sources/imdb-lookup', {term: id, kind: category.id === 5000 ? 'tv' : 'movie'}).then(function(data) {
-      if (searchQueries[category.id] !== id) return;
-      var hit = data.success && data.results[0];
-      target.textContent = hit ? hit.title + (hit.year ? ' (' + hit.year + ')' : '') : '';
-    });
-  }
+  $('search-preview').onclick = $('search-page').onchange = function() { loadResults(siteQuery(Number($('search-page').value)), true); };
   // the newest release of each kind is the example most likely found again;
   // a movie or show name becomes its IMDb ID through Radarr or Sonarr
   // "Movie.Title.Foobar.1080p-GRP" -> "Movie Title Foobar": the name ends where year,
@@ -1267,20 +1302,54 @@
     var name = title.split(RELEASE_TAGS)[0].replace(/-[A-Za-z0-9]+$/, '');
     return name.replace(/[._]+/g, ' ').trim().split(/\s+/).slice(0, 6).join(' ');
   }
+  // A shared feed may contain only movies today. A category page from the site's
+  // own menu can supply a TV example without changing the saved feed or its form.
+  async function collectSearchExamples() {
+    var menu = config.menu || state.feedSuggest || {};
+    await Promise.all(selectedCategories().map(async function(category) {
+      var id = category.id;
+      if (state.feedByKind[id]?.length || !menu[id] || menu[id] === feedUrls[id]) return;
+      var sample = definition();
+      sample.feeds = [{category: id, url: 'https://{host}' + ensureSlash(menu[id])}];
+      var page = await api('/api/custom-sources/preview', {definition: sample, step: 'feed', category: id});
+      if (page.success) state.feedByKind[id] = page.examples;
+    }));
+  }
   // up to three newest releases per kind: a site may not find the first, or it is no movie or show
   function examplesFromFeed() {
     var withId = false;
     state.examples = {};
+    state.choices = {};
     return Promise.all(selectedCategories().map(function(category) {
       var rows = (state.feedByKind[category.id] || []).filter(function(row) { return feedName(row.title); });
       if (isVideo(category)) {
         rows = rows.filter(function(row) { return VIDEO_RELEASE.test(row.title); })
           .concat(rows.filter(function(row) { return !VIDEO_RELEASE.test(row.title); }));
       }
-      rows = rows.slice(0, 3);
-      if (!rows.length) return null;
-      var names = rows.map(function(row) { return feedName(row.title); });
-      if (!isVideo(category)) { state.examples[category.id] = names; searchQueries[category.id] = names[0]; return null; }
+      var seen = new Set();
+      rows = rows.filter(function(row) {
+        var name = feedName(row.title);
+        if (seen.has(name)) return false;
+        seen.add(name);
+        return true;
+      }).slice(0, 3);
+      if (!rows.length) { delete searchQueries[category.id]; return null; }
+      var names = rows.map(function(row) {
+        var name = feedName(row.title);
+        if (category.id === 7000) return name.split(/[:[(]/)[0].trim().split(/\s+/).slice(0, 3).join(' ');
+        // Music searches use the artist. Album titles often include edition and format tags.
+        if (category.id === 3000) {
+          var artist = name.split(/\s+[-–—]\s+|-(?=.*-)/)[0].trim();
+          return artist.length > 2 ? artist : name;
+        }
+        return name;
+      });
+      if (!isVideo(category)) {
+        state.choices[category.id] = names.map(function(name) { return {label: name, query: name}; });
+        state.examples[category.id] = names;
+        searchQueries[category.id] = names[0];
+        return null;
+      }
       return Promise.all(rows.map(function(row, index) {
         if (row.imdb_id) return row.imdb_id;
         return api('/api/custom-sources/imdb-lookup', {term: names[index], kind: category.id === 5000 ? 'tv' : 'movie'})
@@ -1292,6 +1361,9 @@
             return hit ? hit.imdb_id : null;
           });
       })).then(function(ids) {
+        state.choices[category.id] = names.map(function(name, index) {
+          return {label: name, query: ids[index] || name};
+        });
         ids = ids.filter(Boolean);
         if (rows.some(function(row) { return row.imdb_id; })) withId = true;
         state.examples[category.id] = ids.length ? ids : names;
@@ -1303,12 +1375,12 @@
       var video = selectedCategories().filter(isVideo);
       withId = withId || video.some(function(category) { return /^tt\d+$/.test(searchQueries[category.id] || ''); });
       state.titleFromFeed = video.length > 0 && !withId;
-      if (state.titleFromFeed) document.querySelector('input[name="w-mode"][value="title"]').checked = true;
+      if (!config.definition && state.titleFromFeed) document.querySelector('input[name="w-mode"][value="title"]').checked = true;
       renderSearchQueries();
     });
   }
   function searchRuns() {
-    return selectedCategories().filter(function(category) { return searchQueries[category.id]; });
+    return searchCategories().filter(function(category) { return searchQueries[category.id]; });
   }
   // the language is the site's; it is shown again here because title searches depend on it
   $('w-language').querySelectorAll('option').forEach(function(option) {
@@ -1335,40 +1407,60 @@
     return searchPicker.loaded() ? searchPicker.listing() : state.searchList;
   }
   function searchSettings() {
-    var mode = document.querySelector('input[name="w-mode"]:checked').value;
+    var selectedMode = mode();
     // music and books have no IMDb ID: they are always searched by name
     var phrase = selectedCategories().some(function(c) { return c.id === 3000 || c.id === 7000; });
     var url = $('w-search-url').value.trim();
-    if ((mode === 'off' && !phrase) || !url) return null;
+    if (state.feedOnly || (selectedMode === 'off' && !phrase)) return null;
+    var sections = !url && !state.rediscovered && search.urls;
+    if (!url && !sections) return null;
     var settings = {
-      mode: mode,
+      mode: selectedMode,
       phrase: phrase,
       method: $('w-method').value,
       url: 'https://{host}' + ensureSlash(url),
       categories: selectedCategories().map(function(category) { return category.id; })
     };
+    if (sections) {
+      delete settings.url;
+      settings.urls = sections;
+    }
     if (settings.method === 'post') settings.body = $('w-search-body').value.trim();
     if (state.searchFollow) settings.follow = state.searchFollow;
     if (state.kindLink) settings.kind_link = true;
     if (state.searchSections) {
       settings.urls = {};
-      Object.keys(state.searchSections).forEach(function(id) {
-        if (settings.categories.indexOf(Number(id)) >= 0) settings.urls[id] = [state.searchSections[id]];
+      // A per-category map is the entire request plan. Include categories which
+      // passed at the original address as well as those with a separate section.
+      settings.categories.forEach(function(id) {
+        settings.urls[id] = [state.searchSections[id] || settings.url];
       });
     }
     return settings;
   }
 
+  $('feed-only').hidden = !!builtin;
+  $('feed-only').onclick = function() {
+    state.feedOnly = true;
+    invalidateSearch();
+    note('search-notes', 'warn', 'Search is off. Test a title to turn it back on.');
+    $('search-next').click();
+  };
+  $('search-options').addEventListener('change', function(event) {
+    if (event.target.id === 'search-page') return;
+    state.feedOnly = event.target.name === 'w-mode' && event.target.value === 'off';
+    invalidateSearch();
+  });
   $('search-discover').onclick = function() {
     // an edited site has a search that works; finding one replaces it
     if (config.definition && !config.imported && !state.autoSearch && $('w-search-url').value.trim() &&
         !confirm(uiText('Replace this site\'s search settings with what Quasarr finds?'))) return;
     clear('search-notes');
-    clear('search-samples');
-    $('search-options').open = true;
+    invalidateSearch();
+    $('search-options').open = false;
     var first = selectedCategories()[0];
     if (!first) { note('search-notes', 'error', 'Set up the feed first.'); return; }
-    var done = busy($('search-discover'), 'Trying search addresses…');
+    var done = busyButton($('search-discover'), 'Trying search addresses…');
     var auto = state.autoSearch;
     state.autoSearch = false;
     var waiting = note('search-notes', 'busy', auto
@@ -1380,17 +1472,16 @@
           done();
           waiting.remove();
           lockStep('search', false);
-          note('search-notes', 'warn', 'Search could not be verified. Enter the search address below or continue without search.');
-          if (data.error) note('search-notes', 'warn', data.error);
-          $('search-manual').open = true;
-          var feedOnly = el('button', {type: 'button', className: 'btn-secondary', text: 'Use new releases only'});
-          feedOnly.onclick = function() {
-            document.querySelector('input[name="w-mode"][value="off"]').click();
-            $('search-next').click();
-          };
-          note('search-notes', 'warn', ['You can still follow new releases without title search. ', feedOnly]);
+          note('search-notes', 'warn', 'Quasarr could not find a search page. Try again or follow new releases only.');
+          if (data.error) note('search-results', 'warn', data.error);
+          $('search-options').open = true;
           return;
         }
+        state.feedOnly = false;
+        state.rediscovered = true;
+        state.searchSections = null;
+        state.searchFollow = null;
+        state.kindLink = false;
         $('w-method').value = data.search.method;
         $('w-method').onchange();
         $('w-search-url').value = path(data.search.url);
@@ -1401,13 +1492,16 @@
         state.searchAlternatives = (data.alternatives || []).filter(function(c) { return c.method === 'get'; })
           .map(function(c) { return c.url; });
         setLayout(data.search_list ? 'own' : 'same');
-        note('search-notes', 'ok', 'Found the search: searching for “' + data.query + '” returned that release.');
-        if (!auto) { done(); waiting.remove(); loadResults(data.query); return; }
-        // set up on its own: test every kind, then show a results page of one that worked;
-        // the button stays busy until all of it is done
+        if (!searchRuns().length) {
+          done();
+          waiting.remove();
+          lockStep('search', false);
+          note('search-notes', 'warn', 'Enter a title to test the search.');
+          return;
+        }
         state.discoverDone = done;
         $('search-notes').appendChild(waiting);
-        state.searchProgress = waiting;
+        waiting.remove();
         state.autoRun = true;
         $('search-test').click();
       });
@@ -1428,6 +1522,7 @@
     var kind = Number($('search-page').value);
     searchPicker.matches = resultMatcher(query, kind === 2000 || kind === 5000);
     var settings = searchSettings();
+    if (settings && settings.urls && settings.urls[kind]) settings.url = settings.urls[kind][0];
     if (!settings) { note('search-results', 'error', 'Enter a search address in the search settings first.'); $('search-manual').open = true; return Promise.resolve(); }
     if (!query) { note('search-results', 'error', 'Enter something to search for.'); return Promise.resolve(); }
     $('search-page').disabled = true;
@@ -1435,7 +1530,7 @@
     return api('/api/custom-sources/page', {hostname: host(), url: '/', search: settings, query: query, purpose: 'search',
       flaresolverr: $('w-flaresolverr').checked}).then(function(data) {
       done();
-      if (!data.success) { note('search-results', 'error', 'Could not load the results: ' + data.error + '.'); return; }
+      if (!data.success) { note('search-results', 'error', [uiMessage('Could not load the results:'), ' ', uiMessage(data.error)]); return; }
       searchPicker.load(data);
       var own = document.querySelector('input[name="w-layout"]:checked').value === 'own';
       if (own && state.searchList) {
@@ -1466,14 +1561,23 @@
 
   // every kind is searched with its own example, as Radarr and Sonarr would
   // one search after the other: slow sites time out when asked for several at once
+  function searchSnapshot() {
+    var current = definition();
+    return JSON.stringify([current.hostname, current.language, current.feeds, current.list, current.search, current.search_list]);
+  }
   function runSearches(runs, progress) {
+    var snapshot = searchSnapshot();
     var current = definition();
     var results = [];
     return runs.reduce(function(chain, category, index) {
       return chain.then(function() {
         if (progress) progress(category, index, runs.length);
-        return api('/api/custom-sources/preview', {definition: current, step: 'search', query: searchQueries[category.id], category: category.id})
-          .then(function(data) { results.push({category: category, data: data}); });
+        var sample = (state.feedByKind[category.id] || []).map(function(row) {
+          return {title: row.title, link: row.link};
+        });
+        return api('/api/custom-sources/preview', {definition: current, step: 'search', query: searchQueries[category.id],
+          category: category.id, feed_sample: sample})
+          .then(function(data) { results.push({category: category, data: data, snapshot: snapshot}); });
       });
     }, Promise.resolve()).then(function() { return results; });
   }
@@ -1484,42 +1588,53 @@
     var data = run.data;
     var id = run.category.id;
     if (data.query) state.sentQueries[id] = data.query;
-    var how = !isVideo(run.category) ? 'by name' : mode() === 'imdb' ? 'by IMDb ID' : 'by title';
     var asked = data.query || searchQueries[id];
     var box = el('div', {className: 'kind-result', id: 'kind-result-' + id}, [
-      el('h5', {text: run.category.name + ': searched ' + how + ' for “' + asked + '”'})
+      el('h5', {}, [uiMessage(run.category.name), ' · ', el('span', {translate: 'no', text: asked})])
     ]);
     $('search-results').appendChild(box);
-    if (!data.success) { note(box, 'error', 'The search failed: ' + (data.error || 'no answer') + '.'); return; }
-    var rows = data.table || data.rows || [];
-    var skipped = Object.keys(data.skipped || {}).map(function(reason) { return data.skipped[reason] + ' ' + reason; });
-    var text;
-    if (!rows.length) text = 'The site found nothing for it.';
-    else if (!data.parsed) text = 'The site found ' + rows.length + (rows.length === 1 ? ' entry' : ' entries') +
-      ', but none is usable: ' + skipped.join(', ') + '.';
-    else {
-      text = data.parsed + (data.parsed === 1 ? ' release' : ' releases') + ' found' + (skipped.length ? ', skipped ' + skipped.join(', ') : '') + '.';
-      if (data.quality && data.quality.same_as_feed) text += ' They are the same as the feed, so the site may ignore the search.';
-      else if (!searchWorked(run)) text += ' None of them names what was searched for.';
+    if (!data.success) {
+      note(box, 'error', [uiMessage('The search failed:'), ' ', uiMessage(data.error || 'Check failed')]);
+      return;
     }
-    note(box, searchWorked(run) ? 'ok' : 'warn', text);
+    var rows = data.table || data.rows || [];
+    var result = searchWorked(run)
+      ? uiMessage('Results found: {count}', {count: data.quality.matches})
+      : uiMessage(data.quality.same_as_feed ? 'The site returned the latest releases again.' : 'No matching result');
+    note(box, searchWorked(run) ? 'ok' : 'warn', result);
     if (rows.length) resultsTable(box, rows.slice(0, 10), RELEASE_COLUMNS);
   }
-  $('search-test').onclick = function() {
-    clear('search-results');
-    clear('search-samples');
-    $('search-report').open = true;
+  $('search-test').onclick = async function() {
+    state.feedOnly = false;
+    invalidateSearch();
     var settings = searchSettings();
-    var runs = searchRuns();
-    if (!settings) { note('search-results', 'error', 'Enter a search address in the search settings first.'); $('search-manual').open = true; return; }
-    if (!runs.length) { note('search-results', 'error', 'Enter an IMDb ID such as tt0111161 or a title.'); return; }
-    var done = busy($('search-test'), 'Searching…');
     var auto = state.autoRun;
     state.autoRun = false;
-    state.videoFound = null;
-    // an automatic setup keeps one progress line at the top, where the user is looking
-    var waiting = auto && state.searchProgress ? state.searchProgress : note('search-results', 'busy', 'Searching…');
-    state.searchProgress = null;
+    var runs = searchRuns();
+    if (!settings || !runs.length) {
+      lockStep('search', false);
+      if (state.discoverDone) { state.discoverDone(); state.discoverDone = null; }
+      if (!settings) {
+        $('search-options').open = true;
+        note('search-notes', 'warn', 'Choose Set up search to find the search page.');
+      } else note('search-notes', 'warn', 'Enter a title to test the search.');
+      return;
+    }
+    lockStep('search', true);
+    var done = busyButton($('search-test'), 'Searching…');
+    var waiting = note('search-notes', 'busy', 'Searching…');
+    var discover = auto && state.rediscovered;
+    await Promise.all(runs.map(async function(category) {
+      var term = searchQueries[category.id];
+      if (!isVideo(category) || /^tt\d{5,10}$/.test(term) || mode() !== 'imdb') return;
+      var data = await api('/api/custom-sources/imdb-lookup', {term: term, kind: category.id === 5000 ? 'tv' : 'movie'});
+      var hit = data.success && data.results[0];
+      if (!hit) return;
+      searchQueries[category.id] = hit.imdb_id;
+      state.choices = state.choices || {};
+      var choices = state.choices[category.id] || [];
+      state.choices[category.id] = [{label: term, query: hit.imdb_id}].concat(choices.filter(function(item) { return item.query !== hit.imdb_id; }));
+    }));
     function progress(step) {
       return function(category, index, count) {
         waiting.replaceChildren(uiMessage(step, {category: category.name, language: $('w-language').value}),
@@ -1527,6 +1642,7 @@
       };
     }
     runSearches(runs, progress('Searching {category}')).then(function(results) {
+      if (!discover) return results;
       // results that only link posts: the releases are on the post, read like the feed
       var failed = results.filter(function(run) { return isVideo(run.category) && !searchWorked(run); });
       var list = state.searchList;
@@ -1545,6 +1661,7 @@
           });
         });
     }).then(function(results) {
+      if (!discover) return results;
       // a site too slow to answer says nothing about IMDb IDs
       var failed = results.filter(function(run) { return isVideo(run.category) && !searchWorked(run) && !timedOut(run.data); });
       if (mode() !== 'imdb' || !failed.length) return results;
@@ -1555,22 +1672,19 @@
         progress('No IMDb match. Trying titles in {language} for {category}')).then(function(retried) {
         if (!retried.some(searchWorked)) {
           document.querySelector('input[name="w-mode"][value="imdb"]').checked = true;
-          state.videoFound = false;
-          state.videoMissing = failed.map(function(run) { return run.category.name.toLowerCase(); });
-          note('search-results', 'warn', uiMessage('No matches by IMDb ID or title ({language}) for {categories}. Enter a movie or show listed on the site, select Grab IMDb ID and test again.',
-            {language: language, categories: failed.map(function(run) { return run.category.name; })}));
           return results;
         }
-        note('search-results', 'warn', uiMessage('IMDb IDs returned no results. Movies and shows now use titles ({language}). Choose another language if the site uses different titles.', {language: language}));
+        note('search-results', 'ok', uiMessage('IMDb IDs returned no results. Movies and shows now use titles ({language}). Choose another language if the site uses different titles.', {language: language}));
         return results.map(function(run) {
           return retried.filter(function(again) { return again.category === run.category; })[0] || run;
         });
       });
     }).then(function(results) {
+      if (!discover) return results;
       // a search over all sections finds other kinds; the kind's own section may search just it
       var mixed = results.filter(function(run) {
         return isVideo(run.category) && !searchWorked(run) && run.data.success &&
-          Object.keys(run.data.skipped || {}).some(function(reason) { return /^not a /.test(reason); });
+          run.data.mixed_categories;
       });
       var address = $('w-search-url').value.trim();
       var query = address.indexOf('?') >= 0 ? address.slice(address.indexOf('?')) : '';
@@ -1592,6 +1706,7 @@
           });
         });
     }).then(function(results) {
+      if (!discover) return results;
       // one search over all kinds: results that link their kind's page are kept for that kind only
       var worked = results.filter(searchWorked);
       if (state.kindLink || state.searchSections || selectedCategories().length < 2 || !worked.length) return results;
@@ -1609,6 +1724,7 @@
           });
         });
     }).then(function(results) {
+      if (!auto) return results;
       // a kind that found nothing tries its next example, one after the other
       var retry = results.filter(function(run) {
         return !searchWorked(run) && !timedOut(run.data) && ((state.examples || {})[run.category.id] || []).length > 1;
@@ -1624,15 +1740,13 @@
         }, Promise.resolve(null)).then(function(found) {
           if (found && searchWorked(found)) {
             results = results.map(function(other) { return other === run ? found : other; });
-            var name = run.category.name.toLowerCase();
-            state.videoMissing = (state.videoMissing || []).filter(function(missing) { return missing !== name; });
-            if (!state.videoMissing.length && state.videoFound === false) state.videoFound = null;
           } else {
             searchQueries[run.category.id] = state.examples[run.category.id][0];
           }
         });
       }, Promise.resolve()).then(function() { renderSearchQueries(); return results; });
     }).then(function(results) {
+      if (!discover) return results;
       // a kind the found address cannot search tries its own section, then the site's other addresses
       var stuck = results.filter(function(run) { return !searchWorked(run) && !timedOut(run.data); });
       if (!stuck.length || $('w-method').value !== 'get') return results;
@@ -1655,9 +1769,6 @@
         }, Promise.resolve(null)).then(function(found) {
           if (found) {
             results = results.map(function(other) { return other === run ? found : other; });
-            var name = run.category.name.toLowerCase();
-            state.videoMissing = (state.videoMissing || []).filter(function(missing) { return missing !== name; });
-            if (!state.videoMissing.length && state.videoFound === false) state.videoFound = null;
           } else if (state.searchSections) {
             delete state.searchSections[id];
             if (!Object.keys(state.searchSections).length) state.searchSections = null;
@@ -1665,54 +1776,56 @@
         });
       }, Promise.resolve()).then(function() { return results; });
     }).then(function(results) {
+      // A shared mode or layout change affects categories that matched earlier too.
+      var tested = searchSnapshot();
+      var stale = results.filter(function(run) { return run.snapshot !== tested; });
+      if (!stale.length) return results;
+      return runSearches(stale.map(function(run) { return run.category; }), progress('Searching {category}'))
+        .then(function(checked) { return results.map(function(run) {
+          return checked.find(function(test) { return test.category === run.category; }) || run;
+        }); });
+    }).then(function(results) {
       done();
       // what each kind's test found, for the summary on the last step
+      state.testedSearch = searchSnapshot();
       state.searchReport = results.map(function(run) {
         var asked = run.data.query || searchQueries[run.category.id];
-        var own = state.searchSections && state.searchSections[run.category.id];
         var status = !run.data.success ? (timedOut(run.data) ? 'Timed out' : 'Failed')
           : searchWorked(run) ? 'Results found: {count}' : 'No matching result';
-        return {category: run.category.name, status: status, count: run.data.parsed, query: asked, section: own && path(own)};
+        return {id: run.category.id, passed: !!searchWorked(run), category: run.category.name, status: status, count: run.data.quality?.matches, query: asked};
       });
       results.forEach(function(run) { showSearch(run); });
-      var worked = results.filter(searchWorked)[0];
-      if (auto && worked) {
-        waiting.replaceChildren(uiMessage('Loading results for {category}…', {category: worked.category.name}));
-        // the preview shows a search the site answered, not the one used to find the search
-        $('search-page').value = String(worked.category.id);
-        loadResults(siteQuery(worked.category.id), true).then(function() { waiting.remove(); explain(); });
-      } else {
-        waiting.remove();
-        if (auto) explain();
-      }
-      function finished() {
-        if (state.discoverDone) { state.discoverDone(); state.discoverDone = null; }
-        lockStep('search', false);
-      }
-      function explain() {
-        finished();
-        clear('search-samples');
-        var complete = results.length && results.every(searchWorked);
-        $('search-options').open = !complete;
-        $('search-report').open = !complete || !!$('search-results').querySelector('.warn,.error');
-        results.forEach(function(run) {
-          var query = run.data.query || searchQueries[run.category.id];
-          var status = searchWorked(run) ? 'Match found' : run.data.success ? 'No matching result' : 'Check failed';
-          $('search-samples').appendChild(el('div', {className: 'sample-row'}, [
-            el('strong', {text: run.category.name}),
-            el('div', {translate: 'no', text: query}),
-            el('span', {className: searchWorked(run) ? 'verified' : 'unverified', text: status})
-          ]));
-        });
-        if (!complete) note('search-notes', 'warn', 'Try another release from the site for each missing match.');
-
-      }
+      waiting.remove();
+      if (state.discoverDone) { state.discoverDone(); state.discoverDone = null; }
+      lockStep('search', false);
+      renderSearchQueries();
+      searchCategories().filter(function(category) {
+        return !searchQueries[category.id];
+      }).forEach(function(category) {
+        guide.result(category.id, 'Enter a title from this site.', false);
+      });
+      var complete = results.length === searchCategories().length && results.every(searchWorked);
+      $('search-options').open = false;
+      $('search-report').open = false;
+      results.forEach(function(run) {
+        var passed = !!searchWorked(run);
+        var status = passed ? 'Match found' : timedOut(run.data) ? 'Timed out'
+          : !run.data.success ? 'Check failed' : run.data.quality?.same_as_feed ? 'The site returned the latest releases again.' : 'No matching result';
+        guide.result(run.category.id, status, passed,
+          passed ? run.data.matched_title : run.data.query || searchQueries[run.category.id]);
+      });
+      if (!complete) note('search-notes', 'warn', 'For each missing match, enter a title from this site and test again.');
     });
   };
   $('search-next').onclick = function() {
     show('download');
     // the newest release is opened and its links tested on their own the first time
-    if (!builtin && !state.downloadTried && !$('w-download-selector').value.trim() && $('download-release').value) {
+    if (config.starter && !state.downloadTried && hasLinkRule() && $('download-release').value) {
+      state.downloadTried = true;
+      state.downloadAutoTest = true;
+      lockStep('download', true);
+      $('download-test').click();
+    } else if (!builtin && !state.downloadTried && !$('w-download-selector').value.trim() && $('download-release').value) {
       state.downloadTried = true;
       state.autoDownload = true;
       lockStep('download', true);
@@ -1743,6 +1856,9 @@
       var name = (names || {})[option.value];
       option.textContent = MIRROR_LABELS[option.value] + (name ? ': “' + name + '”' : '');
     });
+  }
+  function hasLinkRule() {
+    return !!$('w-download-selector').value.trim() || !!(links.mirror && !links.selector);
   }
   function downloadSettings() {
     var selector = $('w-download-selector').value.trim();
@@ -1881,7 +1997,7 @@
         if (loadId !== state.loadId) return;
         if (!data.success) {
           lockStep('download', false);
-          note('download-notes', 'error', 'Could not open the release: ' + data.error + '.');
+          note('download-notes', 'error', [uiMessage('Could not open the release:'), ' ', uiMessage(data.error)]);
           return;
         }
         dl.token = data.token;
@@ -1913,11 +2029,11 @@
   $('download-test').onclick = function() {
     clear('download-results');
     var url = $('download-release').value;
-    if (!url || !$('w-download-selector').value.trim()) {
+    if (!url || !hasLinkRule()) {
       note('download-results', 'error', 'Open a release page and choose its download links first.');
       return;
     }
-    var done = busy($('download-test'), 'Collecting links…');
+    var done = busyButton($('download-test'), 'Collecting links…');
     var auto = state.downloadAutoTest;
     state.downloadAutoTest = false;
     var snapshot = JSON.stringify(definition());
@@ -1935,7 +2051,7 @@
         checkMoreReleases(url);
       }
       else if (auto) lockStep('download', false);
-      if (!data.success) { note('download-results', 'error', (data.error || 'No links found') + '.'); return; }
+      if (!data.success) { note('download-results', 'error', uiMessage(data.error || 'No links found')); return; }
       var groups = data.classified || {};
       note('download-results', 'ok', uiMessage('Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}', {
         total: data.links.length, protected: (groups.protected || []).length,
@@ -1977,66 +2093,81 @@
   function renderSummary() {
     var current = definition();
     var list = $('summary');
-    list.textContent = '';
-    function line(term, value) {
-      list.appendChild(el('dt', {}, [term]));
+    list.replaceChildren();
+    var technical = $('technical-summary');
+    technical.replaceChildren();
+    function line(term, value, target = list) {
+      target.appendChild(el('dt', {}, [term]));
       var item = value instanceof Node ? el('dd', {}, [value]) : el('dd', {text: value});
       if (term === 'Downloads' || (term === 'Search' && value === 'Off')) item.setAttribute('data-label', '');
       if (['Music and books', 'Movies and shows', 'Results page'].includes(term)) item.setAttribute('data-option', '');
-      if (term === 'Feed') item.setAttribute('data-feed', '');
-      list.appendChild(item);
+      target.appendChild(item);
     }
     line('Name', current.name);
     line('Hostname', current.hostname);
     var CODE = 'Quasarr\'s own code';
-    line('Feed', inCode('feed') ? CODE : (current.feeds || []).map(function(feed) {
-      var category = config.categories.filter(function(c) { return c.id === feed.category; })[0];
-      return (category ? category.name : feed.category) + ': ' + path(feed.url);
-    }).join(', ') || 'None');
+    var categories = (current.feeds || []).map(function(feed) {
+      var category = config.categories.find(function(c) { return c.id === feed.category; });
+      return category ? category.name : String(feed.category);
+    });
+    line('Feed', inCode('feed') ? uiMessage(CODE) : uiMessage('{categories}', {categories: categories}));
+    if ($('pasted-path').textContent && (current.feeds || []).some(function(feed) {
+      return path(feed.url) === $('pasted-path').textContent;
+    })) line('Path', $('pasted-path').textContent);
+    if (!inCode('feed')) (current.feeds || []).forEach(function(feed, index) {
+      line(uiMessage(categories[index]), path(feed.url), technical);
+    });
     var s = current.search;
     if (inCode('search')) {
-      line('Search', CODE);
+      line('Search', uiMessage(CODE));
     } else if (!s) {
       line('Search', 'Off');
     } else {
       var kinds = s.categories || (current.feeds || []).map(function(feed) { return feed.category; });
-      line('Search address', (s.method || 'get').toUpperCase() + ' ' + path(s.url) + (s.body ? ' with ' + s.body : ''));
-      line('Searched kinds', kinds.map(function(id) {
+      if (s.url) line('Search address', (s.method || 'get').toUpperCase() + ' ' + path(s.url) + (s.body ? ' ' + s.body : ''), technical);
+      if (s.urls) Object.entries(s.urls).forEach(function(pair) {
+        var category = config.categories.find(function(item) { return item.id === Number(pair[0]); });
+        line(uiMessage(category ? category.name : pair[0]), pair[1].map(path).join(', '), technical);
+      });
+      line('Searched kinds', uiMessage('{categories}', {categories: kinds.map(function(id) {
         var category = config.categories.filter(function(c) { return c.id === id; })[0];
-        return category ? category.name : id;
-      }).join(', '));
+        return category ? category.name : String(id);
+      })}));
       if (kinds.some(function(id) { return id === 2000 || id === 5000; })) {
         line('Movies and shows', s.mode === 'imdb' ? 'by IMDb ID' : s.mode === 'title' ? uiMessage('By title ({language})', {language: $('w-language').value}) : 'not searched');
       }
       if (s.phrase) line('Music and books', 'by name');
-      line('Results page', current.search_list ? 'read with its own fields' : 'read like the feed');
-      (state.searchReport || []).forEach(function(entry) {
+      line('Results page', current.search_list ? 'read with its own fields' : 'read like the feed', technical);
+      (state.testedSearch === searchSnapshot() && state.searchReport || []).forEach(function(entry) {
         var detail = el('span', {}, [uiMessage(entry.status, {count: entry.count}), ' · ',
           el('span', {translate: 'no', text: '“' + entry.query + '”'})]);
-        if (entry.section) detail.append(' · ', el('code', {text: entry.section}));
         line(uiMessage('Search test: {category}', {category: entry.category}), detail);
       });
     }
     var download = current.download || {};
     var checked = state.linkCheck && state.linkCheck.snapshot === JSON.stringify(current) ? state.linkCheck : null;
-    line('Downloads', inCode('download') ? CODE : download.userscript ? 'Browser script required. Collection has not been verified.'
-      : state.directLinks ? 'Direct links from the feed' : checked ? 'Links found' : (download.links && download.links.selector) ? 'Links not verified' : 'No links configured');
+    line('Downloads', inCode('download') ? uiMessage(CODE) : download.userscript ? 'Browser script required. Collection has not been verified.'
+      : state.directLinks ? 'Direct links from the feed' : checked ? 'Links found' : hasLinkRule() ? 'Links not verified' : 'No links configured');
     if (checked && !download.userscript) line('Releases checked', checked.ok + ' / ' + checked.total);
     $('w-template').value = JSON.stringify(builtin ? editableParts(shareable(current)) : shareable(current), null, 2);
     clear('template-notes');
     clear('save-notes');
+    if (s && !inCode('search') && (!state.searchReport || state.testedSearch !== searchSnapshot() ||
+        state.searchReport.some(function(entry) { return !entry.passed; }) || state.searchReport.length !== s.categories.length)) {
+      repair('search', 'Search has not been verified for every category. ', 'Review search');
+    }
     if (builtin) { builtinChanges(current); return; }
     function repair(step, message, label) {
       var button = el('button', {type: 'button', className: 'btn-secondary', text: label});
       button.onclick = function() { show(step); };
       note('save-notes', 'warn', [message, button]);
     }
-    if (!s) repair('search', 'New releases only. Title search is off. ', 'Review search');
-    if (download.userscript || (!state.directLinks && $('w-download-selector').value.trim() && (!checked || checked.ok !== checked.total))) {
+    if (!s && !state.feedOnly) repair('search', 'New releases only. Title search is off. ', 'Review search');
+    if (download.userscript || (!state.directLinks && hasLinkRule() && (!checked || checked.ok !== checked.total))) {
       repair('download', 'Download setup is incomplete or unverified. ', 'Review links');
     }
     if (!state.feedOk) note('save-notes', 'warn', 'The feed has not passed a test yet.');
-    if (!state.directLinks && !$('w-download-selector').value.trim() && !$('w-userscript').checked) {
+    if (!state.directLinks && !hasLinkRule() && !$('w-userscript').checked) {
       repair('download', 'Saving now will not enable downloads. Choose a link first. ', 'Review links');
     }
   }
@@ -2061,11 +2192,10 @@
   function builtinChanges(current) {
     var key = builtin.key.toLowerCase();
     api('/api/sites/' + key + '/template/changes', {template: current}).then(function(data) {
-      if (!data.success) { note('save-notes', 'error', plain(data.error) + '.'); return; }
+      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error))); return; }
       note('save-notes', data.changed.length ? 'warn' : 'ok', data.changed.length
-        ? 'Changed against the shipped version: ' + data.changed.join(', ') + '. A changed site is yours to maintain: ' +
-          'issues about it are not supported.'
-        : 'Nothing differs from the shipped version.');
+        ? uiMessage('Changes to the original template: {parts}', {parts: data.changed.join(', ')})
+        : 'No changes to the original template.');
     });
   }
   function editableParts(definition) {
@@ -2103,34 +2233,34 @@
   };
   $('reset').onclick = function() {
     if (!confirm(uiText('Reset {name} to the shipped version? Your changes to its template are deleted.', {name: builtin.key}))) return;
-    var done = busy($('reset'), 'Resetting…');
+    var done = busyButton($('reset'), 'Resetting…');
     api('/api/sites/' + builtin.key.toLowerCase() + '/template', undefined, 'DELETE').then(function(data) {
       done();
-      if (!data.success) { note('save-notes', 'error', plain(data.error) + '.'); return; }
+      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error))); return; }
       window.location.reload();
     });
   };
   $('save').onclick = function() {
     clear('save-notes');
     if (builtin) {
-      var saving = busy($('save'), 'Saving…');
+      var saving = busyButton($('save'), 'Saving…');
       api('/api/sites/' + builtin.key.toLowerCase() + '/template', {template: definition()}, 'PUT').then(function(data) {
         saving();
-        if (!data.success) { note('save-notes', 'error', 'Could not save: ' + plain(data.error) + '.'); return; }
+        if (!data.success) { note('save-notes', 'error', [uiMessage('Could not save:'), ' ', uiMessage(plain(data.error))]); return; }
         builtin.modified = data.modified;
         $('reset').hidden = !data.modified;
         var box = note('save-notes', 'ok', data.modified
-          ? 'Saved. ' + builtin.key + ' runs your changes from the next feed and search on. '
-          : 'Saved. Nothing differs from the shipped version, so ' + builtin.key + ' runs it again. ');
+          ? uiMessage('Changes saved for {id}.', {id: builtin.key})
+          : uiMessage('{id} is using the original template.', {id: builtin.key}));
         box.appendChild(el('button', {type: 'button', className: 'btn-secondary chip-button', text: 'Back to your sites',
           onclick: function() { window.location.href = config.sites_url; }}));
       });
       return;
     }
-    var done = busy($('save'), 'Saving…');
+    var done = busyButton($('save'), 'Saving…');
     api('/api/custom-sources', definition()).then(function(data) {
       done();
-      if (!data.success) { note('save-notes', 'error', 'Could not save: ' + plain(data.error) + '.'); return; }
+      if (!data.success) { note('save-notes', 'error', [uiMessage('Could not save:'), ' ', uiMessage(plain(data.error))]); return; }
       draft.key = data.source.key;
       var box = note('save-notes', 'ok', uiMessage('Saved as {id}. Quasarr will use this site for the next feed and search.', {id: data.source.key.toUpperCase()}));
       box.appendChild(el('button', {type: 'button', className: 'btn-secondary chip-button', text: 'Back to your sites', onclick: function() { window.location.href = config.sites_url; }}));
@@ -2141,19 +2271,14 @@
   if (config.definition) {
     renderFeedRows();
     setFeedTested(!config.imported);
-  }
-  if (config.definition) {
     $('site-options').open = true;
     $('site-next').textContent = 'Continue';
   }
   if (config.definition && !config.imported) {
-    $('feed-lead').textContent = 'The kinds this site offers and the page listing the newest releases of each. ' +
-      'Change what you need, then test the feed.';
-    $('search-lead').textContent = 'How Quasarr searches this site. Change what you need, then test the search.';
-    $('search-mode-hint').textContent = 'IMDb ID works when the site finds releases by IMDb ID; otherwise use the ' +
-      'title in the language below. Music and books are always searched by name.';
+    $('feed-lead').textContent = 'Check the categories and test the feed after making changes.';
+    $('search-lead').textContent = 'Test the search with a title from this site.';
+
     $('search-discover').className = 'btn-secondary';
-    $('search-discover').textContent = 'Set the search up again';
   }
   if (builtin) {
     ['w-hostname', 'w-name'].forEach(function(id) {
@@ -2164,18 +2289,10 @@
     $('w-language').disabled = true;
     $('site-hint').hidden = true;
     $('import-open').hidden = true;
-    $('template-hint').textContent = 'The parts of ' + builtin.key + ' that can change, with your changes. ' +
-      'Edit them and apply them to see them in the steps. Its name, language and code stay as shipped.';
+    setMessage($('template-hint'), 'You can edit the settings for {id}. Its name, language and code stay the same.', {id: builtin.key});
     $('save').textContent = 'Save changes';
     $('reset').hidden = !builtin.modified;
-    note('builtin-notes', 'warn', builtin.key + ' ships with Quasarr. Its hostname is changed under Address on your sites. ' +
-      'A changed site is yours to maintain: issues about it are not supported, so reset it and check again before you report one.');
-    var names = {feed: 'Newest releases', search: 'Search', download: 'Downloads'};
-    var coded = builtin.code_steps.map(function(step) { return names[step].toLowerCase(); });
-    if (coded.length) {
-      note('builtin-notes', 'ok', builtin.key + ' runs ' + coded.join(', ') + ' in Quasarr\'s own code' +
-        (draft.urls ? '. You can change the addresses it requests below; ' : '; ') + 'the rest of that logic cannot be changed here.');
-    }
+    note('builtin-notes', 'warn', uiMessage('You are editing {id}. To change its address, go to Sites. Restore the original template before reporting a problem.', {id: builtin.key}));
     builtin.code_steps.forEach(function(step) {
       var section = document.querySelector('.wizard-step[data-step="' + step + '"]');
       // some step parts set their own display, so hidden alone would not hide them
@@ -2185,11 +2302,17 @@
       section.querySelectorAll('.button-row button:not([data-back]):not([id$="-next"])').forEach(function(button) {
         button.style.display = 'none';
       });
-      section.insertBefore(el('p', {className: 'wizard-lead code-step', text: names[step] + ' of ' + builtin.key +
-        ' run in Quasarr\'s own code, for example its login or API. This step cannot be changed here' +
-        (draft.urls ? '; the addresses it requests are on the Site step.' : '.')}), section.firstChild);
+      section.insertBefore(el('p', {className: 'wizard-lead code-step'}, [
+        uiMessage('Quasarr handles this step for {id}. There are no settings to change here.', {id: builtin.key})
+      ]), section.firstChild);
     });
     if (inCode('feed')) setFeedTested(true);
   }
-  show('site');
+  if (config.starter) {
+    show('feed');
+    lockStep('feed', true);
+    state.autoRun = true;
+    $('feed-test').click();
+    note('feed-notes', 'ok', uiMessage('You are editing a copy of {id}. The original stays unchanged.', {id: config.starter}));
+  } else show('site');
 })();

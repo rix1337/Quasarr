@@ -6,15 +6,18 @@ const settingsConfig = JSON.parse(document.getElementById('settings-config').tex
     var toggleBtn = document.getElementById('toggleKey');
     var copyKeyBtn = document.getElementById('copyKey');
 
+    function showCopied(button, callback) {
+        const restore = busyButton(button, 'Copied!');
+        setTimeout(() => {
+            restore();
+            if (callback) callback();
+        }, 1500);
+    }
+
     function copyToClipboard(text, button, callback) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function() {
-                var originalText = button.innerText;
-                button.innerText = 'Copied!';
-                setTimeout(function() {
-                    button.innerText = originalText;
-                    if (callback) callback();
-                }, 1500);
+                showCopied(button, callback);
             }).catch(function() {
                 fallbackCopy(text, button, callback);
             });
@@ -32,12 +35,7 @@ const settingsConfig = JSON.parse(document.getElementById('settings-config').tex
         textarea.select();
         try {
             document.execCommand('copy');
-            var originalText = button.innerText;
-            button.innerText = 'Copied!';
-            setTimeout(function() {
-                button.innerText = originalText;
-                if (callback) callback();
-            }, 1500);
+            showCopied(button, callback);
         } catch (e) {
             showModal('Error', 'Copy failed. Please copy manually.');
         }

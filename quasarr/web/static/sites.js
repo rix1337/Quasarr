@@ -35,12 +35,6 @@
       return response.json().catch(function() { return {success: false, error: 'Quasarr answered with HTTP ' + response.status}; });
     }).catch(function() { return {success: false, error: 'Quasarr did not answer'}; });
   }
-  function busy(button, text) {
-    var original = button.textContent;
-    button.disabled = true;
-    button.textContent = text;
-    return function() { button.disabled = false; button.textContent = original; };
-  }
   function chips(about, extra, configured) {
     var list = el('div', {className: 'chips'});
     if (about.language) {
@@ -121,7 +115,7 @@
       var changed = el('span', {className: 'chip warn', text: 'Changed by you',
         title: 'Issues about a changed site are not supported. Reset it before you report a problem.'});
       main.querySelector('.chips').appendChild(changed);
-      main.querySelector('.site-status').textContent = site.status + '. Changed by you: issues about it are not supported.';
+      main.querySelector('.site-status').replaceChildren(uiMessage(site.status), ' · ', uiMessage('Changed by you: issues about it are not supported.'));
     }
     row.appendChild(el('span', {className: 'dot ' + site.state, 'aria-hidden': 'true'}));
     row.appendChild(main);
@@ -157,7 +151,7 @@
   }
   function resetTemplate(site, button) {
     if (!confirm(uiText('Reset {name} to the shipped version? Your changes to its template are deleted.', {name: site.name}))) return;
-    var done = busy(button, 'Resetting…');
+    var done = busyButton(button, 'Resetting…');
     api('/api/sites/' + encodeURIComponent(site.key.toLowerCase()) + '/template', undefined, 'DELETE').then(function(data) {
       done();
       if (data.success) load(); else alert(data.error);
@@ -175,7 +169,7 @@
     form.onsubmit = function(event) {
       event.preventDefault();
       message.textContent = '';
-      var done = busy(save, 'Checking…');
+      var done = busyButton(save, 'Checking…');
       api('/api/hostnames/check-credentials/' + encodeURIComponent(site.key.toLowerCase()),
         {user: user.value.trim(), password: password.value}).then(function(data) {
         done();
@@ -196,7 +190,7 @@
     var form = el('form', {className: 'inline-form'}, [input, save, cancel, message]);
     form.onsubmit = function(event) {
       event.preventDefault();
-      var done = busy(save, 'Saving…');
+      var done = busyButton(save, 'Saving…');
       api('/api/sites/' + encodeURIComponent(site.key.toLowerCase()), {hostname: input.value}, 'PUT').then(function(data) {
         done();
         if (data.success) load(); else message.textContent = data.error;
@@ -216,7 +210,7 @@
     });
   }
   function share(site, button) {
-    var done = busy(button, 'Checking…');
+    var done = busyButton(button, 'Checking…');
     api('/api/custom-sources/' + encodeURIComponent(site.key.toLowerCase()) + '/export').then(function(data) {
       done();
       showModal('Share as a template', '', null);
@@ -245,7 +239,7 @@
     var results = $('check-results');
     results.textContent = '';
     if (!text.trim()) { note(results, 'error', 'Paste at least one hostname.'); $('add-input').focus(); return; }
-    var done = busy($('add-check'), 'Checking…');
+    var done = busyButton($('add-check'), 'Checking…');
     var waiting = note(results, 'busy', 'Quasarr opens each site and tries the built-in sites whose name fits it. This takes a few seconds, up to a minute for slow sites.');
     api('/api/sites/check', {hostnames: text}).then(function(data) {
       done();
@@ -360,16 +354,14 @@
     if (counts.setup) {
       note(target, 'warn', [
         el('strong', {text: 'Set it up yourself: '}),
-        'the guided setup opens the site with you, you click where its releases, search and download links are, and ' +
-        'every step is tested before you save. A site you set up is yours to maintain. Sites that need a login need ' +
-        'Python code instead, contributed as a pull request.'
+        'Check the releases, search results and download links before saving. Custom sites must work without signing in.'
       ]);
     }
   }
   function addSelected(addable, button) {
     var chosen = addable.filter(function(entry) { return entry.include.checked && entry.select.value; });
     if (!chosen.length) return;
-    var done = busy(button, 'Adding…');
+    var done = busyButton(button, 'Adding…');
     Promise.all(chosen.map(function(entry) {
       return api('/api/sites/' + encodeURIComponent(entry.select.value.toLowerCase()), {hostname: entry.hostname}, 'PUT')
         .then(function(data) { return {entry: entry, data: data}; });
@@ -405,7 +397,7 @@
   $('import-load').onclick = function() {
     var results = $('check-results');
     results.textContent = '';
-    var done = busy($('import-load'), 'Loading…');
+    var done = busyButton($('import-load'), 'Loading…');
     api('/api/hostnames/import-url', {url: $('import-url').value.trim()}).then(function(data) {
       done();
       if (!data.success) { note(results, 'error', data.error); return; }
@@ -430,7 +422,7 @@
   // --- onboarding ------------------------------------------------------------
   $('finish').onclick = function() {
     var button = $('finish');
-    var done = busy(button, 'Starting…');
+    var done = busyButton(button, 'Starting…');
     api('/api/sites/finish-setup', {}).then(function(data) {
       if (!data.success) { done(); alert(data.error); return; }
       button.textContent = 'Quasarr is starting…';

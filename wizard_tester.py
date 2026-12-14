@@ -54,15 +54,8 @@ def _idle(page, step):
     return False
 
 
-def _text(page, selector):
-    try:
-        return page.locator(selector).inner_text(timeout=2000)
-    except Exception:
-        return ""
-
-
 def run_wizard(page, base, hostname):
-    """Walk the wizard the way a user who accepts every suggestion would."""
+    """Build from scratch so a built-in match cannot mask discovery failures."""
     page.goto(f"{base}/sources/custom?hostname={hostname}")
     page.wait_for_timeout(1000)
     page.click("#site-next")
@@ -76,32 +69,29 @@ def run_wizard(page, base, hostname):
         page.click("#site-next")
         page.wait_for_timeout(500)
         _wait(page, "!document.querySelector('.wizard-step[data-step=feed]').hidden")
-    _idle(page, "feed")
-    result = {"feed": _text(page, "#feed-notes") + "\n" + _text(page, "#feed-results")}
-    if page.locator("#feed-next").is_disabled():
-        return result, None
-    page.click("#feed-next")
-    _idle(page, "search")
-    result["search"] = (
-        _text(page, "#search-notes") + "\n" + _text(page, "#search-results")
-    )
-    page.click("#search-next")
-    _idle(page, "download")
-    result["download"] = (
-        _text(page, "#download-notes") + "\n" + _text(page, "#download-results")
-    )
-    page.click("#download-next")
-    page.wait_for_timeout(1000)
-    # the name and hostname lines would name the site
-    summary = _text(page, "#summary")
-    result["save"] = summary[summary.find("Feed") :] if "Feed" in summary else summary
+    verified = set()
+    for step in ("feed", "search", "download"):
+        if not _idle(page, step):
+            return verified, None
+        if step == "search":
+            verified = set(
+                page.locator(".search-case:has(.verified) input").evaluate_all(
+                    "inputs => inputs.map(input => Number(input.id.slice('query-'.length)))"
+                )
+            )
+        next_button = page.locator(f"#{step}-next")
+        if not next_button.is_enabled():
+            return verified, None
+        next_button.click()
+    if not _idle(page, "save"):
+        return verified, None
     template = json.loads(
         page.eval_on_selector("#w-template", "e => e.value") or "null"
     )
-    return result, template
+    return verified, template
 
 
-def compare(shipped, built):
+def compare(shipped, built, verified):
     """Differences that matter to the apps: kinds read and how search finds titles."""
     problems = []
     if built is None:
@@ -111,8 +101,16 @@ def compare(shipped, built):
     missing = sorted(shipped_kinds - built_kinds)
     if missing:
         problems.append(f"feed misses categories {missing}")
+    extra = sorted(built_kinds - shipped_kinds)
+    if extra:
+        problems.append(f"unexpected feed categories {extra}")
     if shipped.get("search") and not built.get("search"):
         problems.append("search not set up")
+    elif shipped.get("search"):
+        expected = set(shipped["search"].get("categories", shipped_kinds))
+        unverified = sorted(expected - verified)
+        if unverified:
+            problems.append(f"no verified search match for {unverified}")
     return problems
 
 
@@ -161,16 +159,13 @@ def main():
                 continue
             errors.clear()
             started = time.time()
-            steps, built = run_wizard(page, args.url, hosts[key])
-            problems = compare(template.get("shipped") or {}, built) + [
-                f"page error: {error}" for error in errors
-            ]
+            verified, built = run_wizard(page, args.url, hosts[key])
+            problems = compare(template.get("shipped") or {}, built, verified)
+            if errors:
+                problems.append(f"{len(errors)} browser errors")
             seconds = round(time.time() - started)
             print(f"{key}: {'OK' if not problems else 'PROBLEMS'} in {seconds} s")
-            for step, text in steps.items():
-                limit = 1500 if step == "save" else 300
-                summary = " ".join(text.replace(hosts[key], "{host}").split())[:limit]
-                print(f"  {step}: {summary}")
+            print(f"  Verified searches: {sorted(verified)}")
             for problem in problems:
                 print(f"  ! {problem}")
             failed += bool(problems)
