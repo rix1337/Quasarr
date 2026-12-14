@@ -22,9 +22,6 @@ import time
 
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
-
-DEFAULT_URL = f"http://localhost:{int(os.environ.get('PORT', '8080'))}"
 STEP_TIMEOUT_MS = 300_000
 
 
@@ -114,63 +111,87 @@ def compare(shipped, built, verified):
     return problems
 
 
+def check_sites(page, base, keys, headers, errors):
+    response = page.request.get(f"{base}/api/sites", headers=headers)
+    if not response.ok:
+        print(f"Cannot read sites (HTTP {response.status}). Check QUASARR_API_KEY.")
+        return False
+    sites = response.json()
+    hosts = {
+        s["key"]: s["hostname"]
+        for s in sites.get("sites", [])
+        if s.get("kind") == "builtin"
+    }
+    checked = failed = 0
+    for key in keys or sorted(hosts):
+        if key not in hosts:
+            print(f"{key}: not configured")
+            failed += 1
+            continue
+        response = page.request.get(
+            f"{base}/api/sites/{key.lower()}/template", headers=headers
+        )
+        template = response.json() if response.ok else {}
+        if not template.get("success") or not template.get("shipped"):
+            print(f"{key}: cannot read the shipped template")
+            failed += 1
+            continue
+        if template["code_steps"]:
+            if keys:
+                print(
+                    f"{key}: runs Python code for {', '.join(template['code_steps'])}, skipped"
+                )
+            continue
+        errors.clear()
+        started = time.monotonic()
+        verified, built = run_wizard(page, base, hosts[key])
+        checked += 1
+        problems = compare(template["shipped"], built, verified)
+        if errors:
+            problems.append(f"{len(errors)} browser errors")
+        seconds = round(time.monotonic() - started)
+        print(f"{key}: {'OK' if not problems else 'PROBLEMS'} in {seconds} s")
+        print(f"  Verified searches: {sorted(verified)}")
+        for problem in problems:
+            print(f"  ! {problem}")
+        failed += bool(problems)
+    if not checked:
+        print("No configured template-only sites were tested.")
+    return checked > 0 and failed == 0
+
+
 def main():
+    load_dotenv(override=True)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "keys", nargs="*", help="two-letter keys; default: every code-free site"
+        "keys",
+        nargs="*",
+        type=str.upper,
+        help="two-letter keys; default: every code-free site",
     )
-    parser.add_argument("--url", default=DEFAULT_URL)
+    parser.add_argument(
+        "--url", default=f"http://localhost:{int(os.environ.get('PORT', '8080'))}"
+    )
     args = parser.parse_args()
 
     from playwright.sync_api import sync_playwright
 
     api_key = os.environ.get("QUASARR_API_KEY", "")
     headers = {"X-API-Key": api_key}
-    failed = 0
     with sync_playwright() as playwright:
         browser = playwright.webkit.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(f"{args.url}/login?next=/sources")
+        page.goto(f"{args.url}/hostnames")
         if page.locator("#username").count():
             page.fill("#username", os.environ.get("USER", ""))
             page.fill("#password", os.environ.get("PASS", ""))
             page.click('button[type="submit"]')
-            page.wait_for_url("**/sources**")
-        sites = page.request.get(f"{args.url}/api/sites", headers=headers).json()
-        hosts = {
-            s["key"]: s["hostname"]
-            for s in sites.get("sites", [])
-            if s.get("kind") == "builtin"
-        }
-        for key in args.keys or sorted(hosts):
-            if key not in hosts:
-                print(f"{key}: not configured, skipped")
-                continue
-            template = page.request.get(
-                f"{args.url}/api/sites/{key.lower()}/template", headers=headers
-            ).json()
-            if template.get("code_steps"):
-                if args.keys:
-                    print(
-                        f"{key}: runs Python code for {', '.join(template['code_steps'])}, skipped"
-                    )
-                continue
-            errors.clear()
-            started = time.time()
-            verified, built = run_wizard(page, args.url, hosts[key])
-            problems = compare(template.get("shipped") or {}, built, verified)
-            if errors:
-                problems.append(f"{len(errors)} browser errors")
-            seconds = round(time.time() - started)
-            print(f"{key}: {'OK' if not problems else 'PROBLEMS'} in {seconds} s")
-            print(f"  Verified searches: {sorted(verified)}")
-            for problem in problems:
-                print(f"  ! {problem}")
-            failed += bool(problems)
+            page.wait_for_url("**/hostnames")
+        passed = check_sites(page, args.url, args.keys, headers, errors)
         browser.close()
-    sys.exit(1 if failed else 0)
+    sys.exit(0 if passed else 1)
 
 
 if __name__ == "__main__":

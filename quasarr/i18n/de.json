@@ -823,7 +823,7 @@
   "[ARCHIVE: {status}]": "[ARCHIV: {status}]",
   "[ARCHIVE]": "[ARCHIV]",
   "[ERROR] Unknown download client request: {dict}": "[FEHLER] Unbekannte Downloadclient-Anfrage: {dict}",
-  "[ERROR] Unknown general request: {dict}": "[FEHLER] Unbekannte allgemeine Anfrage: {dict}",
+  "[ERROR] Unknown general request": "[FEHLER] Unbekannte allgemeine Anfrage",
   "[Item {idx} | hoster={hoster_name}] Decrypted {count} URLs": "[Eintrag {idx} | hoster={hoster_name}] {count} URLs entschlüsselt",
   "[Item {idx} | hoster={hoster_name}] Error during decryption: {e}": "[Eintrag {idx} | hoster={hoster_name}] Entschlüsselungsfehler: {e}",
   "[Item {idx} | hoster={hoster_name}] Missing 'jk' or 'crypted' → skipping": "[Eintrag {idx} | hoster={hoster_name}] „jk“ oder „crypted“ fehlt. Übersprungen",

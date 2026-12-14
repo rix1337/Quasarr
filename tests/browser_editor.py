@@ -13,7 +13,7 @@ from quasarr.search.sources.templates import get_template_keys
 from quasarr.storage.setup.custom_sources import custom_source_wizard_page
 from quasarr.storage.setup.site_editor import _changed_parts
 from quasarr.web import captcha, setup
-from quasarr.web.packages import _render_queue_item
+from quasarr.web.packages import _render_queue_item, render_packages
 from quasarr.web.sites import render_sites
 from quasarr.web.statistics import render_history_charts
 
@@ -165,27 +165,22 @@ class EditorBrowserTests(unittest.TestCase):
     def test_solve_link_selects_its_package_at_narrow_width(self):
         self.pending = 1
         self.page.set_viewport_size({"width": 320, "height": 700})
-        card = _render_queue_item(
-            dict(
-                filename="[CAPTCHA not solved!] Sample",
-                cat="movies",
-                nzo_id="sample & test",
-                percentage=0,
-            )
+        item = dict(
+            filename="[CAPTCHA not solved!] Sample",
+            cat="movies",
+            nzo_id="sample & test",
+            percentage=0,
         )
-        self.render_fixture(
-            lambda: render_centered_html(
-                '<link rel="stylesheet" href="/static/packages.css"><div class="packages-container">'
-                + card
-                + "</div>"
-            )
-        )
+        self.render_fixture(lambda: render_packages({"queue": [item]}, None))
         link = self.page.locator(".package-solve")
         self.assertEqual(
             link.get_attribute("href"), "/captcha?package_id=sample%20%26%20test"
         )
         self.assertGreaterEqual(link.bounding_box()["height"], 44)
         self.assertEqual(self.page.locator(".package-progress").count(), 0)
+        self.page.click('[data-action="info"]')
+        self.assertNotIn("0%", self.page.inner_text("#global-modal-content"))
+        self.page.keyboard.press("Escape")
         self.assertLessEqual(
             self.page.evaluate("document.documentElement.scrollWidth"), 320
         )
@@ -426,6 +421,30 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.assertEqual(tip.locator("b").count(), 1)
 
+    def test_packages_pause_in_background_and_refresh_once_on_return(self):
+        self.pending = 0
+        self.page.clock.install()
+        calls = []
+
+        def contents(route):
+            calls.append(route.request.url)
+            route.fulfill(body="<p>Updated</p>", content_type="text/html")
+
+        self.page.route("**/api/packages/content", contents)
+        self.render_fixture(lambda: render_packages({"queue": []}, None))
+        self.page.evaluate("""() => {
+            Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        self.page.clock.fast_forward(15000)
+        self.assertFalse(calls)
+        self.page.evaluate("""() => {
+            delete document.hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        self.page.locator("#packages-content").get_by_text("Updated").wait_for()
+        self.assertEqual(len(calls), 1)
+
     def test_package_modal_and_live_badge_preserve_user_data(self):
         title = 'Example "A" & <b>sample</b>'
         card = _render_queue_item(
@@ -477,6 +496,80 @@ class EditorBrowserTests(unittest.TestCase):
     def review(self):
         self.page.locator("#wizard-steps [data-step=save] button").click()
         return json.loads(self.page.locator("#w-template").input_value())
+
+    def test_discovery_rechecks_examples_after_shared_search_layout_changes(self):
+        self.pending = 0
+        self.html = custom_source_wizard_page()
+        draft = make_definition()
+        draft["feeds"].append({"category": 5000, "url": "https://{host}/shows/"})
+        for key in ("key", "hostname"):
+            draft.pop(key)
+        queries = []
+
+        def wizard(route):
+            path = route.request.url.split("/")[-1]
+            data = route.request.post_data_json
+            if path == "page":
+                return route.fulfill(
+                    json={
+                        "success": True,
+                        "templates": [{"key": "AB", "rows": 6, "starter": draft}],
+                    }
+                )
+            if path == "suggest-search":
+                return route.fulfill(
+                    json={
+                        "success": True,
+                        "search": {"method": "get", "url": "https://{host}/?s={q}"},
+                        "search_list": draft["list"],
+                    }
+                )
+            if path != "preview":
+                return route.abort()
+            category = data["category"]
+            if data["step"] == "feed":
+                rows = [
+                    {
+                        "title": f"{word}.Sample.2026.1080p",
+                        "link": f"https://example.invalid/{word}",
+                        "imdb_id": f"tt{category}{index:03d}",
+                    }
+                    for index, word in enumerate(("First", "Second"))
+                ]
+                return route.fulfill(
+                    json={"success": True, "parsed": 2, "rows": rows, "examples": rows}
+                )
+            follow = bool(data["definition"]["search"].get("follow"))
+            query = data["query"]
+            queries.append((category, query, follow))
+            works = (
+                category == 2000
+                if not follow
+                else category == 5000 or query.endswith("001")
+            )
+            return route.fulfill(
+                json={
+                    "success": True,
+                    "table": [{"title": "Example"}],
+                    "rows": [],
+                    "query": query,
+                    "parsed": int(works),
+                    "quality": {"works": works, "matches": int(works)},
+                }
+            )
+
+        self.page.route("**/api/custom-sources/*", wizard)
+        self.page.goto("https://ui.invalid/")
+        self.page.fill("#w-hostname", "example.invalid")
+        self.page.click("#site-next")
+        self.page.click(".template-actions .btn-secondary")
+        self.page.click("#feed-next")
+        self.page.locator("#search-options summary").first.click()
+        self.page.on("dialog", lambda dialog: dialog.accept())
+        self.page.click("#search-discover")
+        self.page.locator(".search-outcome.verified").nth(1).wait_for()
+        self.assertIn((2000, "tt2000001", True), queries)
+        self.assertEqual(self.page.input_value("#query-2000"), "Second Sample")
 
     def test_custom_template_search_and_recovery(self):
         self.html = custom_source_wizard_page()
