@@ -1,3 +1,20 @@
+// Setup and the first visit to a CAPTCHA provider both require a short read-through.
+function showCountdown(label, seconds, complete) {
+    const end = Date.now() + seconds * 1000;
+    function tick() {
+        const remaining = Math.ceil((end - Date.now()) / 1000);
+        if (remaining <= 0) {
+            clearInterval(timer);
+            complete();
+            return;
+        }
+        setMessage(label, 'Continue in {seconds} s', {seconds: remaining});
+    }
+    const timer = setInterval(tick, 1000);
+    tick();
+    return timer;
+}
+
 (() => {
     const toggle = document.querySelector('.menu-toggle');
     if (!toggle) return;
@@ -48,8 +65,24 @@
             buttons[index].setAttribute('aria-pressed', String(section === selected));
         });
     }
+    function revealSetting() {
+        const target = document.getElementById(location.hash.slice(1));
+        const section = target?.closest('details');
+        if (!sections.includes(section)) return;
+        selected = section;
+        section.open = true;
+        render();
+        const focus = target === section ? section.querySelector('input') : target;
+        focus.focus({preventScroll: true});
+        (target.closest('.notification-provider-card') || section).scrollIntoView({block: 'start'});
+    }
     wide.addEventListener('change', render);
+    window.addEventListener('hashchange', revealSetting);
+    document.getElementById('site-requirements').addEventListener('click', event => {
+        if (event.target.closest('a')?.hash === location.hash) revealSetting();
+    });
     render();
+    revealSetting();
 })();
 
 (() => {

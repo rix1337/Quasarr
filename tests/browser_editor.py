@@ -8,12 +8,13 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from test_custom_source import make_definition
 
-from quasarr.providers.html_templates import render_centered_html
+from quasarr.providers.html_templates import render_centered_html, render_success
 from quasarr.search.sources.templates import get_template_keys
 from quasarr.storage.setup.custom_sources import custom_source_wizard_page
 from quasarr.storage.setup.site_editor import _changed_parts
 from quasarr.web import captcha, setup
 from quasarr.web.packages import _render_queue_item
+from quasarr.web.sites import render_sites
 from quasarr.web.statistics import render_history_charts
 
 
@@ -60,14 +61,150 @@ class EditorBrowserTests(unittest.TestCase):
             ),
         ):
             self.html = render()
+        # The picker assigns its field colors through CSS properties at runtime.
+        self.assertNotIn(" style=", self.html)
         self.page.goto("https://ui.invalid/")
         self.page.locator("html[lang=es]").wait_for()
         self.assertEqual(
             self.page.locator(
-                'script:not([src]):not([type="application/json"]), [onclick], [onsubmit], [style]'
+                'script:not([src]):not([type="application/json"]), [onclick], [onsubmit]'
             ).count(),
             0,
         )
+
+    def test_sites_first_run_then_fix_login_and_metadata(self):
+        self.pending = 0
+        site = {
+            "kind": "builtin",
+            "key": "AB",
+            "name": "AB",
+            "hostname": "ab.invalid",
+            "state": "warn",
+            "status": "Setup required",
+            "needs_login": True,
+            "missing": ["Login", "FlareSolverr", "Radarr or Sonarr"],
+        }
+        configured = []
+        self.page.route(
+            "**/api/sites",
+            lambda route: route.fulfill(
+                json={"success": True, "sites": configured, "catalog": []}
+            ),
+        )
+        self.page.route(
+            "**/api/sites/check",
+            lambda route: route.fulfill(
+                json={
+                    "success": True,
+                    "results": [
+                        {
+                            "hostname": "ab.invalid",
+                            "verified": [{"key": "AB", "rows": 4}],
+                            "possible": [],
+                        }
+                    ],
+                }
+            ),
+        )
+
+        def add(route):
+            self.assertEqual(route.request.method, "PUT")
+            self.assertEqual(route.request.post_data_json, {"hostname": "ab.invalid"})
+            configured.append(site)
+            route.fulfill(json={"success": True})
+
+        self.page.route("**/api/sites/ab", add)
+        self.page.route(
+            "**/hostnames",
+            lambda route: route.fulfill(content_type="text/html", body=self.html),
+        )
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        self.page.goto("https://ui.invalid/hostnames")
+        self.page.fill("#add-input", "ab.invalid")
+        self.page.click("#add-check")
+        self.page.click("#check-results .btn-primary")
+        self.page.locator("#site-requirements").wait_for()
+        self.assertTrue(self.page.locator("#add-panel").is_hidden())
+        self.assertEqual(
+            self.page.locator("#site-requirements a").evaluate_all(
+                "links => links.map(a=>a.hash)"
+            ),
+            ["#fsUrl", "#arrDetails", "#login-AB"],
+        )
+        self.page.click('a[href$="#login-AB"]')
+        self.page.locator("#site-AB input[type=password]").wait_for()
+        self.page.locator("#site-AB summary").click()
+        self.assertEqual(
+            self.page.locator(".edit-template").get_attribute("href"), "/sites/edit/ab"
+        )
+        self.page.fill("#site-filter", "other")
+        self.assertTrue(self.page.locator("#site-AB").is_hidden())
+        self.page.fill("#site-filter", "ab.invalid")
+        self.assertTrue(self.page.locator("#site-AB").is_visible())
+        self.render_fixture(
+            lambda: render_sites({"onboarding": True, "import_url": "", "max": 40})
+        )
+        self.page.locator("#site-requirements").wait_for()
+        self.assertEqual(self.page.locator("#site-requirements a").count(), 1)
+        self.assertTrue(self.page.locator("#finish").is_enabled())
+
+    def test_solve_link_selects_its_package_at_narrow_width(self):
+        self.pending = 1
+        self.page.set_viewport_size({"width": 320, "height": 700})
+        card = _render_queue_item(
+            dict(
+                filename="[CAPTCHA not solved!] Sample",
+                cat="movies",
+                nzo_id="sample & test",
+                percentage=0,
+            )
+        )
+        self.render_fixture(
+            lambda: render_centered_html(
+                '<link rel="stylesheet" href="/static/packages.css"><div class="packages-container">'
+                + card
+                + "</div>"
+            )
+        )
+        link = self.page.locator(".package-solve")
+        self.assertEqual(
+            link.get_attribute("href"), "/captcha?package_id=sample%20%26%20test"
+        )
+        self.assertGreaterEqual(link.bounding_box()["height"], 44)
+        self.assertEqual(self.page.locator(".package-progress").count(), 0)
+        self.assertLessEqual(
+            self.page.evaluate("document.documentElement.scrollWidth"), 320
+        )
+        self.page.route("**/captcha?*", lambda r: r.fulfill(body="Example"))
+        link.click()
+        self.page.wait_for_url(
+            "https://ui.invalid/captcha?package_id=sample%20%26%20test"
+        )
+
+    def test_editor_explains_when_a_browser_check_needs_setup(self):
+        self.pending = 0
+        self.page.route(
+            "**/api/custom-sources/page",
+            lambda route: route.fulfill(
+                json={
+                    "success": False,
+                    "error": "Unavailable",
+                    "suggest_flaresolverr": not route.request.post_data_json.get(
+                        "flaresolverr"
+                    ),
+                    "missing_flaresolverr": True,
+                }
+            ),
+        )
+        self.render_fixture(custom_source_wizard_page)
+        self.page.fill("#w-hostname", "demo.invalid")
+        self.page.click("#site-next")
+        link = self.page.locator('#site-notes a[href="/#fsUrl"]')
+        link.wait_for()
+        self.assertEqual(link.get_attribute("target"), "_blank")
+        self.assertEqual(self.page.input_value("#w-hostname"), "demo.invalid")
 
     def test_mobile_navigation_and_arriving_captcha(self):
         self.pending = 0
@@ -95,6 +232,7 @@ class EditorBrowserTests(unittest.TestCase):
 
     def test_challenge_installation_queue_and_manual_submission(self):
         self.pending = 2
+        self.page.clock.install()
         self.render_fixture(
             lambda: captcha.challenge(
                 "filecrypt",
@@ -111,8 +249,21 @@ class EditorBrowserTests(unittest.TestCase):
         button = self.page.locator("#open-provider")
         self.assertTrue(button.is_disabled())
         self.assertEqual(button.inner_text().strip(), "Abrir FileCrypt")
-        self.page.locator("#setup-guide summary").click()
-        self.page.locator("#script-ready").check()
+        ready = self.page.locator("#script-ready")
+        self.assertTrue(ready.is_disabled())
+        self.assertTrue(self.page.locator("#setup-guide").evaluate("el => el.open"))
+        self.assertEqual(
+            self.page.locator("#setup-guide a").evaluate_all(
+                "links => links.map(link => link.getAttribute('href'))"
+            ),
+            ["https://www.tampermonkey.net/", "/captcha/filecrypt.user.js"],
+        )
+        self.page.clock.fast_forward(4000)
+        self.assertTrue(ready.is_disabled())
+        self.page.clock.fast_forward(1000)
+        self.assertTrue(ready.is_enabled())
+        self.assertTrue(button.is_disabled())
+        ready.check()
         self.assertTrue(button.is_enabled())
         self.page.route(
             "https://demo.invalid/step", lambda r: r.fulfill(body="Example")
@@ -122,6 +273,19 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.go_back()
         self.page.locator("#open-provider:enabled").wait_for()
         self.assertFalse(self.page.locator("#setup-guide").evaluate("el => el.open"))
+        self.assertEqual(
+            self.page.evaluate(
+                "localStorage.getItem('hideFileCryptSetupInstructions')"
+            ),
+            "true",
+        )
+        self.page.locator("#setup-guide summary").click()
+        ready.uncheck()
+        self.assertTrue(button.is_disabled())
+        self.assertTrue(ready.is_disabled())
+        self.assertIsNone(
+            self.page.evaluate("localStorage.getItem('hideFileCryptSetupInstructions')")
+        )
         self.page.locator(".queue-meta a").click()
         self.assertEqual(
             self.page.locator("#waiting-packages a").get_attribute("href"),
@@ -135,6 +299,42 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertEqual(sent.value.method, "POST")
         for value in ("abc", "example", "https://demo.invalid/file"):
             self.assertIn(value, sent.value.post_data)
+
+    def test_existing_provider_confirmations_are_independent(self):
+        self.pending = 1
+        self.page.add_init_script(
+            "localStorage.setItem('hideRelease PageSetupInstructions', 'true')"
+        )
+        for provider in ("custom", "hide"):
+            self.render_fixture(
+                lambda provider=provider: captcha.challenge(
+                    provider,
+                    "abc",
+                    "Example",
+                    "https://demo.invalid/step",
+                    None,
+                    [],
+                    "",
+                    csrf="example",
+                )
+            )
+            self.assertEqual(
+                self.page.locator("#open-provider").is_enabled(), provider == "custom"
+            )
+            self.assertEqual(
+                self.page.locator("#setup-guide a").last.get_attribute("href"),
+                f"/captcha/{provider}.user.js",
+            )
+
+    def test_setup_countdown_respects_the_configured_delay(self):
+        self.pending = 0
+        self.page.clock.install()
+        self.render_fixture(lambda: render_success("Example", timeout=3))
+        button = self.page.locator("#nextButton")
+        self.page.clock.fast_forward(2000)
+        self.assertTrue(button.is_disabled())
+        self.page.clock.fast_forward(1000)
+        self.assertTrue(button.is_enabled())
 
     def test_setup_verifies_and_invalidates_changed_credentials(self):
         self.pending = 0

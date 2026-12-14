@@ -48,9 +48,8 @@
     }
     (about.kinds || []).forEach(function(kind) { list.appendChild(el('span', {className: 'chip', text: kind})); });
     if (!configured && about.invite_only) list.appendChild(el('span', {className: 'chip warn', text: 'Invite only'}));
-    if (configured) { /* the status line says what is missing */ }
-    else if (about.needs_login) list.appendChild(el('span', {className: 'chip warn', text: 'Needs your login'}));
-    else if (about.needs_account) list.appendChild(el('span', {className: 'chip warn', text: 'Needs an account'}));
+    if (!configured && about.needs_login) list.appendChild(el('span', {className: 'chip warn', text: 'Needs your login'}));
+    else if (!configured && about.needs_account) list.appendChild(el('span', {className: 'chip warn', text: 'Needs an account'}));
     if (!configured && about.needs_flaresolverr) list.appendChild(el('span', {className: 'chip warn', text: 'Needs FlareSolverr'}));
     (extra || []).forEach(function(text) { list.appendChild(el('span', {className: 'chip', text: text})); });
     return list;
@@ -60,95 +59,118 @@
   }
 
   // --- your sites ----------------------------------------------------------
-  function load() {
-    return api('/api/sites').then(function(data) {
-      if (!data.success) return;
-      state.sites = data.sites;
-      state.catalog = data.catalog;
-      renderSites();
-      renderCatalog();
-    });
+  let loadRevision = 0;
+  async function load() {
+    const revision = ++loadRevision;
+    const data = await api('/api/sites');
+    if (revision !== loadRevision) return false;
+    const feedback = $('site-feedback');
+    feedback.replaceChildren();
+    if (!data.success) {
+      note(feedback, 'error', [uiMessage('Could not load sites.'), ' ',
+        el('button', {className: 'link-button', type: 'button', text: 'Try Again', onclick: load})]);
+      return false;
+    }
+    state.sites = data.sites;
+    state.catalog = data.catalog;
+    renderSites();
+    renderCatalog();
+    return true;
   }
   function filterSites() {
-    var query = $('site-filter').value.trim().toLowerCase();
-    var found = 0;
-    state.sites.forEach(function(site, i) {
-      var matches = [site.name, site.key, site.hostname].join(' ').toLowerCase().includes(query);
-      $('site-list').children[i].hidden = !matches;
-      if (matches) found++;
+    const query = $('site-filter').value.trim().toLowerCase();
+    let found = 0;
+    state.sites.forEach((site, i) => {
+      const row = $('site-list').children[i];
+      row.hidden = ![site.name, site.key, site.hostname].join(' ').toLowerCase().includes(query);
+      if (!row.hidden) found++;
     });
     $('no-sites-found').hidden = !query || found > 0;
+    $('site-count').textContent = query ? found + ' / ' + state.sites.length : String(found);
   }
   $('site-filter').oninput = filterSites;
+
+  function showAddPanel(open) {
+    $('add-toggle').setAttribute('aria-expanded', String(open));
+    $('add-panel').hidden = !open;
+    setMessage($('add-toggle').querySelector('span'), open ? 'Close' : 'Add sites');
+  }
+  $('add-toggle').onclick = () => {
+    showAddPanel($('add-panel').hidden);
+    if (!$('add-panel').hidden) $('add-input').focus();
+  };
   function renderSites() {
-    var list = $('site-list');
-    list.textContent = '';
-    $('sites-empty').hidden = state.sites.length > 0;
-    var attention = state.sites.filter(function(site) { return site.state !== 'ok'; });
-    $('attention').textContent = '';
-    if (attention.length) {
-      note($('attention'), 'warn', [uiMessage('Sites needing attention: {count}', {count: attention.length})]);
-    }
-    state.sites.forEach(function(site) { list.appendChild(siteRow(site)); });
-    $('site-filter').hidden = !state.sites.length;
-    if (!state.sites.length) $('site-filter').value = '';
+    const hasSites = state.sites.length > 0;
+    const first = $('add-toggle').hidden;
+    $('configured-sites').hidden = !hasSites;
+    $('add-toggle').hidden = !hasSites;
+    if (first || !hasSites) showAddPanel(!hasSites || !!$('check-results').childElementCount);
+    if (!hasSites) $('site-filter').value = '';
+    // Keep sites needing attention above healthy sites, preserving order within each group.
+    state.sites.sort((a, b) => Number(a.state === 'ok') - Number(b.state === 'ok'));
+    renderSiteRequirements(document.getElementById('site-requirements'), state.sites, config.onboarding);
+    $('site-list').replaceChildren(...state.sites.map(siteRow));
     filterSites();
-    var finish = $('finish');
     if (config.onboarding) {
-      finish.hidden = false;
-      finish.disabled = !state.sites.length;
+      $('finish').hidden = false;
+      $('finish').disabled = !hasSites;
     }
   }
+
   function siteRow(site) {
-    var row = el('li', {className: 'site'});
-    var actions = el('div', {className: 'site-actions'});
-    var title = el('div', {}, [
-      el('span', {className: 'site-title', text: site.name}),
-      el('code', {className: 'site-host', text: site.hostname})
+    const row = el('li', {className: 'site', id: 'site-' + site.key});
+    const builtin = site.kind === 'builtin';
+    const title = el('div', {className: 'site-identity'}, [
+      el('strong', {className: 'site-title', text: builtin ? site.hostname : site.name, translate: 'no'}),
+      el('span', {className: 'site-host', text: builtin ? site.key : site.hostname, translate: 'no'})
     ]);
-    var main = el('div', {className: 'site-main'}, [
-      title,
-      el('div', {className: 'site-status ' + site.state, text: site.status}),
-      chips(site, site.kind === 'custom' ? ['Set up by you'] : [], true)
+    const main = el('div', {className: 'site-main'}, [title, chips(site, builtin ? [] : ['Set up by you'], true)]);
+    const status = el('div', {className: 'site-status ' + site.state}, [
+      el('span', {className: 'dot ' + site.state, 'aria-hidden': 'true'}),
+      site.state === 'error' ? el('span', {translate: 'no', text: site.status}) : uiMessage(site.status)
     ]);
+    const actions = el('div', {className: 'site-actions'});
+    const summary = el('summary', {}, [uiMessage('Manage'), el('span', {className: 'sr-only', translate: 'no', text: site.hostname})]);
+    const manage = el('details', {className: 'site-options'}, [summary, actions]);
+    row.append(main, status, manage);
     if (site.modified) {
-      var changed = el('span', {className: 'chip warn', text: 'Changed by you',
-        title: 'Issues about a changed site are not supported. Reset it before you report a problem.'});
-      main.querySelector('.chips').appendChild(changed);
-      main.querySelector('.site-status').replaceChildren(uiMessage(site.status), ' · ', uiMessage('Changed by you: issues about it are not supported.'));
+      main.querySelector('.chips').append(uiMessage('Changed by you'));
+      manage.append(el('p', {className: 'hint', text: 'Issues about a changed site are not supported. Reset it before you report a problem.'}));
     }
-    row.appendChild(el('span', {className: 'dot ' + site.state, 'aria-hidden': 'true'}));
-    row.appendChild(main);
-    row.appendChild(actions);
-    if (site.kind === 'builtin') {
+    function action(text, handler, className = 'btn-secondary') {
+      actions.append(el('button', {type: 'button', className, text, onclick: event => handler(event.currentTarget)}));
+    }
+    if (builtin) {
       if (site.needs_login) {
-        actions.appendChild(el('button', {type: 'button', className: site.login_user ? 'btn-secondary' : 'btn-primary',
-          text: site.login_user ? 'Login' : 'Log in', onclick: function() { loginForm(row, site); }}));
+        action(site.login_user ? 'Login' : 'Log in', () => loginForm(row, site));
+        if (site.missing.includes('Login')) {
+          status.append(el('button', {type: 'button', className: 'link-button', text: 'Log in', onclick: () => loginForm(row, site)}));
+        }
       }
-      actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Address',
-        onclick: function() { addressForm(row, site); }}));
-      actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Edit',
-        title: 'Change its template, for when the site changed and an update is not out yet. ' +
-          'Issues about a changed site are not supported.',
-        onclick: function() { window.location.href = '/sites/edit/' + encodeURIComponent(site.key.toLowerCase()); }}));
-      if (site.modified) {
-        actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Reset',
-          onclick: function(event) { resetTemplate(site, event.currentTarget); }}));
-      }
-    } else {
-      actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Edit',
-        onclick: function() { window.location.href = '/sources/custom/' + encodeURIComponent(site.key.toLowerCase()); }}));
-      actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Share',
-        onclick: function(event) { share(site, event.currentTarget); }}));
+      action('Address', () => addressForm(row, site));
     }
-    // a changed built-in site is reset to the shipped version, not removed
-    if (!site.modified) {
-      actions.appendChild(el('button', {type: 'button', className: 'btn-secondary', text: 'Remove',
-        onclick: function() { remove(site); }}));
-    }
-    if (site.needs_login && !site.login_user && site.kind === 'builtin') loginForm(row, site);
+    const edit = (builtin ? '/sites/edit/' : '/sources/custom/') + encodeURIComponent(site.key.toLowerCase());
+    actions.append(el('a', {className: 'edit-template', href: edit, text: 'Edit template'}));
+    if (site.modified) action('Reset', button => resetTemplate(site, button));
+    if (!builtin) action('Share', button => share(site, button));
+    if (!site.modified) action('Remove', () => remove(site), 'remove-site');
     return row;
   }
+
+  function revealLogin() {
+    const index = state.sites.findIndex(site => site.needs_login && '#login-' + encodeURIComponent(site.key) === location.hash);
+    if (index < 0) return;
+    $('site-filter').value = '';
+    filterSites();
+    const row = $('site-list').children[index];
+    loginForm(row, state.sites[index]);
+    row.scrollIntoView({block: 'center'});
+  }
+  window.addEventListener('hashchange', revealLogin);
+  $('site-requirements').addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (link?.hash === location.hash && location.hash.startsWith('#login-')) revealLogin();
+  });
   function resetTemplate(site, button) {
     if (!confirm(uiText('Reset {name} to the shipped version? Your changes to its template are deleted.', {name: site.name}))) return;
     var done = busyButton(button, 'Resetting…');
@@ -165,7 +187,8 @@
     var password = el('input', {type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': site.name + ' password'});
     var save = el('button', {type: 'submit', className: 'btn-primary', text: 'Save login'});
     var message = el('div', {className: 'form-note', 'aria-live': 'polite'});
-    var form = el('form', {className: 'inline-form'}, [user, password, save, message]);
+    const cancel = el('button', {type: 'button', className: 'btn-secondary', text: 'Cancel', onclick: () => form.remove()});
+    var form = el('form', {className: 'inline-form'}, [user, password, save, cancel, message]);
     form.onsubmit = function(event) {
       event.preventDefault();
       message.textContent = '';
@@ -371,14 +394,34 @@
         var status = outcome.entry.item.querySelector('.site-status');
         if (outcome.data.success) {
           outcome.entry.item.querySelector('.check-actions').textContent = '';
+          outcome.entry.item.querySelector('.check-actions').hidden = true;
           status.replaceChildren(uiMessage('Added as {id}.', {id: outcome.entry.select.value}));
         } else {
           status.textContent = 'Not added: ' + outcome.data.error + '.';
         }
       });
+      if (failed.length) {
+        for (const outcome of outcomes) {
+          if (outcome.data.success) outcome.entry.include.checked = false;
+        }
+        load();
+        return;
+      }
       button.remove();
-      if (!failed.length) $('add-input').value = '';
-      load();
+      $('add-input').value = '';
+      load().then(loaded => {
+        if (!loaded) return;
+        $('site-filter').value = '';
+        filterSites();
+        showAddPanel(false);
+        $('check-results').replaceChildren();
+        const feedback = $('site-feedback');
+        note(feedback, 'ok', [uiMessage('Sites added: {count}', {count: outcomes.length})]);
+        const target = $('site-requirements').hidden ? feedback : $('site-requirements');
+        target.tabIndex = -1;
+        target.focus();
+        target.scrollIntoView({block: 'nearest'});
+      });
     });
   }
 
@@ -412,7 +455,7 @@
     grid.textContent = '';
     state.catalog.forEach(function(entry) {
       grid.appendChild(el('div', {className: 'catalog-item' + (entry.added ? ' added' : '')}, [
-        el('div', {className: 'site-title', text: entry.key + (entry.added ? ' · added' : '')}),
+        el('div', {className: 'site-title'}, [entry.key, entry.added ? uiMessage('Added') : null]),
         chips(entry)
       ]));
     });
@@ -435,6 +478,5 @@
     });
   };
 
-  load();
-  $('add-input').focus();
+  load().then(revealLogin);
 })();

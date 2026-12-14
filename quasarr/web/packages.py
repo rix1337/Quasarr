@@ -4,6 +4,7 @@
 
 import json
 from html import escape
+from urllib.parse import quote
 
 import quasarr.providers.html_images as images
 from quasarr.constants import DOWNLOAD_CATEGORIES
@@ -67,20 +68,19 @@ def _package_actions(
         percentage=str(percentage),
     )
     solve = (
-        '<button class="btn-small primary-thin" data-action="solve">Solve CAPTCHA</button>'
+        f'<a class="package-solve" href="/captcha?package_id={quote(str(package_id), safe="")}">{icon("captcha")}<span data-ui>Solve CAPTCHA</span></a>'
         if captcha and package_id
         else ""
     )
     delete = (
-        f'<button class="btn-small danger" data-action="delete" aria-label="Delete">{icon("trash")}</button>'
+        f'<button class="package-tool" type="button" data-action="delete" aria-label="Delete">{icon("trash")}</button>'
         if package_id
         else ""
     )
     return f"""
         <div class="package-actions" data-package="{escape(json.dumps(details))}">
-            <button class="btn-small info" data-action="info" aria-label="Package Details">{icon("info")}</button>
             {solve}
-            <span class="spacer"></span>
+            <button class="package-tool" type="button" data-action="info" aria-label="Package Details">{icon("info")}</button>
             {delete}
         </div>
     """
@@ -124,11 +124,15 @@ def _render_queue_item(item):
     cat_emoji = _get_category_emoji(cat)
     size_str = _format_size(bytes_val=bytes_val) if bytes_val else _format_size(mb=mb)
 
-    # Progress bar - show "waiting..." for 0%
-    if percentage == 0:
-        progress_html = '<span class="progress-waiting"></span>'
-    else:
-        progress_html = f'<progress class="progress-track" value="{percentage}" max="100" aria-label="Download progress"></progress>'
+    progress_html = ""
+    if not is_captcha:
+        progress_html = f"""
+            <div class="package-progress">
+                <progress class="progress-track" value="{percentage}" max="100" aria-label="Download progress"></progress>
+                <span class="progress-percent">{percentage}%</span>
+            </div>"""
+    eta = "" if is_captcha or timeleft == "??:??:??" else timeleft
+    eta_html = f"<span>{escape(str(eta))}</span>" if eta else ""
 
     actions = _package_actions(
         nzo_id,
@@ -139,7 +143,7 @@ def _render_queue_item(item):
         size_str,
         storage,
         captcha=is_captcha,
-        eta=timeleft,
+        eta=eta,
         percentage=percentage,
     )
 
@@ -156,12 +160,9 @@ def _render_queue_item(item):
                 <span class="status-line {"warning" if is_captcha else ""}">{status_text}</span>
                 <span class="package-name">{escape(str(display_name))}</span>
             </div>
-            <div class="package-progress">
-                {progress_html}
-                <span class="progress-percent">{percentage}%</span>
-            </div>
+            {progress_html}
             <div class="package-details">
-                <span>{escape(str(timeleft))}</span>
+                {eta_html}
                 <span>{size_str}</span>
                 {cat_html}
                 {archive_html}
@@ -340,7 +341,6 @@ def render_packages(downloads, deleted):
             '<div class="status-message error">Failed to delete package.</div>'
         )
 
-    # Get rendered packages content using shared helper
     packages_content = render_packages_content(downloads)
 
     back_btn = '<a href="/">Back</a>'

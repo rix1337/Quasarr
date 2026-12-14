@@ -81,10 +81,10 @@ def _describe(source):
     }
 
 
-def _status(key, issues, problem=None):
+def _status(key, issues, missing):
     """Traffic light and a sentence for one configured site."""
-    if problem:
-        return "warn", problem
+    if missing:
+        return "warn", "Setup required"
     issue = issues.get(key)
     if issue:
         operation = issue.get("operation") or "use"
@@ -98,8 +98,8 @@ def _status(key, issues, problem=None):
 def sites_overview(shared_state, onboarding=False):
     """Configured sites (built-in and custom) and the built-in catalog.
 
-    Onboarding asks for FlareSolverr and the *arr apps after this page, so
-    their absence is no problem yet.
+    Onboarding collects service settings in the following steps. Report the
+    requirements there too, without linking to runtime-only settings.
     """
     from quasarr.search.sources.helpers import (
         get_radarr_required_hostnames,
@@ -120,6 +120,17 @@ def sites_overview(shared_state, onboarding=False):
     sonarr_ok = is_sonarr_configured(shared_state)
     flaresolverr_ready = _flaresolverr_ready(shared_state)
 
+    def requirements(key, about):
+        missing = []
+        if about.get("needs_flaresolverr") and not flaresolverr_ready:
+            missing.append("FlareSolverr")
+        client = missing_arr_client_requirement(
+            key, radarr_required, sonarr_required, radarr_ok, sonarr_ok
+        )
+        if client:
+            missing.append(client)
+        return missing
+
     sites = []
     catalog = []
     for key, source in sorted(get_templates().items()):
@@ -129,24 +140,17 @@ def sites_overview(shared_state, onboarding=False):
         if not hostname:
             continue
         login_user = ""
+        missing = requirements(key, about)
         if source.requires_login:
-            login_user = str(Config(_login_section(key)).get("user") or "")
-        problem = None
-        if source.requires_login and skip_login.retrieve(key):
-            problem = "Login skipped: Quasarr cannot search this site without it."
-        elif source.requires_login and not login_user:
-            problem = "Needs your login for this site."
-        elif onboarding:
-            pass
-        elif source.requires_flaresolverr and not flaresolverr_ready:
-            problem = "Needs FlareSolverr, which is not set up."
-        else:
-            missing = missing_arr_client_requirement(
-                key, radarr_required, sonarr_required, radarr_ok, sonarr_ok
-            )
-            if missing:
-                problem = f"Needs {missing} for titles. Set it up on the home page."
-        state, text = _status(key, issues, problem)
+            credentials = Config(_login_section(key))
+            login_user = str(credentials.get("user") or "")
+            if (
+                skip_login.retrieve(key)
+                or not login_user
+                or not credentials.get("password")
+            ):
+                missing.append("Login")
+        state, text = _status(key, issues, missing)
         sites.append(
             {
                 "kind": "builtin",
@@ -155,6 +159,7 @@ def sites_overview(shared_state, onboarding=False):
                 "hostname": hostname,
                 "state": state,
                 "status": text,
+                "missing": missing,
                 "login_user": login_user,
                 "modified": is_modified(key),
                 **about,
@@ -168,12 +173,16 @@ def sites_overview(shared_state, onboarding=False):
             about = _describe(CustomSource(definition))
         except Exception:
             about = {"language": "", "flag": "", "kinds": []}
-        state, text = _status(key, issues)
         if definition.get("enabled") is False:
+            missing = []
             state, text = "warn", "Switched off"
+        else:
+            missing = requirements(key, about)
+            state, text = _status(key, issues, missing)
         sites.append(
             {
                 "kind": "custom",
+                "missing": missing,
                 "key": key.upper(),
                 "name": str(definition.get("name") or key.upper()),
                 "hostname": str(definition.get("hostname") or ""),

@@ -2,18 +2,11 @@
 (() => {
     const next = document.getElementById('nextButton');
     if (next) {
-        let seconds = Number(next.dataset.seconds);
-        setMessage(next, 'Continue in {seconds} s', {seconds});
-        const timer = setInterval(() => {
-            if (--seconds > 0) {
-                setMessage(next, 'Continue in {seconds} s', {seconds});
-                return;
-            }
-            clearInterval(timer);
+        showCountdown(next, Number(next.dataset.seconds), () => {
             setMessage(next, 'Continue');
             next.disabled = false;
             next.className = 'btn-primary';
-        }, 1000);
+        });
     }
 
     if (document.getElementById('reconnectBtn')) {

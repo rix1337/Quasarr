@@ -175,6 +175,5 @@ document.getElementById('packages-content').addEventListener('click', event => {
     switch (button.dataset.action) {
         case 'info': showPackageDetails(details); break;
         case 'delete': confirmDelete(details.id, details.name); break;
-        case 'solve': solvePackage(details.id); break;
     }
 });

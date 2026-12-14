@@ -1,4 +1,29 @@
 const settingsConfig = JSON.parse(document.getElementById('settings-config').textContent);
+renderSiteRequirements(document.getElementById('site-requirements'), settingsConfig.requirements, false);
+
+let siteRevision = 0;
+async function refreshSiteHealth() {
+    const revision = ++siteRevision;
+    try {
+        const response = await quasarrApiFetch('/api/sites', {cache: 'no-store'});
+        const data = await response.json();
+        if (revision !== siteRevision) return;
+        if (!response.ok || !data.success) throw new Error();
+        renderSiteRequirements(document.getElementById('site-requirements'), data.sites, false);
+        const health = document.getElementById('site-health');
+        const total = data.sites.length;
+        const working = data.sites.filter(site => site.state === 'ok').length;
+        health.className = !working ? 'error' : working === total ? 'success' : 'warning';
+        if (total) setMessage(health.querySelector('dd'), '{working}/{total} sites working', {working, total});
+        else setMessage(health.querySelector('dd'), 'No sites added');
+    } catch {
+        if (revision !== siteRevision) return;
+        const target = document.getElementById('site-requirements');
+        target.hidden = false;
+        target.replaceChildren(uiMessage('Could not refresh site status. Reload the page to check your settings.'));
+    }
+}
+
 (function() {
     var urlInput = document.getElementById('urlInput');
     var copyUrlBtn = document.getElementById('copyUrl');
@@ -279,6 +304,7 @@ async function saveRadarrSettings() {
             throw new Error(data.message || 'Failed to save Radarr settings');
         }
         setStatus('radarr-save-status', data.message, 'success');
+        refreshSiteHealth();
     } catch (error) {
         setStatus('radarr-save-status', error.message, 'error');
     } finally {
@@ -323,6 +349,7 @@ async function clearRadarrSettings() {
         if (urlInput) { urlInput.value = ''; }
         if (apiKeyInput) { apiKeyInput.value = ''; }
         setStatus('radarr-save-status', 'Radarr settings cleared', 'success');
+        refreshSiteHealth();
     } catch (error) {
         setStatus('radarr-save-status', error.message, 'error');
     } finally {
@@ -359,6 +386,7 @@ async function saveSonarrSettings() {
             throw new Error(data.message || 'Failed to save Sonarr settings');
         }
         setStatus('sonarr-save-status', data.message, 'success');
+        refreshSiteHealth();
     } catch (error) {
         setStatus('sonarr-save-status', error.message, 'error');
     } finally {
@@ -403,6 +431,7 @@ async function clearSonarrSettings() {
         if (urlInput) { urlInput.value = ''; }
         if (apiKeyInput) { apiKeyInput.value = ''; }
         setStatus('sonarr-save-status', 'Sonarr settings cleared', 'success');
+        refreshSiteHealth();
     } catch (error) {
         setStatus('sonarr-save-status', error.message, 'error');
     } finally {

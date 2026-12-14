@@ -123,7 +123,12 @@ def challenge(
                             {custom_step}
                         </ol>
                     </details>
-                    <label class="setup-ready"><input id="script-ready" type="checkbox"><span data-ui>I have installed Tampermonkey and the userscript</span></label>
+                    <label class="setup-ready">
+                        <input id="script-ready" type="checkbox" disabled>
+                        <span><span data-ui>I have installed Tampermonkey and the userscript</span>
+                            <small id="script-countdown" hidden></small>
+                        </span>
+                    </label>
                     <button class="btn-primary" type="button" id="open-provider" data-destination="{escape(destination)}" disabled>
                         <span data-ui>{"Open release page" if custom else "Open " + name}</span>{icon("external")}
                     </button>
