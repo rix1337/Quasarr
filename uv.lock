@@ -211,11 +211,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.5.1"
+version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/62/2b/b397e0df0d9245c76d36a1cf494542bf4740cdfef8ffa9740cf7021e296d/filelock-4.5.1.tar.gz", hash = "sha256:12898bdcbcf55f9e8aaca891edb9d8005cec14e6526e5f8e76d35046e168d405", size = 766204, upload-time = "2026-12-11T17:50:56.656Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/dd/24042b44033a30ca2a7f5cf64ae40fd33b3469508dcc60844805a6c40467/filelock-4.6.0.tar.gz", hash = "sha256:2551a23c23cc31420d022ffcbba97c6fc6999a1abb40a2ddeda38a72b91028c5", size = 771239, upload-time = "2026-12-14T16:40:31.527Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/44/5d/bbfbb4081910aea682908901ccceb34158e6bc97f575c75e9841b4037946/filelock-4.5.1-py3-none-any.whl", hash = "sha256:45cc800b5371a30a688357e39462584ea36dfacc1409aa6e9fc384de395922aa", size = 249241, upload-time = "2026-12-11T17:50:54.995Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/35/d72bd04a1be8d06047cb25274cd7e3f368b7a0cb8757d47bedc01042fcff/filelock-4.6.0-py3-none-any.whl", hash = "sha256:3ace890db0e3a1ac9491681fc86467f5f48cef4c90ffb82a2692aedd52f6fb15", size = 249819, upload-time = "2026-12-14T16:40:29.761Z" },
 ]
 
 [[package]]
@@ -387,11 +387,11 @@ wheels = [
 
 [[package]]
 name = "platformdirs"
-version = "4.14.10"
+version = "4.15.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d5/be/01f40680d6981259c43e296bcd52145da40fdeca1899878df8c744165430/platformdirs-4.14.10.tar.gz", hash = "sha256:4c3da89ceb5c706064290a7c1e38bda618f8efeeecb10b738312a35ed6d9e2f0", size = 88600, upload-time = "2026-12-09T02:06:06.528Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/8e/b120869a9fe1c7c171c924d51c0694b81d545c0eff4167d28729454956c7/platformdirs-4.15.0.tar.gz", hash = "sha256:9eec30ef2018b9ce6c5644a64c9d87b3dbc2329dd759747bc61e5683238971c4", size = 90163, upload-time = "2026-12-14T15:33:57.406Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/30/d1/e53f93d1c9aa896c5ac3519fe96f159a04b7f2c141ffe44c5791014ea0ac/platformdirs-4.14.10-py3-none-any.whl", hash = "sha256:07e98f10d92bf06a67da3ed7c0ddaf972b44d2325294e42e63bf7ac56eb98207", size = 94491, upload-time = "2026-12-09T02:06:04.913Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/ac/48ca9fabb8b2c527c317c8cf5676b9e4fafac53b46608d88f7a09639003c/platformdirs-4.15.0-py3-none-any.whl", hash = "sha256:163c3011ee2daaa9d328c98cbab692058fc4e2e1a87493ce6297cb799624cfd7", size = 94926, upload-time = "2026-12-14T15:33:55.99Z" },
 ]
 
 [[package]]
@@ -508,14 +508,14 @@ wheels = [
 
 [[package]]
 name = "python-discovery"
-version = "1.9.11"
+version = "1.9.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a8/94/0c9e79ea588ede8f0dd314f0198c8053fbd517cd1c3dcbf88d0ffce863ee/python_discovery-1.9.11.tar.gz", hash = "sha256:08c3b3f48ddd712f537bd7b85998529fadcc258102aaa859f2f9fcc8ee3d479e", size = 154872, upload-time = "2026-12-09T00:03:39.369Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/f4/42324c93fbc6974fdb9ed5c830f07a372677c057e4ff80a59d7c67146c06/python_discovery-1.9.13.tar.gz", hash = "sha256:b98141b02a8a1b4b8a29b382fd917b67e751df34fffcb63f05da98e1b46004f4", size = 157087, upload-time = "2026-12-14T15:41:01.664Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/4c/f77aa7340efc95219c48ff34a4c9f7f34808220b32e1ad7258b54c2c5e2f/python_discovery-1.9.11-py3-none-any.whl", hash = "sha256:d6807cc4100f1479bf06e0758bccd07e51781da9562cae90ab24252516f0fc66", size = 100854, upload-time = "2026-12-09T00:03:37.999Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/f0/43743a1a03b8ce1673881a6bab077257d79cbe94c10e6c5a024507e76382/python_discovery-1.9.13-py3-none-any.whl", hash = "sha256:cf2485fd2ae29c36984d89cac2a6ce64d7fb566ee5035eb6db39a25c55f8564a", size = 101004, upload-time = "2026-12-14T15:41:00.223Z" },
 ]
 
 [[package]]
@@ -614,6 +614,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "requests" },
     { name = "setuptools" },
+    { name = "waitress" },
     { name = "wcwidth" },
 ]
 
@@ -641,6 +642,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "requests", specifier = ">=2.32.5" },
     { name = "setuptools", specifier = ">=83.0.0" },
+    { name = "waitress", specifier = ">=3.0.2" },
     { name = "wcwidth", specifier = ">=0.6.0" },
 ]
 
@@ -732,11 +734,11 @@ wheels = [
 
 [[package]]
 name = "soupsieve"
-version = "4.1.4"
+version = "4.1.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0c/68/ea74670eae744f7da505778c4e555dbd7b59bf4458342f56fded9fac09f0/soupsieve-4.1.4.tar.gz", hash = "sha256:9f12cb9fabef3bbde8eea07539412512960fe2320d67834b3c5be71d9aea522f", size = 189763, upload-time = "2026-12-01T16:02:51.365Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/1a/6be7f2948e3451db491bda7a8aaa4838d93c41953a3bc450ddba343b2038/soupsieve-4.1.5.tar.gz", hash = "sha256:ecf116ecab8a6e45683751760e7b0808a830695ee0323ccb297bb25cb2f40646", size = 193121, upload-time = "2026-12-12T18:35:43.733Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e6/50/3ff53ec2d16bac3a7b21def7c2773a32a5aebe45d01c6adf96b685cb6504/soupsieve-4.1.4-py3-none-any.whl", hash = "sha256:03bbb16915c1e13a4746fdc84a97e5999888aae3208516604d7bfc786aba0aef", size = 62119, upload-time = "2026-12-01T16:02:49.801Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/3b/91a60d8304276888a5f4cbf0430de9d8fe68e5ac15e0721f858d368c4011/soupsieve-4.1.5-py3-none-any.whl", hash = "sha256:dc826c879da19a5f4bac5bc326dbf02972eaae9fb63da33737ffa176112e073e", size = 62697, upload-time = "2026-12-12T18:35:42.488Z" },
 ]
 
 [[package]]
@@ -759,7 +761,7 @@ wheels = [
 
 [[package]]
 name = "virtualenv"
-version = "21.17.4"
+version = "21.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "distlib" },
@@ -768,9 +770,18 @@ dependencies = [
     { name = "platformdirs" },
     { name = "python-discovery" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1b/2b/e71adcaa25662a60a636e09ecbddbd58fa980a3cf6a509ec2617b50166d2/virtualenv-21.17.4.tar.gz", hash = "sha256:85c4373f108e9bca4e7e4f4e02de9fc1cf03aedfbc848c5b741a59914451c6a6", size = 3064592, upload-time = "2026-12-11T17:44:36.289Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/00/37ecaca63dad0ace0243ad9ff1ae4ca8ee3cf4ae4c23962c6c1dd2523393/virtualenv-21.18.0.tar.gz", hash = "sha256:7ec29cfa141b0da1bf394a36a43b6ddecd9e479a60ea133881d4ffd8306968a4", size = 3069018, upload-time = "2026-12-14T16:30:49.556Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e9/ed/60d4044bf32eb68ac4fe4a40b830c7a1adf0090a18cb0044b4fb0015cb70/virtualenv-21.17.4-py3-none-any.whl", hash = "sha256:f9891fc1c2ffb9d4170457de0abebb40f3868359c172c5cea486a60e878a1f29", size = 3012625, upload-time = "2026-12-11T17:44:34.778Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/fb/9871a39e67273d7640e529a288ceeb64da1168b28b65fe615709c3c07422/virtualenv-21.18.0-py3-none-any.whl", hash = "sha256:dad2b34e1d991b7dbff765a082fba8aa3e680ef061c2d34ef30520f71ccd333e", size = 3013708, upload-time = "2026-12-14T16:30:47.559Z" },
+]
+
+[[package]]
+name = "waitress"
+version = "3.0.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/cb/04ddb054f45faa306a230769e868c28b8065ea196891f09004ebace5b184/waitress-3.0.2.tar.gz", hash = "sha256:682aaaf2af0c44ada4abfb70ded36393f0e307f4ab9456a215ce0020baefc31f", size = 179901, upload-time = "2024-11-16T20:02:35.195Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8d/57/a27182528c90ef38d82b636a11f606b0cbb0e17588ed205435f8affe3368/waitress-3.0.2-py3-none-any.whl", hash = "sha256:c56d67fd6e87c2ee598b76abdd4e96cfad1f24cacdea5078d382b1f9d7b5ed2e", size = 56232, upload-time = "2024-11-16T20:02:33.858Z" },
 ]
 
 [[package]]

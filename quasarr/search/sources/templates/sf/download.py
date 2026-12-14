@@ -12,6 +12,7 @@ from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.mirror_filters import link_priority_rank, mirror_allowed
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.downloads.sources.helpers.redirect import resolve_crypter_redirect
+from quasarr.i18n import translate
 from quasarr.providers.cloudflare import LazyFlareSolverrSession
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info, warn
@@ -92,7 +93,7 @@ class Source(AbstractDownloadSource):
                 m = re.search(r"(tt\d+)", a_imdb["href"])
                 if m:
                     imdb_id = m.group(1)
-                    debug(f"Found IMDb id: {imdb_id}")
+                    debug(translate("Found IMDb id: {imdb_id}", imdb_id=imdb_id))
 
             season_id = re.findall(r"initSeason\('(.+?)\',", series_page)[0]
             epoch = str(datetime.now().timestamp()).replace(".", "")[:-3]
@@ -158,7 +159,7 @@ class Source(AbstractDownloadSource):
                 return {"links": [], "imdb_id": None}
 
             name, details = release
-            info(f'Release "{name}" found at: {url}')
+            info(translate('Release "{name}" found at: {url}', name=name, url=url))
             mirrors_dict = _parse_mirrors(f"https://{sf}", details)
             links = mirrors_dict.get("season", {})
             if episode_match and not re.search(r"S\d+E\d+", name, re.IGNORECASE):
@@ -175,7 +176,13 @@ class Source(AbstractDownloadSource):
 
             selected = _select_mirrors(links, mirrors)
             if not selected:
-                info(f"Could not find any of mirrors '{mirrors}' for '{title}'")
+                info(
+                    translate(
+                        "Could not find any of mirrors '{mirrors}' for '{title}'",
+                        mirrors=mirrors,
+                        title=title,
+                    )
+                )
                 return {"links": [], "imdb_id": imdb_id}
 
             resolved = []
@@ -277,7 +284,7 @@ def _parse_mirrors(base_url, entry):
 
         mirrors = {"name": name, "season": season, "episodes": episodes}
     except Exception as e:
-        warn(f"Error parsing mirrors: {e}")
+        warn(translate("Error parsing mirrors: {e}", e=e))
         mark_hostname_issue(Source.initials, "download", e)
 
     return mirrors

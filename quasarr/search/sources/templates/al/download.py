@@ -29,6 +29,7 @@ from quasarr.downloads.sources.helpers.anime_title import (
 from quasarr.downloads.sources.helpers.anime_title import (
     subtitle_tokens as _shared_subtitle_tokens,
 )
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
     flaresolverr_create_session,
     flaresolverr_destroy_session,
@@ -61,8 +62,9 @@ class Source(AbstractDownloadSource):
         # Check if FlareSolverr is available - AL requires it
         if not is_flaresolverr_available(shared_state):
             info(
-                "This source requires FlareSolverr which is not configured. "
-                "Please configure FlareSolverr in the web UI to use this site."
+                translate(
+                    "This source requires FlareSolverr which is not configured. Please configure FlareSolverr in the web UI to use this site."
+                )
             )
             return {}
 
@@ -72,8 +74,10 @@ class Source(AbstractDownloadSource):
 
         sess = retrieve_and_validate_session(shared_state)
         if not sess:
-            info(f"Could not retrieve valid session for {al}")
-            mark_hostname_issue(Source.initials, "download", "Session error")
+            info(translate("Could not retrieve valid session for {al}", al=al))
+            mark_hostname_issue(
+                Source.initials, "download", LogMessage("Session error")
+            )
             return {}
 
         browser_session_id = flaresolverr_create_session(shared_state)
@@ -88,7 +92,13 @@ class Source(AbstractDownloadSource):
             )
             details_html = details_page.get("text", "")
             if not details_html:
-                info(f"Failed to load details page for {title} at {url}")
+                info(
+                    translate(
+                        "Failed to load details page for {title} at {url}",
+                        title=title,
+                        url=url,
+                    )
+                )
                 return {}
 
             episode_in_title = _extract_episode(title)
@@ -97,7 +107,12 @@ class Source(AbstractDownloadSource):
                 shared_state, details_html, release_id, title, episode_in_title
             )
             if release_id == 0:
-                info(f"No valid release ID found for {title} - Download failed!")
+                info(
+                    translate(
+                        "No valid release ID found for {title} - Download failed!",
+                        title=title,
+                    )
+                )
                 return {}
 
             if episode_in_title:
@@ -109,7 +124,13 @@ class Source(AbstractDownloadSource):
 
             anime_identifier = url.rstrip("/").split("/")[-1]
 
-            info(f'Selected "Release {release_id}" from {url}')
+            info(
+                translate(
+                    'Selected "Release {release_id}" from {url}',
+                    release_id=release_id,
+                    url=url,
+                )
+            )
 
             raw_request = json.dumps(
                 ["media", anime_identifier, "downloads", release_id, selection]
@@ -133,7 +154,12 @@ class Source(AbstractDownloadSource):
 
             status = result.get("status_code")
             if not status == 200:
-                info(f"FlareSolverr returned HTTP {status} for captcha request")
+                info(
+                    translate(
+                        "FlareSolverr returned HTTP {status} for captcha request",
+                        status=status,
+                    )
+                )
                 StatsHelper(shared_state).increment_failed_decryptions_automatic()
                 return {}
             else:
@@ -141,7 +167,12 @@ class Source(AbstractDownloadSource):
                 try:
                     response_json = result["json"]
                 except ValueError:
-                    info(f"Unexpected response when initiating captcha: {text}")
+                    info(
+                        translate(
+                            "Unexpected response when initiating captcha: {text}",
+                            text=text,
+                        )
+                    )
                     StatsHelper(shared_state).increment_failed_decryptions_automatic()
                     return {}
 
@@ -151,9 +182,9 @@ class Source(AbstractDownloadSource):
 
                 tries = 0
                 if code == "success" and content_items:
-                    info("CAPTCHA not required")
+                    info(translate("CAPTCHA not required"))
                 elif message == "cnl_login":
-                    info("Login expired, re-creating session...")
+                    info(translate("Login expired, re-creating session..."))
                     invalidate_session(shared_state)
                 else:
                     tries = 0
@@ -161,8 +192,15 @@ class Source(AbstractDownloadSource):
                         try:
                             tries += 1
                             info(
-                                f"Starting attempt {tries} to solve CAPTCHA for "
-                                f"{f'episode {episode_in_title}' if selection and selection != 'cnl' else 'all links'}"
+                                translate(
+                                    "Starting attempt {tries} to solve CAPTCHA for {target}",
+                                    tries=tries,
+                                    target=translate(
+                                        "episode {number}", number=episode_in_title
+                                    )
+                                    if selection and selection != "cnl"
+                                    else translate("all links"),
+                                )
                             )
                             attempt = solve_captcha(
                                 Source.initials,
@@ -212,40 +250,57 @@ class Source(AbstractDownloadSource):
                                 if code == "success":
                                     if content_items:
                                         info(
-                                            "CAPTCHA solved successfully on attempt {}.".format(
-                                                tries
-                                            )
+                                            translate(
+                                                "CAPTCHA solved successfully on attempt {}."
+                                            ).format(tries)
                                         )
                                         break
                                     else:
                                         info(
-                                            "CAPTCHA was solved, but no links are available for the selection!"
+                                            translate(
+                                                "CAPTCHA was solved, but no links are available for the selection!"
+                                            )
                                         )
                                         StatsHelper(
                                             shared_state
                                         ).increment_failed_decryptions_automatic()
                                         return {}
                                 elif message == "cnl_login":
-                                    info("Login expired, re-creating session...")
+                                    info(
+                                        translate(
+                                            "Login expired, re-creating session..."
+                                        )
+                                    )
                                     invalidate_session(shared_state)
                                 else:
                                     info(
-                                        f"CAPTCHA POST returned code={code}, message={message}. Retrying... (attempt {tries})"
+                                        translate(
+                                            "CAPTCHA POST returned code={code}, message={message}. Retrying... (attempt {tries})",
+                                            code=code,
+                                            message=message,
+                                            tries=tries,
+                                        )
                                     )
 
                                     if "slowndown" in str(message).lower():
                                         wait_period = 30
                                         info(
-                                            f"CAPTCHAs solved too quickly. Waiting {wait_period} seconds before next attempt..."
+                                            translate(
+                                                "CAPTCHAs solved too quickly. Waiting {wait_period} seconds before next attempt...",
+                                                wait_period=wait_period,
+                                            )
                                         )
                                         time.sleep(wait_period)
                             else:
                                 info(
-                                    f"CAPTCHA solver returned invalid solution, retrying... (attempt {tries})"
+                                    translate(
+                                        "CAPTCHA solver returned invalid solution, retrying... (attempt {tries})",
+                                        tries=tries,
+                                    )
                                 )
 
                         except RuntimeError as e:
-                            info(f"Error solving CAPTCHA: {e}")
+                            info(translate("Error solving CAPTCHA: {e}", e=e))
                             mark_hostname_issue(
                                 Source.initials,
                                 "download",
@@ -253,13 +308,20 @@ class Source(AbstractDownloadSource):
                             )
                         else:
                             info(
-                                f"CAPTCHA solver returned invalid solution, retrying... (attempt {tries})"
+                                translate(
+                                    "CAPTCHA solver returned invalid solution, retrying... (attempt {tries})",
+                                    tries=tries,
+                                )
                             )
 
                 if code != "success":
                     info(
-                        f"CAPTCHA solution failed after {tries} attempts. Your IP is likely banned - "
-                        f"Code: {code}, Message: {message}"
+                        translate(
+                            "CAPTCHA solution failed after {tries} attempts. Your IP is likely banned - Code: {code}, Message: {message}",
+                            tries=tries,
+                            code=code,
+                            message=message,
+                        )
                     )
                     invalidate_session(shared_state)
                     StatsHelper(shared_state).increment_failed_decryptions_automatic()
@@ -267,16 +329,16 @@ class Source(AbstractDownloadSource):
 
                 try:
                     links = decrypt_content(content_items, mirrors)
-                    debug(f"Decrypted URLs: {links}")
+                    debug(translate("Decrypted URLs: {links}", links=links))
                 except Exception as e:
-                    info(f"Error during decryption: {e}")
+                    info(translate("Error during decryption: {e}", e=e))
                     mark_hostname_issue(
                         Source.initials,
                         "download",
                         e,
                     )
         except Exception as e:
-            info(f"Error loading download: {e}")
+            info(translate("Error loading download: {e}", e=e))
             mark_hostname_issue(
                 Source.initials,
                 "download",
@@ -628,8 +690,11 @@ def _parse_info_from_download_item(
             if re.search(r"-[\s.]?\w+$", rn_with_dots):
                 release_title = rn_no_dot_duplicates
                 trace(
-                    f"release_title accepted from notes "
-                    f"tab={tab.get('id', '')}: '{release_title}'"
+                    translate(
+                        "release_title accepted from notes tab={id}: '{release_title}'",
+                        id=tab.get("id", ""),
+                        release_title=release_title,
+                    )
                 )
 
     # resolution
@@ -802,9 +867,14 @@ def _parse_info_from_download_item(
         release_title = _inject_subtitle_tokens_in_title(release_title, subtitle_langs)
 
     trace(
-        f"parse_download_item result tab={tab.get('id', '')} "
-        f"release_title='{release_title}' season={season_num} "
-        f"episode_min={episode_min} episode_max={episode_max}"
+        translate(
+            "parse_download_item result tab={id} release_title='{release_title}' season={season_num} episode_min={episode_min} episode_max={episode_max}",
+            id=tab.get("id", ""),
+            release_title=release_title,
+            season_num=season_num,
+            episode_min=episode_min,
+            episode_max=episode_max,
+        )
     )
 
     return ReleaseInfo(
@@ -834,7 +904,9 @@ def _check_release(shared_state, details_html, release_id, title, episode_in_tit
 
     if release_id == 0:
         info(
-            "Feed download detected, hard-coding release_id to 1 to achieve successful download"
+            translate(
+                "Feed download detected, hard-coding release_id to 1 to achieve successful download"
+            )
         )
         release_id = 1
         # The following logic works, but the highest release ID sometimes does not have the desired episode
@@ -878,7 +950,10 @@ def _check_release(shared_state, details_html, release_id, title, episode_in_tit
             if real_title:
                 if real_title.lower() != title.lower():
                     info(
-                        f'Identified true release title "{real_title}" on details page'
+                        translate(
+                            'Identified true release title "{real_title}" on details page',
+                            real_title=real_title,
+                        )
                     )
                     return real_title, release_id
             else:
@@ -890,11 +965,14 @@ def _check_release(shared_state, details_html, release_id, title, episode_in_tit
                 guessed_title = _guess_title(page_title, release_info)
                 if guessed_title and guessed_title.lower() != title.lower():
                     info(
-                        f'Adjusted guessed release title to "{guessed_title}" from details page'
+                        translate(
+                            'Adjusted guessed release title to "{guessed_title}" from details page',
+                            guessed_title=guessed_title,
+                        )
                     )
                     return guessed_title, release_id
         except Exception as e:
-            info(f"Error guessing release title from release: {e}")
+            info(translate("Error guessing release title from release: {e}", e=e))
             mark_hostname_issue(
                 Source.initials,
                 "download",
@@ -934,8 +1012,14 @@ def _resolve_episode_selection(details_html, release_id, episode: int) -> int:
             selection = int(row["data-loop"])
             if selection != fallback:
                 info(
-                    f"Episode {episode} is row {selection + 1} of release {release_id} "
-                    f'("{match.group(0)}"), not row {episode}'
+                    translate(
+                        'Episode {episode} is row {value} of release {release_id} ("{group}"), not row {episode_2}',
+                        episode=episode,
+                        value=selection + 1,
+                        release_id=release_id,
+                        group=match.group(0),
+                        episode_2=episode,
+                    )
                 )
             return selection
 

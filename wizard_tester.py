@@ -22,9 +22,6 @@ import time
 
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
-
-DEFAULT_URL = f"http://localhost:{int(os.environ.get('PORT', '8080'))}"
 STEP_TIMEOUT_MS = 300_000
 
 
@@ -54,54 +51,44 @@ def _idle(page, step):
     return False
 
 
-def _text(page, selector):
-    try:
-        return page.locator(selector).inner_text(timeout=2000)
-    except Exception:
-        return ""
-
-
 def run_wizard(page, base, hostname):
-    """Walk the wizard the way a user who accepts every suggestion would."""
+    """Build from scratch so a built-in match cannot mask discovery failures."""
     page.goto(f"{base}/sources/custom?hostname={hostname}")
     page.wait_for_timeout(1000)
     page.click("#site-next")
     page.wait_for_timeout(500)
     _wait(
         page,
-        "document.getElementById('site-next').textContent !== 'Checking the site…'",
+        "!document.getElementById('site-next').hasAttribute('aria-busy')",
     )
     # a built-in match is reported first; the check sets the site up anyway
-    if page.locator("#site-next").inner_text() == "Set it up anyway":
+    if page.locator("#site-next.btn-secondary").is_visible():
         page.click("#site-next")
         page.wait_for_timeout(500)
         _wait(page, "!document.querySelector('.wizard-step[data-step=feed]').hidden")
-    _idle(page, "feed")
-    result = {"feed": _text(page, "#feed-notes") + "\n" + _text(page, "#feed-results")}
-    if page.locator("#feed-next").is_disabled():
-        return result, None
-    page.click("#feed-next")
-    _idle(page, "search")
-    result["search"] = (
-        _text(page, "#search-notes") + "\n" + _text(page, "#search-results")
-    )
-    page.click("#search-next")
-    _idle(page, "download")
-    result["download"] = (
-        _text(page, "#download-notes") + "\n" + _text(page, "#download-results")
-    )
-    page.click("#download-next")
-    page.wait_for_timeout(1000)
-    # the name and hostname lines would name the site
-    summary = _text(page, "#summary")
-    result["save"] = summary[summary.find("Feed") :] if "Feed" in summary else summary
+    verified = set()
+    for step in ("feed", "search", "download"):
+        if not _idle(page, step):
+            return verified, None
+        if step == "search":
+            verified = set(
+                page.locator(".search-case:has(.verified) input").evaluate_all(
+                    "inputs => inputs.map(input => Number(input.id.slice('query-'.length)))"
+                )
+            )
+        next_button = page.locator(f"#{step}-next")
+        if not next_button.is_enabled():
+            return verified, None
+        next_button.click()
+    if not _idle(page, "save"):
+        return verified, None
     template = json.loads(
         page.eval_on_selector("#w-template", "e => e.value") or "null"
     )
-    return result, template
+    return verified, template
 
 
-def compare(shipped, built):
+def compare(shipped, built, verified):
     """Differences that matter to the apps: kinds read and how search finds titles."""
     problems = []
     if built is None:
@@ -111,71 +98,100 @@ def compare(shipped, built):
     missing = sorted(shipped_kinds - built_kinds)
     if missing:
         problems.append(f"feed misses categories {missing}")
+    extra = sorted(built_kinds - shipped_kinds)
+    if extra:
+        problems.append(f"unexpected feed categories {extra}")
     if shipped.get("search") and not built.get("search"):
         problems.append("search not set up")
+    elif shipped.get("search"):
+        expected = set(shipped["search"].get("categories", shipped_kinds))
+        unverified = sorted(expected - verified)
+        if unverified:
+            problems.append(f"no verified search match for {unverified}")
     return problems
 
 
+def check_sites(page, base, keys, headers, errors):
+    response = page.request.get(f"{base}/api/sites", headers=headers)
+    if not response.ok:
+        print(f"Cannot read sites (HTTP {response.status}). Check QUASARR_API_KEY.")
+        return False
+    sites = response.json()
+    hosts = {
+        s["key"]: s["hostname"]
+        for s in sites.get("sites", [])
+        if s.get("kind") == "builtin"
+    }
+    checked = failed = 0
+    for key in keys or sorted(hosts):
+        if key not in hosts:
+            print(f"{key}: not configured")
+            failed += 1
+            continue
+        response = page.request.get(
+            f"{base}/api/sites/{key.lower()}/template", headers=headers
+        )
+        template = response.json() if response.ok else {}
+        if not template.get("success") or not template.get("shipped"):
+            print(f"{key}: cannot read the shipped template")
+            failed += 1
+            continue
+        if template["code_steps"]:
+            if keys:
+                print(
+                    f"{key}: runs Python code for {', '.join(template['code_steps'])}, skipped"
+                )
+            continue
+        errors.clear()
+        started = time.monotonic()
+        verified, built = run_wizard(page, base, hosts[key])
+        checked += 1
+        problems = compare(template["shipped"], built, verified)
+        if errors:
+            problems.append(f"{len(errors)} browser errors")
+        seconds = round(time.monotonic() - started)
+        print(f"{key}: {'OK' if not problems else 'PROBLEMS'} in {seconds} s")
+        print(f"  Verified searches: {sorted(verified)}")
+        for problem in problems:
+            print(f"  ! {problem}")
+        failed += bool(problems)
+    if not checked:
+        print("No configured template-only sites were tested.")
+    return checked > 0 and failed == 0
+
+
 def main():
+    load_dotenv(override=True)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "keys", nargs="*", help="two-letter keys; default: every code-free site"
+        "keys",
+        nargs="*",
+        type=str.upper,
+        help="two-letter keys; default: every code-free site",
     )
-    parser.add_argument("--url", default=DEFAULT_URL)
+    parser.add_argument(
+        "--url", default=f"http://localhost:{int(os.environ.get('PORT', '8080'))}"
+    )
     args = parser.parse_args()
 
     from playwright.sync_api import sync_playwright
 
     api_key = os.environ.get("QUASARR_API_KEY", "")
     headers = {"X-API-Key": api_key}
-    failed = 0
     with sync_playwright() as playwright:
         browser = playwright.webkit.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(f"{args.url}/login?next=/sources")
+        page.goto(f"{args.url}/hostnames")
         if page.locator("#username").count():
             page.fill("#username", os.environ.get("USER", ""))
             page.fill("#password", os.environ.get("PASS", ""))
-            page.click("text=Login")
-            page.wait_for_url("**/sources**")
-        sites = page.request.get(f"{args.url}/api/sites", headers=headers).json()
-        hosts = {
-            s["key"]: s["hostname"]
-            for s in sites.get("sites", [])
-            if s.get("kind") == "builtin"
-        }
-        for key in args.keys or sorted(hosts):
-            if key not in hosts:
-                print(f"{key}: not configured, skipped")
-                continue
-            template = page.request.get(
-                f"{args.url}/api/sites/{key.lower()}/template", headers=headers
-            ).json()
-            if template.get("code_steps"):
-                if args.keys:
-                    print(
-                        f"{key}: runs Python code for {', '.join(template['code_steps'])}, skipped"
-                    )
-                continue
-            errors.clear()
-            started = time.time()
-            steps, built = run_wizard(page, args.url, hosts[key])
-            problems = compare(template.get("shipped") or {}, built) + [
-                f"page error: {error}" for error in errors
-            ]
-            seconds = round(time.time() - started)
-            print(f"{key}: {'OK' if not problems else 'PROBLEMS'} in {seconds} s")
-            for step, text in steps.items():
-                limit = 1500 if step == "save" else 300
-                summary = " ".join(text.replace(hosts[key], "{host}").split())[:limit]
-                print(f"  {step}: {summary}")
-            for problem in problems:
-                print(f"  ! {problem}")
-            failed += bool(problems)
+            page.click('button[type="submit"]')
+            page.wait_for_url("**/hostnames")
+        passed = check_sites(page, args.url, args.keys, headers, errors)
         browser.close()
-    sys.exit(1 if failed else 0)
+    sys.exit(0 if passed else 1)
 
 
 if __name__ == "__main__":

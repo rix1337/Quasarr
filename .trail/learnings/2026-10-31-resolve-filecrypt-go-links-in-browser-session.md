@@ -3,7 +3,7 @@ title: Resolve Filecrypt Go links by navigating the solving browser tab
 author: Quasarr
 date: 2026-10-31
 touches:
-  - quasarr/providers/obfuscated.py
+  - quasarr/web/userscript.py
 ---
 
 ## Decided

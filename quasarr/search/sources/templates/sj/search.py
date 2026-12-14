@@ -16,6 +16,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title
@@ -63,7 +64,7 @@ class Source(AbstractSearchSource):
                 r.raise_for_status()
                 data = json.loads(r.content)
             except Exception as e:
-                info(f"feed load error: {e}")
+                info(translate("feed load error: {e}", e=e))
                 mark_hostname_issue(self.initials, "feed", e)
                 return releases
 
@@ -116,13 +117,13 @@ class Source(AbstractSearchSource):
                     )
 
                 except Exception as e:
-                    debug(f"feed parse error: {e}")
+                    debug(translate("feed parse error: {e}", e=e))
                     continue
 
             if releases:
                 break
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -151,7 +152,7 @@ class Source(AbstractSearchSource):
             shared_state, imdb_id, "de", search_category
         )
         if not localized_title:
-            info(f"no localized title for IMDb {imdb_id}")
+            info(translate("no localized title for IMDb {imdb_id}", imdb_id=imdb_id))
             return releases
         match_search_string = localized_title if episode_date else search_string
         query_strings = (
@@ -178,7 +179,7 @@ class Source(AbstractSearchSource):
                     for result in soup.find_all("a", href=re.compile(r"^/serie/"))
                 )
             except Exception as e:
-                info(f"search load error: {e}")
+                info(translate("search load error: {e}", e=e))
                 mark_hostname_issue(
                     self.initials,
                     "search",
@@ -198,12 +199,20 @@ class Source(AbstractSearchSource):
                     rf"\b{re.escape(sanitized_search_string)}\b", sanitized_title
                 ):
                     trace(
-                        f"Search string '{localized_title}' doesn't match '{result_title}'"
+                        translate(
+                            "Search string '{localized_title}' doesn't match '{result_title}'",
+                            localized_title=localized_title,
+                            result_title=result_title,
+                        )
                     )
                     continue
 
                 trace(
-                    f"Matched search string '{localized_title}' with result '{result_title}'"
+                    translate(
+                        "Matched search string '{localized_title}' with result '{result_title}'",
+                        localized_title=localized_title,
+                        result_title=result_title,
+                    )
                 )
 
                 series_url = f"https://{sj_host}{result['href']}"
@@ -219,7 +228,11 @@ class Source(AbstractSearchSource):
                 r.raise_for_status()
                 media_id_match = re.search(r'data-mediaid="([^"]+)"', r.text)
                 if not media_id_match:
-                    debug(f"no media id for {result_title}")
+                    debug(
+                        translate(
+                            "no media id for {result_title}", result_title=result_title
+                        )
+                    )
                     continue
 
                 media_id = media_id_match.group(1)
@@ -253,7 +266,9 @@ class Source(AbstractSearchSource):
 
                         published = _convert_to_rss_date(item.get("createdAt"))
                         if not published:
-                            debug(f"no published date for {title}")
+                            debug(
+                                translate("no published date for {title}", title=title)
+                            )
                             published = fallback_date(
                                 self.initials,
                                 series_url + "\0" + title,
@@ -292,10 +307,10 @@ class Source(AbstractSearchSource):
                         )
 
             except Exception as e:
-                debug(f"search parse error: {e}")
+                debug(translate("search parse error: {e}", e=e))
                 continue
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)

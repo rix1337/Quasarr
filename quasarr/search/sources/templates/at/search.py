@@ -18,6 +18,7 @@ from quasarr.constants import (
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.downloads.sources.helpers.anime_title import guess_release_title
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -90,7 +91,7 @@ class Source(AbstractSearchSource):
                 FEED_REQUEST_TIMEOUT_SECONDS,
             )
         except Exception as e:
-            warn(f"Error loading feed: {e}")
+            warn(translate("Error loading feed: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
             return releases
 
@@ -127,7 +128,7 @@ class Source(AbstractSearchSource):
             )
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -156,7 +157,12 @@ class Source(AbstractSearchSource):
             SEARCH_CAT_SHOWS,
             SEARCH_CAT_SHOWS_ANIME,
         ):
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         imdb_id = is_imdb_id(search_string)
@@ -165,7 +171,12 @@ class Source(AbstractSearchSource):
                 shared_state, imdb_id, "en", search_category
             )
             if not localized_title:
-                info(f"Could not extract title from IMDb-ID {imdb_id}")
+                info(
+                    translate(
+                        "Could not extract title from IMDb-ID {imdb_id}",
+                        imdb_id=imdb_id,
+                    )
+                )
                 return releases
             search_string = localized_title
 
@@ -179,7 +190,13 @@ class Source(AbstractSearchSource):
                     SEARCH_REQUEST_TIMEOUT_SECONDS,
                 )
             except Exception as e:
-                warn(f"Error loading search for {variant['query']}: {e}")
+                warn(
+                    translate(
+                        "Error loading search for {query}: {e}",
+                        query=variant["query"],
+                        e=e,
+                    )
+                )
                 mark_hostname_issue(self.initials, "search", e)
                 continue
 
@@ -227,7 +244,7 @@ class Source(AbstractSearchSource):
                 break
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -480,7 +497,12 @@ def _matches_entry_search(search_string, entry):
             return True
 
     trace(
-        f"Search string '{search_string}' doesn't match '{entry['raw_title']}' or '{entry['title']}'"
+        translate(
+            "Search string '{search_string}' doesn't match '{raw_title}' or '{title}'",
+            search_string=search_string,
+            raw_title=entry["raw_title"],
+            title=entry["title"],
+        )
     )
     return False
 

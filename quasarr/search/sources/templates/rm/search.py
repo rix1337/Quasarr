@@ -20,6 +20,7 @@ from quasarr.constants import (
     SEARCH_REQUEST_TIMEOUT_SECONDS,
     SEASON_EP_REGEX,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import debug, warn
@@ -96,10 +97,10 @@ class Source(AbstractSearchSource):
             ]
             releases = _build_search_results(shared_state, items, search_category)
         except Exception as e:
-            warn(f"Error loading feed: {e}")
+            warn(translate("Error loading feed: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -141,10 +142,10 @@ class Source(AbstractSearchSource):
             if items:
                 clear_hostname_issue(self.initials)
         except Exception as e:
-            warn(f"Error loading search: {e}")
+            warn(translate("Error loading search: {e}", e=e))
             mark_hostname_issue(self.initials, "search", e)
 
-        debug(f"Time taken: {time.time() - start_time:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=time.time() - start_time))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -271,7 +272,7 @@ def _parse_feed(markup):
                 }
             )
         except Exception as e:
-            debug(f"Skipping unparsable feed post: {e}")
+            debug(translate("Skipping unparsable feed post: {e}", e=e))
     return items
 
 
@@ -353,7 +354,13 @@ def _search_by_imdb(shared_state, imdb_id):
                 if items:
                     return items
             except Exception as e:
-                debug(f"Failed to fetch or parse production page {href}: {e}")
+                debug(
+                    translate(
+                        "Failed to fetch or parse production page {href}: {e}",
+                        href=href,
+                        e=e,
+                    )
+                )
             break
 
     return _parse_release_results(soup)
@@ -434,7 +441,7 @@ def _build_search_results(shared_state, items, search_category, imdb_id=None):
                 }
             )
         except Exception as e:
-            warn(f"Error parsing release: {e}")
+            warn(translate("Error parsing release: {e}", e=e))
             continue
 
     return releases

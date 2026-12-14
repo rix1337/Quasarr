@@ -14,6 +14,7 @@ import json
 import threading
 import time
 
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import error, warn
@@ -67,8 +68,14 @@ def _read_rows():
             definitions[key] = json.loads(decrypt_secret(value))
         except Exception as e:
             # The row stays untouched so restoring the matching key recovers it.
-            warn(f"Could not read custom source {key.upper()}: {e}")
-            mark_hostname_issue(key, "load", f"Stored definition unreadable: {e}")
+            warn(
+                translate(
+                    "Could not read custom source {key}: {e}", key=key.upper(), e=e
+                )
+            )
+            mark_hostname_issue(
+                key, "load", LogMessage("Stored definition unreadable: {e}", e=e)
+            )
     return definitions
 
 
@@ -91,7 +98,7 @@ def get_custom_sources():
         try:
             definitions = _read_rows()
         except Exception as e:
-            error(f"Could not load custom sources: {e}")
+            error(translate("Could not load custom sources: {e}", e=e))
             return _cache["sources"]
         for key, definition in definitions.items():
             if not definition.get("enabled", True):
@@ -99,8 +106,14 @@ def get_custom_sources():
             try:
                 sources[key] = CustomSource(definition)
             except Exception as e:
-                warn(f"Custom source {key.upper()} is invalid: {e}")
-                mark_hostname_issue(key, "load", f"Stored definition invalid: {e}")
+                warn(
+                    translate(
+                        "Custom source {key} is invalid: {e}", key=key.upper(), e=e
+                    )
+                )
+                mark_hostname_issue(
+                    key, "load", LogMessage("Stored definition invalid: {e}", e=e)
+                )
         _cache["revision"] = revision
         _cache["sources"] = sources
         return sources

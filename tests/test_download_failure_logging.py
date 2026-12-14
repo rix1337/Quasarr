@@ -7,6 +7,7 @@ from quasarr.downloads import fail, process_links
 
 
 class DownloadFailureLoggingTests(unittest.TestCase):
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_failed_download_is_a_warning_not_an_error(self):
         shared_state = MagicMock()
         stats = MagicMock()
@@ -37,6 +38,7 @@ class DownloadFailureLoggingTests(unittest.TestCase):
         stats.increment_failed_downloads.assert_called_once_with()
         shared_state.get_db.return_value.store.assert_called_once()
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_failure_persistence_exception_logs_error(self):
         shared_state = MagicMock()
         shared_state.get_db.side_effect = RuntimeError("synthetic database failure")

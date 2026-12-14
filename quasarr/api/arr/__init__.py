@@ -15,6 +15,7 @@ from bottle import request
 from quasarr.constants import SEARCH_FANOUT_DEADLINE_SECONDS
 from quasarr.downloads import download
 from quasarr.downloads.packages import delete_package, get_packages
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import debug, error, info, warn
@@ -120,7 +121,7 @@ def setup_arr_routes(app):
             category_param = getattr(request.query, "cat", None)
             download_category = determine_category(request_from, category_param)
 
-            info(f"Attempting download for <y>{title}</y>")
+            info(translate("Attempting download for <y>{title}</y>", title=title))
             try:
                 downloaded = download(
                     shared_state,
@@ -136,7 +137,10 @@ def setup_arr_routes(app):
             except Exception as e:
                 if type(e).__name__ == "TokenExpiredException":
                     warn(
-                        f"Download failed for <y>{title}</y>: MyJDownloader token expired."
+                        translate(
+                            "Download failed for <y>{title}</y>: MyJDownloader token expired.",
+                            title=title,
+                        )
                     )
                     continue
                 raise e
@@ -147,15 +151,23 @@ def setup_arr_routes(app):
                 failed = downloaded.get("failed", False)
 
                 if success and not failed:
-                    info(f"<y>{title}</y> added successfully!")
+                    info(translate("<y>{title}</y> added successfully!", title=title))
                 else:
                     warn(
-                        f"<y>{title}</y> added as failed package! See log for details."
+                        translate(
+                            "<y>{title}</y> added as failed package! See log for details.",
+                            title=title,
+                        )
                     )
 
                 nzo_ids.append(package_id)
             except KeyError:
-                error(f"Failed to download <y>{title}</y> - no package_id returned")
+                error(
+                    translate(
+                        "Failed to download <y>{title}</y> - no package_id returned",
+                        title=title,
+                    )
+                )
 
         response = {"status": True, "nzo_ids": nzo_ids}
         if not nzo_ids:
@@ -222,20 +234,25 @@ def setup_arr_routes(app):
                         qs = parse_qs(parsed.query)
                         payload = qs.get("payload", [None])[0]
                     except Exception as e:
-                        info(f"Invalid URL in 'name': {e}")
+                        info(translate("Invalid URL in 'name': {e}", e=e))
                         return {"status": False, "nzo_ids": [], "quasarr_error": True}
                     if not payload:
-                        info("Missing 'payload' parameter in URL")
+                        info(translate("Missing 'payload' parameter in URL"))
                         return {"status": False, "nzo_ids": [], "quasarr_error": True}
 
                     try:
                         parsed_payload = parse_payload(payload)
                     except Exception as e:
-                        info(f"Invalid payload format: {e}")
+                        info(translate("Invalid payload format: {e}", e=e))
                         return {"status": False, "nzo_ids": [], "quasarr_error": True}
 
                     nzo_ids = []
-                    info(f"Attempting download for <y>{parsed_payload['title']}</y>")
+                    info(
+                        translate(
+                            "Attempting download for <y>{title}</y>",
+                            title=parsed_payload["title"],
+                        )
+                    )
 
                     downloaded = download(
                         shared_state,
@@ -256,17 +273,23 @@ def setup_arr_routes(app):
                         failed = downloaded.get("failed", False)
 
                         if success and not failed:
-                            info(f'"{title} added successfully!')
+                            info(translate('"{title} added successfully!', title=title))
                         else:
                             warn(
-                                f'"{title} added as failed package! See log for details.'
+                                translate(
+                                    '"{title} added as failed package! See log for details.',
+                                    title=title,
+                                )
                             )
 
                         nzo_ids.append(package_id)
                         return {"status": True, "nzo_ids": nzo_ids}
                     except KeyError:
                         error(
-                            f'Failed to download "{parsed_payload["title"]}" - no package_id returned'
+                            translate(
+                                'Failed to download "{title}" - no package_id returned',
+                                title=parsed_payload["title"],
+                            )
                         )
                         return {"status": True, "nzo_ids": [], "quasarr_error": True}
 
@@ -309,9 +332,14 @@ def setup_arr_routes(app):
                             }
                         }
             except Exception as e:
-                info(f"Error loading packages: {e}")
+                info(translate("Error loading packages: {e}", e=e))
                 info(traceback.format_exc())
-            info(f"[ERROR] Unknown download client request: {dict(request.query)}")
+            info(
+                translate(
+                    "[ERROR] Unknown download client request: {dict}",
+                    dict={"mode": mode},
+                )
+            )
             return {"status": False}
 
         elif api_type == "arr_indexer":
@@ -319,7 +347,12 @@ def setup_arr_routes(app):
             try:
                 mode = request.query.t
                 if mode == "caps":
-                    info(f"Providing indexer capability information to {request_from}")
+                    info(
+                        translate(
+                            "Providing indexer capability information to {request_from}",
+                            request_from=request_from,
+                        )
+                    )
 
                     # Generate categories XML dynamically
                     categories_xml = ""
@@ -377,13 +410,13 @@ def setup_arr_routes(app):
                     try:
                         offset = int(getattr(request.query, "offset", 0) or 0)
                     except (AttributeError, ValueError) as e:
-                        debug(f"Error parsing offset parameter: {e}")
+                        debug(translate("Error parsing offset parameter: {e}", e=e))
                         offset = 0
 
                     try:
                         limit = int(getattr(request.query, "limit", 9999) or 9999)
                     except (AttributeError, ValueError) as e:
-                        debug(f"Error parsing limit parameter: {e}")
+                        debug(translate("Error parsing limit parameter: {e}", e=e))
                         limit = 1000
 
                     # Extract and normalize one or more categories from request
@@ -400,11 +433,14 @@ def setup_arr_routes(app):
 
                     if len(search_categories) > 1:
                         debug(
-                            "Executing multi-category search request "
-                            f"<g>{requested_cat}</g> as categories "
-                            f"<g>{','.join(str(cat) for cat in search_categories)}</g> "
-                            "with cache groups "
-                            f"<g>{format_search_cache_family_groups(cache_family_groups)}</g>"
+                            translate(
+                                "Executing multi-category search request <g>{requested_cat}</g> as categories <g>{value}</g> with cache groups <g>{format_search_cache_family_groups}</g>",
+                                requested_cat=requested_cat,
+                                value=",".join((str(cat) for cat in search_categories)),
+                                format_search_cache_family_groups=format_search_cache_family_groups(
+                                    cache_family_groups
+                                ),
+                            )
                         )
 
                     def run_search_for_categories(search_runner):
@@ -452,8 +488,10 @@ def setup_arr_routes(app):
                         )
                         if removed_duplicates > 0:
                             debug(
-                                "Removed duplicate releases from multi-category response: "
-                                f"<r>{removed_duplicates}</r> duplicate entries filtered"
+                                translate(
+                                    "Removed duplicate releases from multi-category response: <r>{removed_duplicates}</r> duplicate entries filtered",
+                                    removed_duplicates=removed_duplicates,
+                                )
                             )
 
                         return deduped_results[offset : offset + limit]
@@ -491,7 +529,10 @@ def setup_arr_routes(app):
                         else:
                             # sonarr expects this but we will not support non-imdbid searches
                             debug(
-                                f"Ignoring search request from <d>{request_from}</d> - only imdbid searches are supported"
+                                translate(
+                                    "Ignoring search request from <d>{request_from}</d> - only imdbid searches are supported",
+                                    request_from=request_from,
+                                )
                             )
 
                     elif mode in ["book", "music"]:
@@ -533,11 +574,21 @@ def setup_arr_routes(app):
                             )
                         else:
                             debug(
-                                f"Unsupported search mode '{mode}' from <d>{request_from}</d>"
+                                translate(
+                                    "Unsupported search mode '{mode}' from <d>{request_from}</d>",
+                                    mode=mode,
+                                    request_from=request_from,
+                                )
                             )
 
                     else:
-                        warn(f"Unknown search mode '{mode}' from <d>{request_from}</d>")
+                        warn(
+                            translate(
+                                "Unknown search mode '{mode}' from <d>{request_from}</d>",
+                                mode=mode,
+                                request_from=request_from,
+                            )
+                        )
 
                     # XML Generation (releases are already sliced)
                     items = ""
@@ -550,7 +601,12 @@ def setup_arr_routes(app):
                         title = str(release.get("title", "") or "")
                         source = str(release.get("source", "") or "")
                         if not title:
-                            debug(f"Title missing for release from {source}")
+                            debug(
+                                translate(
+                                    "Title missing for release from {source}",
+                                    source=source,
+                                )
+                            )
                             continue
 
                         if extract_client_type(request_from) != "magazarr":
@@ -607,8 +663,14 @@ def setup_arr_routes(app):
                                     </channel>
                                 </rss>"""
             except Exception as e:
-                error(f"Error loading search results: {e} " + traceback.format_exc())
-            warn(f"Unknown indexer request: {dict(request.query)}")
+                error(
+                    translate(
+                        "Error loading search results: {e} {format_exc}",
+                        e=e,
+                        format_exc=traceback.format_exc(),
+                    )
+                )
+            warn(translate("Unknown indexer request: {dict}", dict={"t": mode}))
             now_rfc822 = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000")
             return f"""<?xml version="1.0" encoding="UTF-8"?>
                         <rss>
@@ -620,5 +682,5 @@ def setup_arr_routes(app):
                             </channel>
                         </rss>"""
 
-        warn(f"[ERROR] Unknown general request: {dict(request.query)}")
+        warn(translate("[ERROR] Unknown general request"))
         return {"error": True}

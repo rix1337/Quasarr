@@ -15,6 +15,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title, get_year
@@ -64,7 +65,12 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_SHOWS:
             wanted_type = "series"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         try:
@@ -76,7 +82,7 @@ class Source(AbstractSearchSource):
             )
             r.raise_for_status()
         except Exception as e:
-            warn(f"Could not fetch feed: {e}")
+            warn(translate("Could not fetch feed: {e}", e=e))
             mark_hostname_issue(self.initials, "feed", e)
             invalidate_session(shared_state)
             return releases
@@ -135,7 +141,13 @@ class Source(AbstractSearchSource):
                         try:
                             date_converted = _convert_to_rss_date(raw_date_str)
                         except Exception as e:
-                            debug(f"Could not parse date '{raw_date_str}': {e}")
+                            debug(
+                                translate(
+                                    "Could not parse date '{raw_date_str}': {e}",
+                                    raw_date_str=raw_date_str,
+                                    e=e,
+                                )
+                            )
 
                 # Each of these signifies an individual release block
                 mt_blocks = tr.find_all("div", class_="mt10")
@@ -176,11 +188,11 @@ class Source(AbstractSearchSource):
                         )
 
             except Exception as e:
-                info(f"Error parsing feed item: {e}")
+                info(translate("Error parsing feed item: {e}", e=e))
                 mark_hostname_issue(self.initials, "feed", e)
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)
@@ -204,14 +216,19 @@ class Source(AbstractSearchSource):
         elif base_search_category == SEARCH_CAT_SHOWS:
             valid_type = "series"
         else:
-            warn(f"Unknown search category: {search_category}")
+            warn(
+                translate(
+                    "Unknown search category: {search_category}",
+                    search_category=search_category,
+                )
+            )
             return releases
 
         imdb_id = is_imdb_id(search_string)
         if imdb_id:
             title = get_localized_title(shared_state, imdb_id, "de", search_category)
             if not title:
-                info(f"No title for IMDb {imdb_id}")
+                info(translate("No title for IMDb {imdb_id}", imdb_id=imdb_id))
                 return releases
             search_string = title
 
@@ -252,7 +269,7 @@ class Source(AbstractSearchSource):
                 )
                 r.raise_for_status()
             except Exception as e:
-                info(f"Search load error: {e}")
+                info(translate("Search load error: {e}", e=e))
                 mark_hostname_issue(
                     self.initials,
                     "search",
@@ -269,7 +286,11 @@ class Source(AbstractSearchSource):
                     last_redirect.url, redirect_location
                 )  # in case of relative URL
                 debug(
-                    f"<y>{variant}</y> redirected to <d>{absolute_redirect_url}</d> instead of search results page"
+                    translate(
+                        "<y>{variant}</y> redirected to <d>{absolute_redirect_url}</d> instead of search results page",
+                        variant=variant,
+                        absolute_redirect_url=absolute_redirect_url,
+                    )
                 )
 
                 try:
@@ -297,9 +318,21 @@ class Source(AbstractSearchSource):
                 sanitized_search_string = sanitize_string(search_string)
                 sanitized_title = sanitize_string(name)
                 if not sanitized_search_string in sanitized_title:
-                    debug(f"Search string '{search_string}' doesn't match '{name}'")
+                    debug(
+                        translate(
+                            "Search string '{search_string}' doesn't match '{name}'",
+                            search_string=search_string,
+                            name=name,
+                        )
+                    )
                     continue
-                trace(f"Matched search string '{search_string}' with result '{name}'")
+                trace(
+                    translate(
+                        "Matched search string '{search_string}' with result '{name}'",
+                        search_string=search_string,
+                        name=name,
+                    )
+                )
 
                 type_label = None
                 for lbl in body.select("div.label-group a[href]"):
@@ -335,7 +368,7 @@ class Source(AbstractSearchSource):
                 use_cache = ts and ts > datetime.now() - timedelta(seconds=threshold)
 
                 if use_cache and entry.get("html"):
-                    debug(f"Using cached content for <d>{url}</d>")
+                    debug(translate("Using cached content for <d>{url}</d>", url=url))
                     data_html = entry["html"]
                 else:
                     entry = {"timestamp": datetime.now()}
@@ -404,7 +437,13 @@ class Source(AbstractSearchSource):
                                 size_item = _extract_size(size_string)
                                 mb = convert_to_mb(size_item)
                             except Exception as e:
-                                debug(f"Error extracting size for {title}: {e}")
+                                debug(
+                                    translate(
+                                        "Error extracting size for {title}: {e}",
+                                        title=title,
+                                        e=e,
+                                    )
+                                )
 
                     if episode:
                         try:
@@ -438,7 +477,12 @@ class Source(AbstractSearchSource):
 
                     if season and release_info.season != int(season):
                         trace(
-                            f"Excluding {release_title} due to season mismatch: {release_info.season} != {season}"
+                            translate(
+                                "Excluding {release_title} due to season mismatch: {season} != {season_2}",
+                                release_title=release_title,
+                                season=release_info.season,
+                                season_2=season,
+                            )
                         )
                         continue
 
@@ -468,7 +512,7 @@ class Source(AbstractSearchSource):
                     )
 
             except Exception as e:
-                info(f"Error parsing search item: {e}")
+                info(translate("Error parsing search item: {e}", e=e))
                 mark_hostname_issue(
                     self.initials,
                     "search",
@@ -476,7 +520,7 @@ class Source(AbstractSearchSource):
                 )
 
         elapsed = time.time() - start_time
-        debug(f"Time taken: {elapsed:.2f}s")
+        debug(translate("Time taken: {elapsed:.2f}s", elapsed=elapsed))
 
         if releases:
             clear_hostname_issue(self.initials)

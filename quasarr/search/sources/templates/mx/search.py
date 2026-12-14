@@ -33,6 +33,7 @@ from quasarr.constants import (
     SEARCH_FANOUT_DEADLINE_SECONDS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers import radarr_api, shared_state, sonarr_api
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title
@@ -205,7 +206,7 @@ class Source(AbstractSearchSource):
         for link in links:
             real_url = self._link_url(api_base, link, media_id)
             if not real_url:
-                debug(f"[mx] missing link target for {link.get('id')}")
+                debug(translate("[mx] missing link target for {id}", id=link.get("id")))
                 continue
 
             quality = _normalize_quality(link.get("quality", ""))
@@ -344,7 +345,7 @@ class Source(AbstractSearchSource):
         base_cat = get_base_search_category_id(search_category)
         if base_cat == SEARCH_CAT_MOVIES:
             if radarr_api.get_client(shared_state) is None:
-                warn("[mx] movie feed needs Radarr configured, skipping")
+                warn(translate("[mx] movie feed needs Radarr configured, skipping"))
                 return []
             seeds = [
                 (imdb_id, None, None)
@@ -357,7 +358,7 @@ class Source(AbstractSearchSource):
             ]
         elif base_cat == SEARCH_CAT_SHOWS:
             if sonarr_api.get_client(shared_state) is None:
-                warn("[mx] show feed needs Sonarr configured, skipping")
+                warn(translate("[mx] show feed needs Sonarr configured, skipping"))
                 return []
             seeds = [
                 (ep["imdb_id"], ep["season"], ep["episode"])
@@ -399,8 +400,11 @@ class Source(AbstractSearchSource):
         for imdb_id, season, episode in seeds:
             if _remaining_feed_timeout(start_time) is None:
                 debug(
-                    f"[mx] feed budget of {_feed_budget_seconds()}s spent, "
-                    f"skipping {len(seeds) - processed} remaining seeds"
+                    translate(
+                        "[mx] feed budget of {_feed_budget_seconds}s spent, skipping {count} remaining seeds",
+                        _feed_budget_seconds=_feed_budget_seconds(),
+                        count=len(seeds) - processed,
+                    )
                 )
                 break
             processed += 1
@@ -422,13 +426,21 @@ class Source(AbstractSearchSource):
                 # This seed produced nothing, so leave it for the next run.
                 processed -= 1
                 debug(
-                    f"[mx] feed budget of {_feed_budget_seconds()}s spent "
-                    f"while reading {imdb_id}, {len(seeds) - processed} seeds left"
+                    translate(
+                        "[mx] feed budget of {_feed_budget_seconds}s spent while reading {imdb_id}, {count} seeds left",
+                        _feed_budget_seconds=_feed_budget_seconds(),
+                        imdb_id=imdb_id,
+                        count=len(seeds) - processed,
+                    )
                 )
                 break
             except Exception as e:
                 failures += 1
-                debug(f"[mx] feed item {imdb_id} error: {e}")
+                debug(
+                    translate(
+                        "[mx] feed item {imdb_id} error: {e}", imdb_id=imdb_id, e=e
+                    )
+                )
 
         if seeds and seeds_are_complete:
             # An empty seed list means the wanted lookup came back with nothing
@@ -445,11 +457,21 @@ class Source(AbstractSearchSource):
             # instead of looking healthy with an empty feed. A feed that is just
             # empty (nothing wanted, or nothing available) is left untouched.
             mark_hostname_issue(
-                self.initials, "feed", f"{failures} feed lookups failed"
+                self.initials,
+                "feed",
+                LogMessage("{failures} feed lookups failed", failures=failures),
             )
-            warn(f"[mx] feed: all {failures} lookups failed")
+            warn(
+                translate("[mx] feed: all {failures} lookups failed", failures=failures)
+            )
 
-        debug(f"[mx] feed: {len(releases)} releases in {time.time() - start_time:.2f}s")
+        debug(
+            translate(
+                "[mx] feed: {count} releases in {elapsed:.2f}s",
+                count=len(releases),
+                elapsed=time.time() - start_time,
+            )
+        )
         return releases
 
     def search(
@@ -486,11 +508,15 @@ class Source(AbstractSearchSource):
                 clear_hostname_issue(self.initials)
         except Exception as e:
             mark_hostname_issue(self.initials, "search", e)
-            warn(f"[mx] search error: {e}")
+            warn(translate("[mx] search error: {e}", e=e))
 
         debug(
-            f"[mx] {len(releases)} releases for {imdb_id} in "
-            f"{time.time() - start_time:.2f}s"
+            translate(
+                "[mx] {count} releases for {imdb_id} in {elapsed:.2f}s",
+                count=len(releases),
+                imdb_id=imdb_id,
+                elapsed=time.time() - start_time,
+            )
         )
         return releases
 

@@ -11,6 +11,7 @@ import requests
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import info
 from quasarr.providers.sessions.nx import retrieve_and_validate_session
@@ -29,24 +30,32 @@ class Source(AbstractDownloadSource):
             _normalize_mirror_name(mirror) for mirror in (mirrors or []) if mirror
         }
         if requested_mirrors and "filer" not in requested_mirrors:
-            info(f"No requested mirrors are available for {title}")
+            info(
+                translate("No requested mirrors are available for {title}", title=title)
+            )
             return {"links": []}
 
         nx = shared_state.values["config"]("Hostnames").get(Source.initials)
 
         if f"{nx}/release/" not in url:
-            info("Link is not a Release link, could not proceed: " + url)
+            info(
+                translate(
+                    "Link is not a Release link, could not proceed: {url}", url=url
+                )
+            )
             return {"links": []}
 
         slug = url.split("/")[-1]
         if not slug:
-            info(f"Could not extract release slug from URL: {url}")
+            info(translate("Could not extract release slug from URL: {url}", url=url))
             return {"links": []}
 
         nx_session = retrieve_and_validate_session(shared_state)
         if not nx_session:
-            info(f"Could not retrieve valid session for {nx}")
-            mark_hostname_issue(Source.initials, "download", "Session error")
+            info(translate("Could not retrieve valid session for {nx}", nx=nx))
+            mark_hostname_issue(
+                Source.initials, "download", LogMessage("Session error")
+            )
             return {"links": []}
 
         headers = {"User-Agent": shared_state.values["user_agent"]}
@@ -60,13 +69,13 @@ class Source(AbstractDownloadSource):
             r.raise_for_status()
             release_data = r.json()
         except Exception as e:
-            info(f"Could not get release details: {e}")
+            info(translate("Could not get release details: {e}", e=e))
             mark_hostname_issue(Source.initials, "download", e)
             return {"links": []}
 
         links_data = release_data.get("links", [])
         if not links_data:
-            info(f"No links found for release {slug}")
+            info(translate("No links found for release {slug}", slug=slug))
             return {"links": []}
 
         urls = []
@@ -76,7 +85,7 @@ class Source(AbstractDownloadSource):
 
             hoster = link_entry.get("hoster", "")
             if "filer" not in hoster.lower():
-                info(f"Skipping non-filer hoster: {hoster}")
+                info(translate("Skipping non-filer hoster: {hoster}", hoster=hoster))
                 continue
 
             download_token = link_entry.get("downloadToken")
@@ -85,7 +94,11 @@ class Source(AbstractDownloadSource):
 
             filer_hash = _decode_download_token(download_token)
             if not filer_hash:
-                info(f"Could not decode download token for {title}")
+                info(
+                    translate(
+                        "Could not decode download token for {title}", title=title
+                    )
+                )
                 continue
 
             filer_base = _get_filer_base(hoster)
@@ -93,7 +106,7 @@ class Source(AbstractDownloadSource):
             urls.append(filer_url)
 
         if not urls:
-            info(f"No valid filer URLs found for {title}")
+            info(translate("No valid filer URLs found for {title}", title=title))
             return {"links": []}
 
         result_links = []

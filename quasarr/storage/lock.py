@@ -6,6 +6,7 @@ from functools import wraps
 
 from filelock import FileLock
 
+from quasarr.i18n import translate
 from quasarr.providers.log import trace
 
 _locks = {}
@@ -90,7 +91,11 @@ def with_lock(lock: ProcessLocalFileLock, timeout=-1):
             with lock.acquire(timeout=timeout):
                 delta = time.monotonic() - start
                 trace(
-                    f"acquiring lock for '{os.path.basename(lock.lock_file)}' took {delta * 1000:.3f}ms"
+                    translate(
+                        "acquiring lock for '{basename}' took {value:.3f}ms",
+                        basename=os.path.basename(lock.lock_file),
+                        value=delta * 1000,
+                    )
                 )
                 return fn(*args, **kwargs)
 

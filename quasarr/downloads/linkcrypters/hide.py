@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 import requests
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+from quasarr.i18n import translate
 from quasarr.providers.cloudflare import (
     flaresolverr_create_session,
     flaresolverr_destroy_session,
@@ -211,7 +212,7 @@ def unhide_links(shared_state, url, session):
         )
 
         if not match:
-            info(f"Invalid hide.cx URL: {url}")
+            info(translate("Invalid hide.cx URL: {url}", url=url))
             return []
 
         container_id = match.group(1)
@@ -224,7 +225,12 @@ def unhide_links(shared_state, url, session):
                 "X-Requested-With": "XMLHttpRequest",
             }
 
-            info(f"Resolving hide.cx foreign container ID: {container_id}")
+            info(
+                translate(
+                    "Resolving hide.cx foreign container ID: {container_id}",
+                    container_id=container_id,
+                )
+            )
             resolve_url = f"https://api.hide.cx/fc/Container/{container_id}"
             resp = session.get(
                 resolve_url,
@@ -236,7 +242,12 @@ def unhide_links(shared_state, url, session):
             try:
                 resolved = resp.json()
             except Exception:
-                debug(f"Failed to resolve foreign container {container_id}")
+                debug(
+                    translate(
+                        "Failed to resolve foreign container {container_id}",
+                        container_id=container_id,
+                    )
+                )
                 if selection:
                     raise HideEpisodeBrowserUnavailable(
                         "Hide episode container could not be loaded"
@@ -252,7 +263,12 @@ def unhide_links(shared_state, url, session):
 
             canonical_id = resolved.get("id")
             if not isinstance(canonical_id, str) or not canonical_id:
-                debug(f"No canonical container ID found for {container_id}")
+                debug(
+                    translate(
+                        "No canonical container ID found for {container_id}",
+                        container_id=container_id,
+                    )
+                )
                 if selection:
                     raise HideEpisodeBrowserUnavailable(
                         "Hide episode container could not be loaded"
@@ -260,10 +276,20 @@ def unhide_links(shared_state, url, session):
                 return []
 
             container_id = canonical_id
-            debug(f"Resolved to canonical container ID: {container_id}")
+            debug(
+                translate(
+                    "Resolved to canonical container ID: {container_id}",
+                    container_id=container_id,
+                )
+            )
 
         headers = {"User-Agent": shared_state.values["user_agent"]}
-        debug(f"Fetching hide.cx container with ID: {container_id}")
+        debug(
+            translate(
+                "Fetching hide.cx container with ID: {container_id}",
+                container_id=container_id,
+            )
+        )
 
         headers = {"User-Agent": shared_state.values["user_agent"]}
 
@@ -277,7 +303,12 @@ def unhide_links(shared_state, url, session):
         data = response.json()
 
         if is_hide_container_offline(data):
-            debug(f"Hide container {container_id} is offline")
+            debug(
+                translate(
+                    "Hide container {container_id} is offline",
+                    container_id=container_id,
+                )
+            )
             raise HideOfflineError("Package is offline (0 files online)")
 
         if selection and (
@@ -304,11 +335,18 @@ def unhide_links(shared_state, url, session):
             link_ids = selected_ids
 
         if not link_ids:
-            debug(f"No link IDs found in container {container_id}")
+            debug(
+                translate(
+                    "No link IDs found in container {container_id}",
+                    container_id=container_id,
+                )
+            )
             return []
 
         def fetch_link(link_id):
-            debug(f"Fetching hide.cx link with ID: {link_id}")
+            debug(
+                translate("Fetching hide.cx link with ID: {link_id}", link_id=link_id)
+            )
             link_url = f"https://api.hide.cx/containers/{container_id}/links/{link_id}"
             link_data = session.get(
                 link_url,
@@ -339,7 +377,7 @@ def unhide_links(shared_state, url, session):
                             raise HideEpisodeError(
                                 "Could not resolve all links for requested episode"
                             ) from e
-                        info(f"Error fetching link: {e}")
+                        info(translate("Error fetching link: {e}", e=e))
 
         success = bool(links)
         if success:
@@ -357,13 +395,13 @@ def unhide_links(shared_state, url, session):
             raise HideEpisodeBrowserUnavailable(
                 "Hide episode container could not be loaded"
             ) from exc
-        info(f"Error fetching hide.cx links: {exc}")
+        info(translate("Error fetching hide.cx links: {exc}", exc=exc))
         StatsHelper(shared_state).increment_failed_decryptions_automatic()
         return []
     except Exception as e:
         if selection:
             raise HideEpisodeError(f"Hide episode download failed: {e}") from e
-        info(f"Error fetching hide.cx links: {e}")
+        info(translate("Error fetching hide.cx links: {e}", e=e))
         StatsHelper(shared_state).increment_failed_decryptions_automatic()
         return []
 
@@ -381,7 +419,7 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
     :return: Dict with 'status' and 'results' (flat list of decrypted link URLs)
     """
     if not items:
-        info("No items provided to decrypt.")
+        info(translate("No items provided to decrypt."))
         return {"status": "error", "results": []}
 
     session = requests.Session()
@@ -400,7 +438,7 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
     for item in items:
         original_url = item[0]
         if not original_url:
-            debug(f"Skipping item without URL: {item}")
+            debug(translate("Skipping item without URL: {item}", item=item))
             continue
 
         try:
@@ -431,10 +469,18 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
 
             # accept hide.cx even if it did not redirect
             if "hide.cx" in final_url or "hide.cx" in original_url:
-                debug(f"Identified hide.cx link: {final_url}")
+                debug(
+                    translate(
+                        "Identified hide.cx link: {final_url}", final_url=final_url
+                    )
+                )
                 hide_urls.append(final_url)
             else:
-                debug(f"Not a hide.cx link (skipped): {final_url}")
+                debug(
+                    translate(
+                        "Not a hide.cx link (skipped): {final_url}", final_url=final_url
+                    )
+                )
 
         except HideEpisodeError as e:
             return _terminal_episode_error(shared_state, str(e))
@@ -445,16 +491,24 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
                 # still resolve it, and failure there remains non-terminal.
                 hide_urls.append(original_url)
                 continue
-            info(f"Error resolving URL {original_url}: {e}")
+            info(
+                translate(
+                    "Error resolving URL {original_url}: {e}",
+                    original_url=original_url,
+                    e=e,
+                )
+            )
             continue
 
     if not hide_urls:
         if episode_requested:
             return _terminal_episode_error(shared_state, EPISODE_NOT_PRESENT)
-        debug(f"No hide.cx links found among {len(items)} items.")
+        debug(
+            translate("No hide.cx links found among {count} items.", count=len(items))
+        )
         return {"status": "none", "results": []}
 
-    info(f"Found {len(hide_urls)} hide.cx URLs; decrypting...")
+    info(translate("Found {count} hide.cx URLs; decrypting...", count=len(hide_urls)))
     decrypted_links: List[str] = []
     episode_error = None
     browser_unavailable = False
@@ -463,18 +517,18 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
         try:
             links = unhide_links(shared_state, url, session)
             if not links:
-                debug(f"No links decrypted for {url}")
+                debug(translate("No links decrypted for {url}", url=url))
                 continue
             decrypted_links.extend(links)
         except HideOfflineError as e:
             offline_error = str(e)
-            debug(f"Hide container is offline: {e}")
+            debug(translate("Hide container is offline: {e}", e=e))
         except HideEpisodeError as e:
             episode_error = str(e)
             if isinstance(e, HideEpisodeBrowserUnavailable):
                 browser_unavailable = True
         except Exception as e:
-            info(f"Failed to decrypt {url}: {e}")
+            info(translate("Failed to decrypt {url}: {e}", url=url, e=e))
             continue
 
     if not decrypted_links:
@@ -498,7 +552,7 @@ def decrypt_links_if_hide(shared_state: Any, items: List[List[str]]) -> Dict[str
                 "reason": episode_error or EPISODE_NOT_PRESENT,
                 "terminal": False,
             }
-        info("Could not decrypt any links from hide.cx URLs.")
+        info(translate("Could not decrypt any links from hide.cx URLs."))
         return {"status": "error", "results": []}
 
     return {"status": "success", "results": decrypted_links}

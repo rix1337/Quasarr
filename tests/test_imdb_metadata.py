@@ -207,6 +207,7 @@ class IMDbMetadataTests(unittest.TestCase):
 
         self.assertEqual("Synthetic Ü Title", title)
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_missing_localized_title_does_not_fallback_to_arr_base_title(self):
         cached = {"title": "Synthetic Arr Base Title", "localized": {}}
         with (

@@ -7,15 +7,16 @@ import sys
 
 from bottle import Bottle, request
 
-import quasarr.providers.web_server
-from quasarr.providers.html_templates import render_button, render_form
+from quasarr.i18n import translate
+from quasarr.providers import web_server
+from quasarr.providers.auth import browser_action_token, require_browser_action
 from quasarr.providers.log import info
-from quasarr.providers.web_server import Server
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
     setup_auth,
 )
+from quasarr.web.setup import config_path_page, recovery_page
 
 
 def path_config(shared_state):
@@ -27,26 +28,7 @@ def path_config(shared_state):
 
     @app.get("/")
     def config_form():
-        config_form_html = f'''
-            <form action="/api/config" method="post" onsubmit="return handleSubmit(this)">
-                <label for="config_path">Path</label>
-                <input type="text" id="config_path" autocapitalize="off" autocorrect="off" spellcheck="false" name="config_path" placeholder="{current_path}"><br>
-                {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
-            </form>
-            <script>
-            var formSubmitted = false;
-            function handleSubmit(form) {{
-                if (formSubmitted) return false;
-                formSubmitted = true;
-                var btn = document.getElementById('submitBtn');
-                if (btn) {{ btn.disabled = true; btn.textContent = 'Saving...'; }}
-                return true;
-            }}
-            </script>
-            '''
-        return render_form(
-            "Press 'Save' to set desired path for configuration", config_form_html
-        )
+        return config_path_page(current_path)
 
     def set_config_path(config_path):
         config_path_file = "Quasarr.conf"
@@ -67,16 +49,38 @@ def path_config(shared_state):
 
     @app.post("/api/config")
     def set_config():
-        config_path = request.forms.get("config_path")
+        config_path = request.forms.getunicode("config_path")
         config_path = set_config_path(config_path)
-        quasarr.providers.web_server.temp_server_success = True
-        return render_reconnect_success(f'Config path set to: "{config_path}"')
+        web_server.finish_setup_step()
+        return render_reconnect_success(
+            "Configuration folder saved.", detail=config_path
+        )
 
     info(
-        f'Starting web server for config at: "{shared_state.values["external_address"]}".'
+        translate(
+            'Starting web server for config at: "{external_address}".',
+            external_address=shared_state.values["external_address"],
+        )
     )
-    info("Please set desired config path there!")
-    quasarr.providers.web_server.temp_server_success = False
-    return Server(
-        app, listen="0.0.0.0", port=shared_state.values["port"]
-    ).serve_temporarily()
+    info(translate("Please set desired config path there!"))
+    return web_server.serve_setup(app)
+
+
+def recover_api_key(shared_state):
+    """Offer recovery before replacing an encrypted key from a different database."""
+    app = Bottle()
+    add_no_cache_headers(app)
+    setup_auth(app)
+
+    @app.get("/")
+    def recovery():
+        return recovery_page(browser_action_token())
+
+    @app.post("/regenerate-api-key")
+    @require_browser_action
+    def replace_key():
+        shared_state.generate_api_key()
+        web_server.finish_setup_step()
+        return render_reconnect_success("API Key replaced!")
+
+    return web_server.serve_setup(app)

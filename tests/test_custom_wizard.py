@@ -3,13 +3,13 @@
 
 import unittest
 
-from quasarr.providers.html_templates import json_for_script
 from quasarr.search.sources.helpers.custom_suggest import (
     annotate_page,
     pick_field,
     pick_item,
     preview_html,
 )
+from quasarr.web.layout import json_for_script
 
 HOSTILE = (
     """<html><head><base href="https://evil.invalid/"><meta http-equiv="refresh" content="0;url=https://evil.invalid/">

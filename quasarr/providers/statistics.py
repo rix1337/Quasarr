@@ -81,21 +81,14 @@ class StatsHelper:
         db = self._get_db()
         prune_daily(db)
         day_key = f"day:{date.today().isoformat()}:{metric}"
-        try:
-            current = int(db.retrieve(day_key) or 0)
-        except ValueError:
-            current = 0
-        db.update_store(day_key, str(current + count))
+        db.increment(day_key, count)
 
     def record_failed_package(self, package_id):
-        """Count a package in an error state once, however often it is polled"""
+        """Count a package in an error state once, however often it is polled."""
         db = self._get_db()
         prune_daily(db)
-        key = f"failedpkg:{package_id}"
-        if db.retrieve(key) is not None:
-            return
-        db.store(key, date.today().isoformat())
-        self._increment_stat("failed_downloads")
+        today = date.today().isoformat()
+        db.increment(f"day:{today}:failed", marker=(f"failedpkg:{package_id}", today))
 
     def prune(self):
         prune_daily(self._get_db())

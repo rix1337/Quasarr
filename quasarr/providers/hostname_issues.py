@@ -77,6 +77,7 @@ def mark_hostname_issue(shorthand, operation, error):
     message = str(error) or type(error).__name__
     unreachable = is_site_unreachable(error)
     if not unreachable:
+        # These lines prefill issue reports. Keep their wording stable across locales.
         log_source_issue(shorthand, operation, message)
 
     db = _get_db("hostname_issues")

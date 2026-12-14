@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import detect_crypter_type
@@ -80,7 +81,13 @@ class Source(AbstractDownloadSource):
 
             frame_urls = [src for src in frames if f"https://{by}" in src]
             if not frame_urls:
-                debug(f"No iframe hosts found on {url} for {title}.")
+                debug(
+                    translate(
+                        "No iframe hosts found on {url} for {title}.",
+                        url=url,
+                        title=title,
+                    )
+                )
                 return {"links": []}
 
             async_results = []
@@ -95,7 +102,7 @@ class Source(AbstractDownloadSource):
                     rq.raise_for_status()
                     return rq.text, url
                 except Exception as e:
-                    info(f"Error fetching iframe URL: {url}")
+                    info(translate("Error fetching iframe URL: {url}", url=url))
                     mark_hostname_issue(Source.initials, "download", e)
                     return None, url
 
@@ -131,7 +138,11 @@ class Source(AbstractDownloadSource):
                     m in hostname_lower for m in mirrors_lower
                 ):
                     debug(
-                        f'Skipping link from "{link_hostname}" (not in desired mirrors "{mirrors}")!'
+                        translate(
+                            'Skipping link from "{link_hostname}" (not in desired mirrors "{mirrors}")!',
+                            link_hostname=link_hostname,
+                            mirrors=mirrors,
+                        )
                     )
                     continue
 
@@ -157,7 +168,12 @@ class Source(AbstractDownloadSource):
 
                 for _hop in range(8):
                     if current_url in visited:
-                        debug(f"BY redirect loop detected for {current_url}")
+                        debug(
+                            translate(
+                                "BY redirect loop detected for {current_url}",
+                                current_url=current_url,
+                            )
+                        )
                         return None
                     visited.add(current_url)
 
@@ -174,14 +190,25 @@ class Source(AbstractDownloadSource):
                             allow_redirects=False,
                         )
                     except Exception as e:
-                        debug(f"Error resolving BY redirect for {current_url}: {e}")
+                        debug(
+                            translate(
+                                "Error resolving BY redirect for {current_url}: {e}",
+                                current_url=current_url,
+                                e=e,
+                            )
+                        )
                         return None
 
                     location = (rq.headers.get("Location") or "").strip()
                     if location:
                         next_url = urljoin(current_url, location)
                         if "/404.html" in next_url:
-                            debug(f"BY redirect led to 404 page: {next_url}")
+                            debug(
+                                translate(
+                                    "BY redirect led to 404 page: {next_url}",
+                                    next_url=next_url,
+                                )
+                            )
                             return None
                         current_url = next_url
                         continue
@@ -191,19 +218,28 @@ class Source(AbstractDownloadSource):
                         return final_url
 
                     if "/404.html" in final_url:
-                        debug(f"BY redirect led to 404 page: {final_url}")
+                        debug(
+                            translate(
+                                "BY redirect led to 404 page: {final_url}",
+                                final_url=final_url,
+                            )
+                        )
                         return None
 
                     if rq.status_code >= 400:
                         debug(
-                            f"Error resolving BY redirect: HTTP {rq.status_code} at {final_url}"
+                            translate(
+                                "Error resolving BY redirect: HTTP {status_code} at {final_url}",
+                                status_code=rq.status_code,
+                                final_url=final_url,
+                            )
                         )
                         return None
 
                     time.sleep(1)
                     return final_url
 
-                debug(f"BY redirect hop limit exceeded for {href}")
+                debug(translate("BY redirect hop limit exceeded for {href}", href=href))
                 return None
 
             for pair in url_hosters:
@@ -232,7 +268,7 @@ class Source(AbstractDownloadSource):
                         links.append([resolved_url, link_hostname])
 
         except Exception as e:
-            info(f"Error loading download links: {e}")
+            info(translate("Error loading download links: {e}", e=e))
             mark_hostname_issue(
                 Source.initials,
                 "download",

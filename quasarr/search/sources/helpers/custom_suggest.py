@@ -21,6 +21,7 @@ import soupsieve
 from bs4 import BeautifulSoup, Tag
 
 from quasarr.constants import CODEC_REGEX, RESOLUTION_REGEX, SEASON_EP_REGEX
+from quasarr.i18n import translate
 from quasarr.providers.log import debug
 from quasarr.search.sources.helpers.custom_source import (
     _SIZE_REGEX,
@@ -402,6 +403,10 @@ def _first_way(spec):
     return spec[0] if isinstance(spec, list) else spec
 
 
+def _covered_by(values, other):
+    return all(v is None or v == k for v, k in zip(values, other, strict=True))
+
+
 def _rank(results, prefer=None, individual=False):
     results = [r for r in results if r]
     if individual and any(r["distinct"] == 1 for r in results):
@@ -422,10 +427,7 @@ def _rank(results, prefer=None, individual=False):
     for result in ranked:
         values = result.pop("_values")
         # the same values under another selector are no second choice
-        if any(
-            all(v is None or v == k for v, k in zip(values, other, strict=True))
-            for other in seen
-        ):
+        if any(_covered_by(values, other) for other in seen):
             continue
         kept.append(result)
         seen.append(values)
@@ -528,8 +530,19 @@ def suggest_title_link(items, page_url, hostname):
             page_url,
             hostname,
         )
-        if result:
-            result["bonus"] = sum(release_likeness(s) for s in result["samples"]) + 1
+        if not result:
+            continue
+        # A plain field that already reads every extracted name also handles
+        # albums and books without video tags. Combining the extractor with
+        # another link can silently turn those titles into category labels.
+        if any(
+            candidate
+            and not candidate["spec"].get("find")
+            and _covered_by(result["_values"], candidate["_values"])
+            for candidate in title_results
+        ):
+            continue
+        result["bonus"] = sum(release_likeness(s) for s in result["samples"]) + 1
         title_results.append(result)
 
     # a whole block of text is no name; a name that reads as a release comes first
@@ -1649,12 +1662,24 @@ def _run_trials(shared_state, hostname, trials):
             try:
                 rows = future.result()
             except Exception as e:
-                debug(f"{key.upper()} did not read {hostname}: {e}")
+                debug(
+                    translate(
+                        "{key} did not read {hostname}: {e}",
+                        key=key.upper(),
+                        hostname=hostname,
+                        e=e,
+                    )
+                )
                 continue
             if rows:
                 found.append({"key": key.upper(), "name": name, "rows": rows})
     except TimeoutError:
-        debug(f"Not every built-in site answered for {hostname} in time")
+        debug(
+            translate(
+                "Not every built-in site answered for {hostname} in time",
+                hostname=hostname,
+            )
+        )
     # a slow site keeps running on its own; the answer does not wait for it
     pool.shutdown(wait=False, cancel_futures=True)
     return found

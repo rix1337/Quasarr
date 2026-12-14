@@ -40,6 +40,7 @@ from quasarr.constants import (
     SEASON_EP_REGEX,
     SESSION_REQUEST_TIMEOUT_SECONDS,
 )
+from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import crit, debug, trace, warn
 from quasarr.search.sources.helpers import (
@@ -107,7 +108,10 @@ def extract_kv_pairs(input_text, allowed_keys):
             pass
         else:
             trace(
-                f"Skipping line because it does not contain any supported hostname: {line}"
+                translate(
+                    "Skipping line because it does not contain any supported hostname: {line}",
+                    line=line,
+                )
             )
 
     return kv_pairs
@@ -128,7 +132,12 @@ def check_ip():
 def check_flaresolverr(shared_state, flaresolverr_url):
     # Ensure it ends with /v<digit+>
     if not re.search(r"/v\d+$", flaresolverr_url):
-        warn(f"FlareSolverr URL does not end with /v#: {flaresolverr_url}")
+        warn(
+            translate(
+                "FlareSolverr URL does not end with /v#: {flaresolverr_url}",
+                flaresolverr_url=flaresolverr_url,
+            )
+        )
         return False
 
     # Try sending a simple test request
@@ -154,27 +163,46 @@ def check_flaresolverr(shared_state, flaresolverr_url):
             try:
                 flaresolverr_version = json_data.get("version")
             except Exception as e:
-                warn(f"Could not grab Flaresolverr version: {str(e)}")
+                warn(
+                    translate(
+                        "Could not grab Flaresolverr version: {error}", error=str(e)
+                    )
+                )
                 return False
             return flaresolverr_version
         else:
-            warn(f"Unexpected FlareSolverr response: {json_data}")
+            warn(
+                translate(
+                    "Unexpected FlareSolverr response: {json_data}", json_data=json_data
+                )
+            )
             return False
 
     except Exception as e:
-        warn(f"Failed to connect to FlareSolverr: {e}")
+        warn(translate("Failed to connect to FlareSolverr: {e}", e=e))
         return False
 
 
 def validate_address(address, name):
     if not address.startswith("http"):
-        crit(f"Error: {name} '{address}' is invalid. It must start with 'http'.")
+        crit(
+            translate(
+                "Error: {name} '{address}' is invalid. It must start with 'http'.",
+                name=name,
+                address=address,
+            )
+        )
         sys.exit(1)
 
     colon_count = address.count(":")
     if colon_count < 1 or colon_count > 2:
         crit(
-            f"Error: {name} '{address}' is invalid. It must contain 1 or 2 colons, but it has {colon_count}."
+            translate(
+                "Error: {name} '{address}' is invalid. It must contain 1 or 2 colons, but it has {colon_count}.",
+                name=name,
+                address=address,
+                colon_count=colon_count,
+            )
         )
         sys.exit(1)
 
@@ -509,14 +537,19 @@ def filter_offline_links(links, shared_state=None, log_func=None):
         return links
 
     if log_func:
-        log_func(f"Checking online status for {verifiable_count} verifiable link(s)...")
+        log_func(
+            translate(
+                "Checking online status for {count} verifiable link(s)...",
+                count=verifiable_count,
+            )
+        )
 
     # Check status and filter
     online_links = check_links_online_status(links_with_status, shared_state)
 
     if log_func and len(online_links) < len(links):
         offline_count = len(links) - len(online_links)
-        log_func(f"Filtered out {offline_count} offline link(s)")
+        log_func(translate("Filtered out {count} offline link(s)", count=offline_count))
 
     return online_links
 
@@ -858,13 +891,20 @@ def determine_search_categories(request_from, cat_param=None):
             categories = sorted(valid_categories)
             if len(categories) > 1:
                 debug(
-                    f"Resolved multi-category search request <g>{cat_param}</g> to <g>{','.join(str(c) for c in categories)}</g>"
+                    translate(
+                        "Resolved multi-category search request <g>{cat_param}</g> to <g>{value}</g>",
+                        cat_param=cat_param,
+                        value=",".join((str(c) for c in categories)),
+                    )
                 )
             return categories
 
         if invalid_tokens:
             warn(
-                f"Invalid search categories provided: <r>{','.join(invalid_tokens)}</r>. Falling back to client default."
+                translate(
+                    "Invalid search categories provided: <r>{invalid_tokens}</r>. Falling back to client default.",
+                    invalid_tokens=",".join(invalid_tokens),
+                )
             )
 
     # Fallback to deriving from user agent
@@ -878,7 +918,13 @@ def determine_search_categories(request_from, cat_param=None):
     elif client_type == "sonarr":
         return [SEARCH_CAT_SHOWS]
     else:
-        warn(f"Unknown client type '{client_type}' from '{request_from}'")
+        warn(
+            translate(
+                "Unknown client type '{client_type}' from '{request_from}'",
+                client_type=client_type,
+                request_from=request_from,
+            )
+        )
         return []
 
 
@@ -1083,11 +1129,21 @@ def search_string_in_sanitized_title(search_string, title):
     )
     # Use word boundaries to ensure full word/phrase match
     if re.search(rf"\b{search_regex}\b", sanitized_title):
-        trace(f"Matched search string: {search_regex} with title: {sanitized_title}")
+        trace(
+            translate(
+                "Matched search string: {search_regex} with title: {sanitized_title}",
+                search_regex=search_regex,
+                sanitized_title=sanitized_title,
+            )
+        )
         return True
     else:
         trace(
-            f"Skipping {title} as it doesn't match search string: {sanitized_search_string}"
+            translate(
+                "Skipping {title} as it doesn't match search string: {sanitized_search_string}",
+                title=title,
+                sanitized_search_string=sanitized_search_string,
+            )
         )
         return False
 
@@ -1368,8 +1424,9 @@ def is_valid_release(
             )
             if not title_matches:
                 trace(
-                    "Skipping {title!r} as it doesn't match sanitized "
-                    "search string: {search_string!r}",
+                    translate(
+                        "Skipping {title!r} as it doesn't match sanitized search string: {search_string!r}"
+                    ),
                     title=title,
                     search_string=search_string,
                 )
@@ -1379,7 +1436,9 @@ def is_valid_release(
         if is_movie_search:
             if not MOVIE_REGEX.match(title):
                 trace(
-                    "Skipping {title!r} as title doesn't match movie regex: {pattern!r}",
+                    translate(
+                        "Skipping {title!r} as title doesn't match movie regex: {pattern!r}"
+                    ),
                     title=title,
                     pattern=MOVIE_REGEX.pattern,
                 )
@@ -1393,7 +1452,9 @@ def is_valid_release(
                     title, search_string, episode_date
                 ):
                     trace(
-                        "Skipping {title!r} as it doesn't match date {episode_date}",
+                        translate(
+                            "Skipping {title!r} as it doesn't match date {episode_date}"
+                        ),
                         title=title,
                         episode_date=episode_date,
                     )
@@ -1403,7 +1464,9 @@ def is_valid_release(
             # must have some S/E tag present
             if not SEASON_EP_REGEX.search(title):
                 trace(
-                    "Skipping {title!r} as title doesn't match TV show regex: {pattern!r}",
+                    translate(
+                        "Skipping {title!r} as title doesn't match TV show regex: {pattern!r}"
+                    ),
                     title=title,
                     pattern=SEASON_EP_REGEX.pattern,
                 )
@@ -1412,8 +1475,9 @@ def is_valid_release(
             if season is not None or episode is not None:
                 if not match_in_title(title, season, episode):
                     trace(
-                        "Skipping {title!r} as it doesn't match season "
-                        "{season} and episode {episode}",
+                        translate(
+                            "Skipping {title!r} as it doesn't match season {season} and episode {episode}"
+                        ),
                         title=title,
                         season=season,
                         episode=episode,
@@ -1426,7 +1490,9 @@ def is_valid_release(
             # must NOT have any S/E tag present
             if SEASON_EP_REGEX.search(title):
                 trace(
-                    "Skipping {title!r} as title matches TV show regex: {pattern!r}",
+                    translate(
+                        "Skipping {title!r} as title matches TV show regex: {pattern!r}"
+                    ),
                     title=title,
                     pattern=SEASON_EP_REGEX.pattern,
                 )
@@ -1438,7 +1504,9 @@ def is_valid_release(
             # must NOT have any S/E tag present
             if SEASON_EP_REGEX.search(title):
                 trace(
-                    "Skipping {title!r} as title matches TV show regex: {pattern!r}",
+                    translate(
+                        "Skipping {title!r} as title matches TV show regex: {pattern!r}"
+                    ),
                     title=title,
                     pattern=SEASON_EP_REGEX.pattern,
                 )
@@ -1449,17 +1517,29 @@ def is_valid_release(
             return True
 
         # unknown search source, so reject by default
-        debug(f"Skipping {title!r} as search category is unknown: {search_category!r}")
+        debug(
+            translate(
+                "Skipping {title!r} as search category is unknown: {search_category!r}",
+                title=title,
+                search_category=search_category,
+            )
+        )
         return False
 
     except Exception as e:
         # log exception message and short stack trace
         tb = traceback.format_exc()
         debug(
-            f"Exception in is_valid_release: {e!r}\n{tb}"
-            f"is_valid_release called with "
-            f"title={title!r}, search_category={search_category!r}, "
-            f"search_string={search_string!r}, season={season!r}, episode={episode!r}"
+            translate(
+                "Exception in is_valid_release: {e!r}\n{tb}is_valid_release called with title={title!r}, search_category={search_category!r}, search_string={search_string!r}, season={season!r}, episode={episode!r}",
+                e=e,
+                tb=tb,
+                title=title,
+                search_category=search_category,
+                search_string=search_string,
+                season=season,
+                episode=episode,
+            )
         )
         return False
 
@@ -1611,7 +1691,13 @@ def get_recently_searched(shared_state, context, timeout_seconds):
         if value["timestamp"] <= threshold
     ]
     for key in keys_to_remove:
-        debug(f"Removing '{key}' from recently searched memory ({context})...")
+        debug(
+            translate(
+                "Removing '{key}' from recently searched memory ({context})...",
+                key=key,
+                context=context,
+            )
+        )
         del recently_searched[key]
     return recently_searched
 

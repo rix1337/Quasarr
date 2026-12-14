@@ -6,6 +6,8 @@ import re
 import secrets
 import threading
 import time
+from collections import Counter
+from itertools import islice
 from urllib.parse import urlparse
 
 from bottle import request, response
@@ -142,9 +144,84 @@ def _fail(message, status=400):
     return {"success": False, "error": message}
 
 
-_VIDEO_SOURCE = re.compile(
-    r"\b(web(-?dl|rip)?|blu-?ray|bdrip|hdtv|dvd(rip)?|remux)\b", re.I
-)
+def _search_examples(category, rows):
+    """A shared listing may have movies but no shows, or the reverse."""
+    from quasarr.providers.utils import is_valid_release
+
+    eligible = (
+        row for row in rows if is_valid_release(row["title"], category, "", None, None)
+    )
+    return list(islice(eligible, 25))
+
+
+def _search_rows(table, spec, category, query, raw_query):
+    """Apply the runtime's title, identity and site filters to the preview."""
+    from quasarr.providers.utils import is_valid_release
+    from quasarr.search.sources.helpers.custom_source import passes_search_filters
+
+    match = query if spec["search_match"] == "query" else raw_query
+    identity = spec["imdb_identity"] in ("strict", "strict_fill") and is_imdb_id(
+        raw_query
+    )
+    kind = {2000: "movie", 5000: "TV"}.get(category)
+    for row in table:
+        if "skipped" in row:
+            continue
+        if identity and row.get("imdb_id") and row["imdb_id"] != raw_query:
+            row["skipped"] = "different IMDb ID"
+        elif not is_valid_release(row["title"], category, match, None, None):
+            row["skipped"] = (
+                f"not a {kind} release"
+                if kind and not is_valid_release(row["title"], category, "", None, None)
+                else "does not match the search"
+            )
+        elif category not in spec[
+            "search_filters_except"
+        ] and not passes_search_filters(
+            row["title"], spec["search_filters"], raw_query
+        ):
+            row["skipped"] = "excluded by the template"
+
+
+def _search_evidence(
+    shared_state, spec, category, query, imdb_id, rows, raw_rows, sample
+):
+    names = [query]
+    if spec["search_mode"] == "imdb" and imdb_id:
+        from quasarr.providers.imdb_metadata import get_localized_title
+
+        names = [
+            title
+            for language in dict.fromkeys((spec["language"], "en"))
+            if (title := get_localized_title(shared_state, imdb_id, language, category))
+        ] or [query]
+    # Compare before filtering. The ordinary release filters can leave one convincing
+    # hit even when the site ignored the search and returned its entire front page.
+    feed = (
+        [
+            item
+            for item in sample[:25]
+            if isinstance(item, dict)
+            and isinstance(item.get("title"), str)
+            and isinstance(item.get("link"), str)
+        ]
+        if isinstance(sample, list)
+        else []
+    )
+    name, quality = max(
+        ((name, search_quality(name, rows, imdb_id=imdb_id)) for name in names),
+        key=lambda pair: pair[1]["matches"],
+    )
+    if feed and search_quality(name, raw_rows, feed, imdb_id=imdb_id)["same_as_feed"]:
+        quality.update(same_as_feed=True, works=False)
+    result = {"quality": quality, "query": query}
+    if quality["works"]:
+        result["matched_title"] = next(
+            row["title"]
+            for row in rows
+            if search_quality(name, [row], imdb_id=imdb_id)["works"]
+        )
+    return result
 
 
 def _report_payload(report):
@@ -220,14 +297,22 @@ def setup_custom_source_routes(app, shared_state):
 
         spec = source.spec
         if data.get("step") == "search":
-            if not spec["search_url"]:
+            if not spec["search_categories"] or (
+                not spec["search_url"] and not spec["search_urls"]
+            ):
                 return _fail("Search is not enabled")
             category = int(data.get("category") or spec["search_categories"][0])
+            if not spec["search_url"] and not spec["search_urls"].get(category):
+                return _fail("No search address for this category")
             raw_query = str(data.get("query") or "").strip()
-            query, _ = source._search_query(
+            query, imdb_id = source._search_query(
                 shared_state, time.time(), category, raw_query
             )
-            if not query and spec["search_mode"] == "title":
+            if (
+                not query
+                and spec["search_mode"] == "title"
+                and not is_imdb_id(raw_query)
+            ):
                 # a typed title stands in for the one Quasarr looks up by IMDb ID
                 query = raw_query
             if not query:
@@ -237,10 +322,11 @@ def setup_custom_source_routes(app, shared_state):
                     else "Quasarr could not find a title for this IMDb ID"
                 )
             # a kind with its own search section is asked there
-            url, form = source.search_requests(query, category)[0]
+            pages = source.search_requests(query, category)
+            url = pages[0][0]
             if spec["search_follow"]:
                 # the results link the posts that hold the releases, as a real search opens them
-                followed = source._followed_pages(shared_state, [(url, form)])
+                followed = source._followed_pages(shared_state, pages)
                 if not followed:
                     return {
                         "success": True,
@@ -255,64 +341,63 @@ def setup_custom_source_routes(app, shared_state):
                         "quality": search_quality(query, []),
                         "query": query,
                     }
-                url, form = followed[0]
+                pages = followed
             listing = spec["search_list"]
             timeout = SEARCH_REQUEST_TIMEOUT_SECONDS
         else:
             category = int(data.get("category") or next(iter(spec["feeds"]), 0))
-            template = spec["feeds"].get(category)
-            if not template:
+            url, form = source.feed_request(category)
+            if not url:
                 return _fail("No feed for this category")
-            url = source._url(template)
-            form = None
             listing = spec["list"]
+            pages = [(url, form)]
             timeout = FEED_REQUEST_TIMEOUT_SECONDS
 
-        report, fetched = source.load_listing(
-            shared_state,
-            url,
-            listing,
-            timeout,
-            form,
-            source.kind_path(category) if data.get("step") == "search" else None,
-        )
-        # suggest the toggle so the site does not depend on a 24h fallback
-        suggest = fetched.blocked and not spec["flaresolverr"]
-        if fetched.error:
+        table = []
+        reports = []
+        errors = []
+        suggest = False
+        for address, body in pages:
+            report, fetched = source.load_listing(
+                shared_state,
+                address,
+                listing,
+                timeout,
+                body,
+                source.kind_path(category) if data.get("step") == "search" else None,
+            )
+            suggest |= bool(fetched.blocked and not spec["flaresolverr"])
+            if fetched.error:
+                errors.append(fetched.error)
+                continue
+            reports.append(report)
+            table.extend(
+                report_table(fetched.markup, address, listing, source.hostname, report)
+            )
+        if not reports:
             return {
                 "success": False,
                 "url": url,
-                "error": fetched.error,
+                "error": errors[0],
                 "suggest_flaresolverr": suggest,
             }
-        table = report_table(fetched.markup, url, listing, source.hostname, report)
+        report = reports[0]
         if data.get("step") == "search":
-            # what Radarr or Sonarr would get: the same release check as a real search
-            from quasarr.constants import CODEC_REGEX, RESOLUTION_REGEX
-            from quasarr.providers.utils import is_valid_release
-
-            match = query if spec["search_match"] == "query" else raw_query
-            kind = {2000: "movie", 5000: "TV"}.get(category)
-            skipped = dict(report["skipped"])
+            warnings = Counter()
+            for item in reports:
+                warnings.update(item["warnings"])
+            warnings.update(errors)
+            raw_rows = [row for row in table if "skipped" not in row]
+            _search_rows(table, spec, category, query, raw_query)
+            distinct = {}
             for row in table:
-                if not kind or "skipped" in row:
-                    continue
-                title = row["title"]
-                # a video release names its resolution, codec or source
-                video = (
-                    RESOLUTION_REGEX.search(title)
-                    or CODEC_REGEX.search(title)
-                    or _VIDEO_SOURCE.search(title)
-                )
-                if not video or not is_valid_release(
-                    title, category, match, None, None
-                ):
-                    row["skipped"] = f"not a {kind} release"
-                    skipped[row["skipped"]] = skipped.get(row["skipped"], 0) + 1
+                if "skipped" not in row:
+                    distinct.setdefault(row["link"], row)
             report = {
-                **report,
-                "rows": [r for r in table if "skipped" not in r],
-                "skipped": skipped,
+                "items": sum(r["items"] for r in reports),
+                "warnings": dict(warnings),
+                "rows": list(distinct.values()),
+                "skipped": dict(Counter(r["skipped"] for r in table if "skipped" in r)),
             }
         payload = {
             "url": url,
@@ -320,29 +405,24 @@ def setup_custom_source_routes(app, shared_state):
             **_report_payload(report),
             "table": table,
         }
-        if data.get("step") == "search":
-            # names never carry the IMDb ID: its title tells whether a result is the one
-            names = [query]
-            if spec["search_mode"] == "imdb" and is_imdb_id(query):
-                from quasarr.providers.imdb_metadata import get_localized_title
-
-                # release names follow the site's title or the English one, not always the original
-                names = [
-                    title
-                    for title in {
-                        get_localized_title(
-                            shared_state, query, spec["language"], category
-                        ),
-                        get_localized_title(shared_state, query, "en", category),
-                    }
-                    if title
-                ] or [query]
-            payload["quality"] = max(
-                (search_quality(name, report["rows"], imdb_id=query) for name in names),
-                key=lambda quality: quality["matches"],
+        if data.get("step") != "search":
+            payload["examples"] = _search_examples(category, report["rows"])
+        else:
+            payload["mixed_categories"] = bool(
+                {"not a movie release", "not a TV release"} & report["skipped"].keys()
             )
-            # what the site was asked for, as a title looked up from an IMDb ID
-            payload["query"] = query
+            payload.update(
+                _search_evidence(
+                    shared_state,
+                    spec,
+                    category,
+                    query,
+                    imdb_id,
+                    report["rows"],
+                    raw_rows,
+                    data.get("feed_sample"),
+                )
+            )
         return payload
 
     @app.post("/api/custom-sources/suggest")
@@ -430,6 +510,12 @@ def setup_custom_source_routes(app, shared_state):
             "suggest_flaresolverr": fetched.blocked and not use_flaresolverr,
         }
         if fetched.error:
+            if use_flaresolverr:
+                from quasarr.providers.utils import is_flaresolverr_available
+
+                result["missing_flaresolverr"] = not is_flaresolverr_available(
+                    shared_state
+                )
             return {**result, "success": False, "error": fetched.error}
 
         soup = annotate_page(fetched.markup)
@@ -468,6 +554,14 @@ def setup_custom_source_routes(app, shared_state):
             result["templates"] = detect_templates(
                 shared_state, fetched.markup, url, hostname
             )
+            from quasarr.search.sources.templates import shipped_definition
+
+            for match in result["templates"]:
+                # Only data-only templates can run as independent custom sites.
+                starter = shipped_definition(match["key"].lower())
+                if not starter.get("hooks"):
+                    del starter["key"]
+                    match["starter"] = starter
         return result
 
     @app.post("/api/custom-sources/pick")

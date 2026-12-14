@@ -38,6 +38,7 @@ import requests
 import urllib3
 from Cryptodome.Cipher import AES
 
+from quasarr.i18n import translate
 from quasarr.providers.log import debug, info
 from quasarr.providers.version import get_version
 
@@ -806,7 +807,9 @@ class Myjdapi:
         if response is None:
             # Log and set failure timestamp
             info(
-                "JDownloader API is currently unavailable! Stopping connection attempts for 5 minutes."
+                translate(
+                    "JDownloader API is currently unavailable! Stopping connection attempts for 5 minutes."
+                )
             )
             Myjdapi._connection_failed_at = time.time()
             return False
@@ -934,7 +937,9 @@ class Myjdapi:
                         api + query, timeout=timeout, headers=headers, verify=False
                     )
                     debug(
-                        "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
+                        translate(
+                            "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
+                        )
                     )
                 except requests.exceptions.ConnectionError:
                     return None
@@ -988,7 +993,9 @@ class Myjdapi:
                         verify=False,
                     )
                     debug(
-                        "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
+                        translate(
+                            "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
+                        )
                     )
                 except requests.exceptions.ConnectionError:
                     return None

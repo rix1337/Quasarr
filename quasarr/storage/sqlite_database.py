@@ -20,7 +20,9 @@ Locking contract:
 
 import sqlite3
 import time
+import weakref
 
+from quasarr.i18n import translate
 from quasarr.providers.log import error, warn
 from quasarr.storage.lock import get_lock, with_lock
 
@@ -41,9 +43,20 @@ class DataBase(object):
         self._conn = self._connect_with_retry(shared_state.values["dbfile"])
         try:
             self._ensure_table()
+            if self._table in {
+                "imdb_metadata",
+                "imdb_searches",
+                "statistics",
+                "protected",
+                "failed",
+            }:
+                self._ensure_key_index()
         except Exception:
             self._conn.close()
             raise
+        # The sqlite connection's statement cache forms a cycle. Release its file
+        # handle with the owning wrapper instead of waiting for cyclic GC.
+        weakref.finalize(self, self._conn.close)
 
     @staticmethod
     def _validate_table_name(table):
@@ -78,8 +91,10 @@ class DataBase(object):
                 conn.close()
                 raise
             warn(
-                "Continuing after sqlite startup PRAGMA warning. Concurrent "
-                f"Quasarr database access may hit sqlite locks more often: {e}"
+                translate(
+                    "Continuing after sqlite startup PRAGMA warning. Concurrent Quasarr database access may hit sqlite locks more often: {e}",
+                    e=e,
+                )
             )
         except sqlite3.DatabaseError:
             conn.close()
@@ -112,8 +127,10 @@ class DataBase(object):
             result = conn.execute("PRAGMA integrity_check").fetchone()
             if result and result[0] != "ok":
                 error(
-                    "Quasarr.db integrity check failed. Restore a healthy backup "
-                    f"or delete Quasarr.db to recreate it: {result[0]}"
+                    translate(
+                        "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {result}",
+                        result=result[0],
+                    )
                 )
                 return False
             journal_mode = conn.execute("PRAGMA journal_mode").fetchone()
@@ -122,9 +139,9 @@ class DataBase(object):
                 checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                 if checkpoint and checkpoint[0]:
                     warn(
-                        "Quasarr.db startup maintenance skipped because the WAL "
-                        "checkpoint is busy. Check for another running Quasarr instance "
-                        "if this repeats."
+                        translate(
+                            "Quasarr.db startup maintenance skipped because the WAL checkpoint is busy. Check for another running Quasarr instance if this repeats."
+                        )
                     )
                     return None
                 conn.execute("PRAGMA journal_mode = DELETE").fetchone()
@@ -135,20 +152,25 @@ class DataBase(object):
         except sqlite3.OperationalError as e:
             if cls._is_integrity_error(e):
                 error(
-                    "Quasarr.db integrity check failed. Restore a healthy backup "
-                    f"or delete Quasarr.db to recreate it: {e}"
+                    translate(
+                        "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {e}",
+                        e=e,
+                    )
                 )
                 return False
             warn(
-                "Quasarr.db startup maintenance skipped because sqlite could not "
-                "open or maintain the database. Check for another running Quasarr "
-                f"instance, path/permission problems, or very slow storage: {e}"
+                translate(
+                    "Quasarr.db startup maintenance skipped because sqlite could not open or maintain the database. Check for another running Quasarr instance, path/permission problems, or very slow storage: {e}",
+                    e=e,
+                )
             )
             return None
         except sqlite3.DatabaseError as e:
             error(
-                "Quasarr.db integrity check failed. Restore a healthy backup "
-                f"or delete Quasarr.db to recreate it: {e}"
+                translate(
+                    "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {e}",
+                    e=e,
+                )
             )
             return False
         finally:
@@ -158,9 +180,10 @@ class DataBase(object):
     @staticmethod
     def _log_locked_database(error_message):
         warn(
-            "Quasarr.db stayed locked after a short retry. Concurrent Quasarr "
-            "database access is holding the sqlite lock too long; check for "
-            f"another Quasarr instance or very slow storage if this repeats: {error_message}"
+            translate(
+                "Quasarr.db stayed locked after a short retry. Concurrent Quasarr database access is holding the sqlite lock too long; check for another Quasarr instance or very slow storage if this repeats: {error_message}",
+                error_message=error_message,
+            )
         )
 
     @classmethod
@@ -169,11 +192,18 @@ class DataBase(object):
             cls._log_locked_database(error_message)
         elif cls._is_integrity_error(error_message):
             error(
-                "Quasarr.db integrity check failed. Restore a healthy backup "
-                f"or delete Quasarr.db to recreate it: {error_message}"
+                translate(
+                    "Quasarr.db integrity check failed. Restore a healthy backup or delete Quasarr.db to recreate it: {error_message}",
+                    error_message=error_message,
+                )
             )
         else:
-            error(f"Error accessing Quasarr.db: {error_message}")
+            error(
+                translate(
+                    "Error accessing Quasarr.db: {error_message}",
+                    error_message=error_message,
+                )
+            )
 
     def _with_retry(self, operation):
         last_error = None
@@ -192,7 +222,11 @@ class DataBase(object):
         try:
             self._conn.rollback()
         except sqlite3.Error as e:
-            warn(f"Quasarr.db rollback after failed operation also failed: {e}")
+            warn(
+                translate(
+                    "Quasarr.db rollback after failed operation also failed: {e}", e=e
+                )
+            )
 
     def _ensure_table(self):
         def operation():
@@ -211,6 +245,49 @@ class DataBase(object):
 
         self._with_retry(operation)
 
+    def _ensure_key_index(self):
+        # Older stores can have multiple values per key. Index without changing
+        # their rows or imposing a uniqueness constraint.
+        try:
+            self._conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{self._table}_key ON {self._table}(key)"
+            )
+        except sqlite3.OperationalError as exc:
+            if self._is_integrity_error(exc):
+                raise
+            warn(
+                translate(
+                    "Using {_table} without an optional lookup index: {exc}",
+                    _table=self._table,
+                    exc=exc,
+                )
+            )
+
+    @with_lock(lock)
+    def increment(self, key, count=1, *, marker=None):
+        """Commit a counter and its optional first-seen marker together."""
+
+        def operation():
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                select = f"SELECT value FROM {self._table} WHERE key=?"
+                insert = f"INSERT INTO {self._table} (key, value) VALUES (?, ?)"
+                if marker is not None:
+                    if self._conn.execute(select, (marker[0],)).fetchone() is not None:
+                        return False
+                    self._conn.execute(insert, marker)
+                row = self._conn.execute(select, (key,)).fetchone()
+                try:
+                    current = int(row[0] or 0) if row else 0
+                except ValueError:
+                    current = 0
+                if row:
+                    self._conn.execute(f"DELETE FROM {self._table} WHERE key=?", (key,))
+                self._conn.execute(insert, (key, str(current + count)))
+                return True
+
+        return self._with_retry(operation)
+
     @with_lock(lock)
     def retrieve(self, key):
         def operation():
@@ -228,6 +305,17 @@ class DataBase(object):
             )
             res = self._conn.execute(query, (key,))
             return [str(r[0]) for r in res]
+
+        return self._with_retry(operation)
+
+    @with_lock(lock)
+    def count_keys(self):
+        """Count packages without loading their payloads."""
+
+        def operation():
+            return self._conn.execute(
+                f"SELECT COUNT(DISTINCT key) FROM {self._table}"
+            ).fetchone()[0]
 
         return self._with_retry(operation)
 
