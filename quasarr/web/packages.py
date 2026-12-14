@@ -144,7 +144,7 @@ def _render_queue_item(item):
         storage,
         captcha=is_captcha,
         eta=eta,
-        percentage=percentage,
+        percentage="" if is_captcha else percentage,
     )
 
     cat_html = f'<span title="Category: {escape(str(cat))}">{cat_emoji}</span>'

@@ -337,7 +337,7 @@ def setup_arr_routes(app):
             info(
                 translate(
                     "[ERROR] Unknown download client request: {dict}",
-                    dict=dict(request.query),
+                    dict={"mode": mode},
                 )
             )
             return {"status": False}
@@ -670,7 +670,7 @@ def setup_arr_routes(app):
                         format_exc=traceback.format_exc(),
                     )
                 )
-            warn(translate("Unknown indexer request: {dict}", dict=dict(request.query)))
+            warn(translate("Unknown indexer request: {dict}", dict={"t": mode}))
             now_rfc822 = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000")
             return f"""<?xml version="1.0" encoding="UTF-8"?>
                         <rss>
@@ -682,9 +682,5 @@ def setup_arr_routes(app):
                             </channel>
                         </rss>"""
 
-        warn(
-            translate(
-                "[ERROR] Unknown general request: {dict}", dict=dict(request.query)
-            )
-        )
+        warn(translate("[ERROR] Unknown general request"))
         return {"error": True}

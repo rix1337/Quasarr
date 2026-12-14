@@ -1,6 +1,5 @@
 // Background refresh - fetches content via AJAX, waits 5s between refresh cycles
 let refreshPaused = false;
-let slowConnection = false;
 let refreshTimer = null;
 let isFetching = false;
 const SCROLL_STORAGE_KEY = 'quasarr_packages_scroll_y';
@@ -17,11 +16,10 @@ function restoreScrollPosition() {
 }
 
 async function refreshContent() {
-    if (refreshPaused) return;
-    if (isFetching) return;
+    clearTimeout(refreshTimer);
+    if (refreshPaused || isFetching || document.hidden) return;
 
     isFetching = true;
-    const startTime = Date.now();
     const warningEl = document.getElementById('slow-warning');
 
     // Save scroll position before refresh
@@ -29,29 +27,15 @@ async function refreshContent() {
 
     // Show warning after 5s if still loading
     const slowTimer = setTimeout(() => {
-        slowConnection = true;
         if (warningEl) warningEl.hidden = false;
     }, 5000);
 
     try {
         const response = await quasarrApiFetch('/api/packages/content');
-        const elapsed = Date.now() - startTime;
-
-        clearTimeout(slowTimer);
-
-        // Update slow connection state
-        if (elapsed < 5000) {
-            slowConnection = false;
-            if (warningEl) warningEl.hidden = true;
-        } else {
-            slowConnection = true;
-            if (warningEl) warningEl.hidden = false;
-        }
-
         if (response.ok && !response.redirected) {
             const html = await response.text();
             const container = document.getElementById('packages-content');
-            if (container && html && !refreshPaused) {
+            if (container && html && !refreshPaused && !document.hidden) {
                 // This endpoint returns the same server-rendered fragment as the initial page.
                 const fragment = new DOMParser().parseFromString(html, 'text/html');
                 container.replaceChildren(...fragment.body.childNodes);
@@ -61,16 +45,13 @@ async function refreshContent() {
                 requestAnimationFrame(restoreScrollPosition);
             }
         }
-    } catch (e) {
-        clearTimeout(slowTimer);
+    } catch {
+        // Keep the current list until the next successful refresh.
     } finally {
+        clearTimeout(slowTimer);
+        if (warningEl) warningEl.hidden = true;
         isFetching = false;
-    }
-
-    // Only schedule next refresh if not paused
-    if (!refreshPaused) {
-        if (refreshTimer) clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(refreshContent, 5000);
+        if (!refreshPaused && !document.hidden) refreshTimer = setTimeout(refreshContent, 5000);
     }
 }
 
@@ -117,7 +98,8 @@ if (window.location.search.includes('deleted=')) {
     }
 
 }
-refreshTimer = setTimeout(refreshContent, 5000);
+if (!document.hidden) refreshTimer = setTimeout(refreshContent, 5000);
+document.addEventListener('visibilitychange', refreshContent);
 
 function packageModal(title, content, buttons) {
     clearTimeout(refreshTimer);
@@ -156,7 +138,7 @@ function showPackageDetails({id, name, category, isArchive, extractionStatus, et
     if (size) fact('Size:', size);
     if (eta) fact('ETA:', eta);
     fact('Category:', category);
-    fact('Archive:', isArchive);
+    fact('Archive:', isArchive, true);
     if (extractionStatus) fact('Extraction Status:', extractionStatus, true);
     const buttons = [modalButton('Back')];
     if (isCaptcha) buttons.push(modalButton('Solve CAPTCHA', () => solvePackage(id), 'primary', 'solve-package'));

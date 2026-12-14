@@ -1671,6 +1671,16 @@
           ' (' + (index + 1) + '/' + count + ')…');
       };
     }
+    function recheckChangedSearches(results) {
+      // A shared mode or layout change affects categories that matched earlier too.
+      var tested = searchSnapshot();
+      var stale = results.filter(function(run) { return run.snapshot !== tested; });
+      if (!stale.length) return results;
+      return runSearches(stale.map(function(run) { return run.category; }), progress('Searching {category}'))
+        .then(function(checked) { return results.map(function(run) {
+          return checked.find(function(test) { return test.category === run.category; }) || run;
+        }); });
+    }
     runSearches(runs, progress('Searching {category}')).then(function(results) {
       if (!discover) return results;
       // results that only link posts: the releases are on the post, read like the feed
@@ -1753,9 +1763,10 @@
             return narrowed.filter(function(again) { return again.category === run.category; })[0] || run;
           });
         });
-    }).then(function(results) {
+    }).then(recheckChangedSearches).then(function(results) {
       if (!auto) return results;
-      // a kind that found nothing tries its next example, one after the other
+      // Retry examples against the current layout, including categories that
+      // only matched before another category changed the shared search.
       var retry = results.filter(function(run) {
         return !searchWorked(run) && !timedOut(run.data) && ((state.examples || {})[run.category.id] || []).length > 1;
       });
@@ -1805,16 +1816,7 @@
           }
         });
       }, Promise.resolve()).then(function() { return results; });
-    }).then(function(results) {
-      // A shared mode or layout change affects categories that matched earlier too.
-      var tested = searchSnapshot();
-      var stale = results.filter(function(run) { return run.snapshot !== tested; });
-      if (!stale.length) return results;
-      return runSearches(stale.map(function(run) { return run.category; }), progress('Searching {category}'))
-        .then(function(checked) { return results.map(function(run) {
-          return checked.find(function(test) { return test.category === run.category; }) || run;
-        }); });
-    }).then(function(results) {
+    }).then(recheckChangedSearches).then(function(results) {
       done();
       // what each kind's test found, for the summary on the last step
       state.testedSearch = searchSnapshot();
