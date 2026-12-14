@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 
 from bottle import Bottle, request, static_file
@@ -48,6 +48,7 @@ class Server:
         self.skipped = None
         self.channels = {}
         self.stopping = Event()
+        self.setup_submission = Lock()
         self.thread = None
         self.assets = Bottle()
         self.assets.get("/static/<filename:path>", callback=self.asset)
@@ -77,7 +78,16 @@ class Server:
                 environ["quasarr.setup"] = True
                 return skipped[0](environ, start_response)
         routes = self.routes
-        if routes is None or routes[1].is_set():
+        if routes and routes[2] and environ["REQUEST_METHOD"] == "POST":
+            # A second form submission must not save over the first while it
+            # verifies credentials. The Sites editor runs concurrent previews.
+            if not routes[0].config.get("quasarr.parallel_previews"):
+                with self.setup_submission:
+                    return self._dispatch(routes, environ, start_response)
+        return self._dispatch(routes, environ, start_response)
+
+    def _dispatch(self, routes, environ, start_response):
+        if routes is None or routes is not self.routes or routes[1].is_set():
             start_response(
                 "503 Service Unavailable",
                 [("Retry-After", "1"), ("Cache-Control", "no-store")],
@@ -114,7 +124,9 @@ class Server:
                 self,
                 host="0.0.0.0",
                 port=shared_state.values["port"],
-                threads=16,
+                # Search and verification can occupy workers for an entire
+                # upstream timeout. Leave room for queue polls and the UI.
+                threads=32,
                 map=self.channels,
                 clear_untrusted_proxy_headers=False,
             )

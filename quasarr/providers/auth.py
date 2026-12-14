@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from bottle import abort, redirect, request, response
 
 from quasarr.providers.version import get_version
-from quasarr.storage.config import Config
+from quasarr.storage.config import Config, browser_action_secret
 from quasarr.web.login import render_login
 
 # Auth configuration from environment
@@ -36,7 +36,13 @@ _AUTH_MODE_BROWSER = "browser"
 _AUTH_MODE_API_KEY = "api_key"
 
 
+# The folder chooser runs before there is a database.
 _BROWSER_ACTION_SECRET = secrets.token_bytes(32)
+
+
+def initialize_browser_actions():
+    global _BROWSER_ACTION_SECRET
+    _BROWSER_ACTION_SECRET = browser_action_secret()
 
 
 def browser_action_token():
@@ -213,9 +219,9 @@ def _render_login_page(error=None):
 
 def _handle_login_post():
     """Handle login form submission."""
-    username = request.forms.get("username", "")
-    password = request.forms.get("password", "")
-    next_url = _normalize_next_url(request.forms.get("next", "/"))
+    username = request.forms.getunicode("username", "")
+    password = request.forms.getunicode("password", "")
+    next_url = _normalize_next_url(request.forms.getunicode("next", "/"))
 
     if username == _AUTH_USER and password == _AUTH_PASS:
         cookie = _create_session_cookie(username)

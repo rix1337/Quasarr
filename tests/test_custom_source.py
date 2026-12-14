@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -458,7 +459,7 @@ class StorageTests(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def raw_rows(self):
-        with sqlite3.connect(self.dbfile) as conn:
+        with closing(sqlite3.connect(self.dbfile)) as conn:
             return dict(conn.execute("SELECT key, value FROM custom_sources"))
 
     def test_keys_are_assigned_and_never_reused(self):
@@ -495,7 +496,7 @@ class StorageTests(unittest.TestCase):
     def test_unreadable_row_is_skipped_and_kept(self):
         custom_sources.save_definition(make_definition(key=None))
         custom_sources.save_definition(make_definition(key=None))
-        with sqlite3.connect(self.dbfile) as conn:
+        with closing(sqlite3.connect(self.dbfile)) as conn, conn:
             conn.execute("UPDATE custom_sources SET value='broken' WHERE key='c1'")
         custom_sources.bump_revision()
 

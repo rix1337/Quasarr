@@ -66,7 +66,7 @@ def select_arr_client_config(
             return render_fail("Choose Radarr or Sonarr.")
         web_server.finish_setup_step()
         return render_reconnect_success(
-            f"{selected_client.title()} selected. Continue setup in the next screen."
+            "Continue setup on the next screen.", detail=selected_client.title()
         )
 
     warn(

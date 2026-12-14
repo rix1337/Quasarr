@@ -5,7 +5,7 @@ import os
 from functools import lru_cache
 from importlib.resources import files
 
-# A time zone is only a hint. In multilingual regions the override takes priority.
+# Only use timezone hints when requested. An upgrade must not switch existing logs.
 _ZONES = {
     "de": """
         Europe/Berlin Europe/Busingen Europe/Vaduz Europe/Vienna Europe/Zurich
@@ -46,8 +46,8 @@ _ZONE_LANGUAGE = {
 
 def resolve_language(override: str | None, tz: str | None) -> str:
     code = (override or "").strip().lower()
-    if code == "en" or code in _ZONES:
-        return code
+    if code != "auto":
+        return code if code in _ZONES else "en"
     return _ZONE_LANGUAGE.get((tz or "").strip().removeprefix(":").casefold(), "en")
 
 

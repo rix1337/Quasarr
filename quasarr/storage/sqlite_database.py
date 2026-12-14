@@ -20,6 +20,7 @@ Locking contract:
 
 import sqlite3
 import time
+import weakref
 
 from quasarr.i18n import translate
 from quasarr.providers.log import error, warn
@@ -53,6 +54,9 @@ class DataBase(object):
         except Exception:
             self._conn.close()
             raise
+        # The sqlite connection's statement cache forms a cycle. Release its file
+        # handle with the owning wrapper instead of waiting for cyclic GC.
+        weakref.finalize(self, self._conn.close)
 
     @staticmethod
     def _validate_table_name(table):

@@ -27,7 +27,7 @@ from quasarr.web.setup import flaresolverr_form
 
 def save_flaresolverr_url(shared_state, is_setup=False):
     """Save flaresolverr-next URL from web UI."""
-    url = request.forms.get("url", "").strip()
+    url = request.forms.getunicode("url", "").strip()
     config = Config("FlareSolverr")
 
     if not url:
@@ -39,14 +39,14 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         if is_setup:
             web_server.finish_setup_step()
 
-        return render_reconnect_success("flaresolverr-next URL cleared.")
+        return render_reconnect_success("FlareSolverr URL cleared.")
 
     if not url.startswith("http://") and not url.startswith("https://"):
         url = "http://" + url
 
     if not re.search(r"/v\d+$", url):
         return render_fail(
-            "flaresolverr-next URL must end with /v1 (or similar version path)."
+            "FlareSolverr URL must end with /v1 (or similar version path)."
         )
 
     if check_flaresolverr(shared_state, url):
@@ -64,8 +64,8 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         if is_setup:
             web_server.finish_setup_step()
 
-        return render_reconnect_success("flaresolverr-next URL saved successfully!")
-    return render_fail("Could not reach flaresolverr-next!")
+        return render_reconnect_success("FlareSolverr URL saved successfully!")
+    return render_fail("Could not reach FlareSolverr!")
 
 
 def get_flaresolverr_status_data(shared_state):
@@ -106,14 +106,14 @@ def flaresolverr_config(shared_state):
     @app.get("/")
     def url_form():
         return render_form(
-            "Set flaresolverr-next URL",
+            "Set FlareSolverr URL",
             flaresolverr_form_html(shared_state, is_setup=True),
         )
 
     @app.get("/skip-success")
     def skip_success():
         return render_reconnect_success(
-            "flaresolverr-next setup skipped. Some sites (like AL) won't work. You can configure it later in the web UI."
+            "FlareSolverr setup skipped. Some sites (like AL) won't work. You can configure it later in the web UI."
         )
 
     @app.post("/api/flaresolverr/skip")

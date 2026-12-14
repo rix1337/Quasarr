@@ -15,4 +15,6 @@ Why: Later checks depend on persisted configuration and verified services. One l
 
 ## Watch out
 
-API serving starts only after required gates finish; skippable prerequisites record explicit skip state and required JDownloader setup cannot be skipped.
+Create the API key before the first site setup page. That page already uses protected endpoints, so delaying key creation until the main app starts locks out fresh installs.
+
+The full API starts only after required gates finish; skippable prerequisites record explicit skip state and required JDownloader setup cannot be skipped.

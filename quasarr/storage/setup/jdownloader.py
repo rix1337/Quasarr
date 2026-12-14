@@ -50,9 +50,9 @@ def save_jdownloader_settings(shared_state, is_setup=False):
         password = request.json.get("pass")
         device = request.json.get("device")
     else:
-        username = request.forms.get("user")
-        password = request.forms.get("pass")
-        device = request.forms.get("device")
+        username = request.forms.getunicode("user")
+        password = request.forms.getunicode("pass")
+        device = request.forms.getunicode("device")
 
     if username and password and device:
         if shared_state.set_device(username, password, device):

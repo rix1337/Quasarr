@@ -183,6 +183,7 @@ def import_hostnames_from_url():
 
 def hostnames_config(shared_state):
     app = Bottle()
+    app.config["quasarr.parallel_previews"] = True
     add_no_cache_headers(app)
     setup_auth(app)
 
@@ -240,11 +241,15 @@ def hostname_credentials_config(shared_state, shorthand, domain):
     @app.get("/skip-success")
     def skip_success():
         return render_reconnect_success(
-            f"{shorthand} login skipped. You can configure credentials later in the web UI."
+            "Sign-in skipped. You can sign in later on the Sites page.",
+            detail=shorthand,
         )
 
     @app.post("/api/credentials/<sh>/skip")
     def skip_credentials(sh):
+        if sh.upper() != shorthand:
+            response.status = 409
+            return {"success": False, "error": "This setup step has changed."}
         sh_lower = sh.lower()
         DataBase("skip_login").update_store(sh_lower, "true")
         if sh_lower == "dj":
@@ -257,11 +262,16 @@ def hostname_credentials_config(shared_state, shorthand, domain):
 
     @app.post("/api/credentials/<sh>")
     def set_credentials(sh):
+        if sh.upper() != shorthand:
+            response.status = 409
+            return render_fail(
+                "This setup step has changed. Return to setup to continue."
+            )
         if web_server.setup_step_finished():
             return render_success(f"{sh} credentials already being processed", 5)
 
-        user = request.forms.get("user")
-        password = request.forms.get("password")
+        user = request.forms.getunicode("user")
+        password = request.forms.getunicode("password")
         sh_lower = sh.lower()
         section = "JUNKIES" if sh_lower in ["dj", "sj"] else sh.upper()
         config = Config(section)
@@ -279,45 +289,34 @@ def hostname_credentials_config(shared_state, shorthand, domain):
 
             if sh_lower == "al":
                 error_message = (
-                    "User and Password wrong or empty. "
-                    "Or if you skipped Flaresolverr setup earlier, "
-                    "you must chose to skip login for this site, "
-                    "set up flaresolverr-next in the UI and then restart Quasarr!"
+                    "Check your login details and make sure FlareSolverr is running."
                 )
                 if quasarr.providers.sessions.al.create_and_persist_session(
                     shared_state
                 ):
                     web_server.finish_setup_step()
-                    return render_reconnect_success(
-                        f"{sh} credentials set successfully"
-                    )
+                    return render_reconnect_success("Credentials set", detail=shorthand)
             elif sh_lower == "dd":
                 if quasarr.providers.sessions.dd.create_and_persist_session(
                     shared_state
                 ):
                     web_server.finish_setup_step()
-                    return render_reconnect_success(
-                        f"{sh} credentials set successfully"
-                    )
+                    return render_reconnect_success("Credentials set", detail=shorthand)
             elif sh_lower == "dl":
                 if quasarr.providers.sessions.dl.create_and_persist_session(
                     shared_state
                 ):
                     web_server.finish_setup_step()
-                    return render_reconnect_success(
-                        f"{sh} credentials set successfully"
-                    )
+                    return render_reconnect_success("Credentials set", detail=shorthand)
             elif sh_lower == "nx":
                 if quasarr.providers.sessions.nx.create_and_persist_session(
                     shared_state
                 ):
                     web_server.finish_setup_step()
-                    return render_reconnect_success(
-                        f"{sh} credentials set successfully"
-                    )
+                    return render_reconnect_success("Credentials set", detail=shorthand)
             elif sh_lower in ["dj", "sj"]:
                 web_server.finish_setup_step()
-                return render_reconnect_success(f"{sh} credentials set successfully")
+                return render_reconnect_success("Credentials set", detail=shorthand)
             else:
                 return render_fail(f"Unknown site shorthand! ({sh})")
 

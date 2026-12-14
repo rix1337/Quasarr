@@ -111,13 +111,15 @@ function packageModal(title, content, buttons) {
     });
 }
 
-function confirmDelete(packageId, packageName) {
+function confirmDelete(packageId, packageName, isCaptcha) {
     const content = uiNode('div');
     content.append(uiNode('p', 'modal-package-name', packageName),
-        uiNode('p', 'modal-warning', 'This will permanently delete the package AND all associated files from disk. This action cannot be undone!'));
+        uiNode('p', 'modal-warning', isCaptcha
+            ? 'Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.'
+            : 'This will permanently delete the package AND all associated files from disk. This action cannot be undone!'));
     packageModal('Delete Package?', content, [
-        modalButton('Back'),
-        modalButton('Delete Package & Files', () =>
+        modalButton('Cancel'),
+        modalButton(isCaptcha ? 'Delete Package' : 'Delete Package & Files', () =>
             submitBrowserAction('/packages/delete/' + encodeURIComponent(packageId), packageName), 'danger')
     ]);
 }
@@ -156,6 +158,6 @@ document.getElementById('packages-content').addEventListener('click', event => {
     const details = JSON.parse(button.closest('[data-package]').dataset.package);
     switch (button.dataset.action) {
         case 'info': showPackageDetails(details); break;
-        case 'delete': confirmDelete(details.id, details.name); break;
+        case 'delete': confirmDelete(details.id, details.name, details.isCaptcha); break;
     }
 });

@@ -230,18 +230,14 @@ def get_logger(context: str) -> _Logger:
 
 def _get_logger_for_module() -> _Logger:
     # get the calling module filename
-    frame = inspect.currentframe()
-    caller_frame = frame.f_back.f_back
-    module_name = caller_frame.f_globals["__name__"]
+    module_name = inspect.currentframe().f_back.f_back.f_globals["__name__"]
 
     return get_logger(module_name)
 
 
 def get_source_logger(source: str) -> _Logger:
     # get the calling module filename
-    frame = inspect.currentframe()
-    caller_frame = frame.f_back.f_back
-    module_name = caller_frame.f_globals["__name__"]
+    module_name = inspect.currentframe().f_back.f_back.f_globals["__name__"]
 
     module_name += f".{source}"
     return get_logger(module_name)

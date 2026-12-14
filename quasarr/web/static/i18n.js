@@ -97,11 +97,27 @@
         };
     };
 
+    // Start the request in the document head, alongside the page assets.
+    const key = 'quasarr.ui.language';
+    const supported = ['en', 'de', 'fr', 'es'];
+    let preferred;
+    try { preferred = localStorage.getItem(key); } catch {}
+    const browser = navigator.languages.map(value => value.split('-')[0]).find(code => supported.includes(code));
+    const initial = supported.includes(preferred) ? preferred : browser || 'en';
+    const firstCatalog = loadCatalog(initial);
+    async function loadCatalog(code) {
+        if (code !== 'en') {
+            try {
+                const response = await fetch('/static/i18n/' + code + '.json');
+                if (response.ok) return {code, catalog: await response.json()};
+            } catch {}
+        }
+        return {code: 'en', catalog: {}};
+    }
+
     document.addEventListener('DOMContentLoaded', init);
     function init() {
         const picker = document.getElementById('ui-language');
-        const supported = [...picker.options].map(option => option.value);
-        const key = 'quasarr.ui.language';
         let revision = 0;
         const observer = new MutationObserver(changes => {
             for (const change of changes) {
@@ -109,16 +125,9 @@
                 else for (const node of change.addedNodes) localize(node);
             }
         });
-        async function select(code) {
+        async function select(request) {
             const id = ++revision;
-            let catalog = {};
-            try {
-                if (code !== 'en') {
-                    const response = await fetch('/static/i18n/' + code + '.json');
-                    if (!response.ok) throw Error();
-                    catalog = await response.json();
-                }
-            } catch { code = 'en'; }
+            const {code, catalog} = await request;
             if (id !== revision) return;
             observer.disconnect();
             language = code;
@@ -129,13 +138,10 @@
             if (code !== 'en') observer.observe(document.body, {subtree:true, childList:true, characterData:true,
                 attributes:true, attributeFilter:['title','aria-label','placeholder']});
         }
-        let preferred;
-        try { preferred = localStorage.getItem(key); } catch {}
-        const browser = navigator.languages.map(value => value.split('-')[0]).find(code => supported.includes(code));
-        select(supported.includes(preferred) ? preferred : browser || 'en');
+        select(firstCatalog);
         picker.addEventListener('change', () => {
             try { localStorage.setItem(key, picker.value); } catch {}
-            select(picker.value);
+            select(loadCatalog(picker.value));
         });
     }
 })();

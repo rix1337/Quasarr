@@ -20,6 +20,20 @@ def config_path_page(current_path):
     return render_form("Configuration folder", config_form_html)
 
 
+def recovery_page(token):
+    return render_form(
+        "Restore your configuration",
+        f"""
+        <p>Quasarr cannot read the saved API key. Stop Quasarr, restore Quasarr.ini and Quasarr.db from the same backup, then restart.</p>
+        <p>Only create a new key if you cannot restore the original. You will need to update connected apps and re-enter any unreadable credentials.</p>
+        <form action="/regenerate-api-key" method="post" data-setup>
+            <input type="hidden" name="csrf" value="{escape(token)}">
+            <button type="submit" class="btn-danger">Create a new API key</button>
+        </form>
+        """,
+    )
+
+
 def device_page():
     verify_form_html = f"""
     <span data-ui>Create an account at <a href="https://my.jdownloader.org/login.html#register" target="_blank">
@@ -64,9 +78,9 @@ def credentials_page(shorthand, domain, is_missing_flaresolverr):
     if is_missing_flaresolverr:
         flaresolverr_section = """
          <div class="setup-notice">
-            <h4>flaresolverr-next Required</h4>
+            <h4>FlareSolverr Required</h4>
             <p>
-                Enter the flaresolverr-next URL before you sign in to this site.
+                Enter the FlareSolverr URL before you sign in to this site.
             </p>
             <form action="/api/flaresolverr_inline" method="post" data-setup>
                 <div>
@@ -110,9 +124,9 @@ def flaresolverr_form(current_url, is_skipped, is_setup):
     if is_skipped and not is_setup:
         skip_indicator = """
         <div class="skip-indicator">
-            <span data-ui>flaresolverr-next setup was skipped</span>
+            <span data-ui>FlareSolverr setup was skipped</span>
             <p>
-                Some sites require flaresolverr-next.
+                Some sites require FlareSolverr.
             </p>
         </div>
         """
@@ -121,13 +135,13 @@ def flaresolverr_form(current_url, is_skipped, is_setup):
     {skip_indicator}
     <span data-ui><a href="https://github.com/rix1337/flaresolverr-next" target="_blank">flaresolverr-next</a>
     must be running and reachable to Quasarr for some sites to work.</span><br><br>
-    <label for="url">flaresolverr-next URL</label>
+    <label for="url">FlareSolverr URL</label>
     <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" value="{escape(str(current_url))}"><br>
     '''
 
     buttons = render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})
     if is_setup:
-        buttons += ' <button type="button" class="btn-secondary" id="skipBtn" data-skip="Failed to skip flaresolverr-next setup">Skip for now</button>'
+        buttons += ' <button type="button" class="btn-secondary" id="skipBtn" data-skip="Failed to skip FlareSolverr setup">Skip for now</button>'
 
     form_html = f"""
     <form action="/api/flaresolverr" method="post" data-setup>
@@ -144,11 +158,12 @@ def flaresolverr_form(current_url, is_skipped, is_setup):
     return form_html
 
 
-def render_reconnect_success(message):
+def render_reconnect_success(message, *, detail=""):
     """Continue as soon as the next setup step is ready."""
+    context = f'<p translate="no">{escape(detail)}</p>' if detail else ""
     return render_centered_html(f"""
         <h2>Success</h2>
-        <p>{escape(message)}</p>
+        <p>{escape(message)}</p>{context}
         <a href="/" id="reconnectBtn">Continue</a>
     """)
 

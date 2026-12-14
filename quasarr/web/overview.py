@@ -81,7 +81,7 @@ def render_overview(
     if is_flaresolverr_skipped:
         flaresolverr_warning = """
         <div class="alert alert-warning">
-            <span>flaresolverr-next setup was skipped. Some sites may not work.</span>
+            <span>FlareSolverr setup was skipped. Some sites may not work.</span>
         </div>
         """
 

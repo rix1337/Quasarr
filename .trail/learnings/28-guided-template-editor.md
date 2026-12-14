@@ -59,7 +59,7 @@ Changing the site invalidates all evidence. Changing a listing invalidates its d
 1. Keep Bottle and current routes. Improve labels, recovery and review in place. Separate copy changes from request or extraction changes so each can be reverted independently.
 2. Extract shared CSS and ordinary JavaScript into bundled local files one screen at a time. Start with a simple read-only view. Check authentication, relative URLs, offline startup and standalone packaging. Keep preview content isolated and generated userscripts untouched.
 3. Keep configuration and queue reads in controllers. Pass explicit values to views and escape them for their output context. Browser code uses local scripts, inert JSON and DOM nodes. This lets a draft survive a language change and keeps titles and site data out of executable markup. The package refresh route still serves the same fragment as the initial page because clients expect HTML.
-4. Leave package polling cadence unchanged until reading package state is separated from automatic cleanup and startup. Otherwise hiding a tab could change automation.
+4. Keep the five-second interval while Packages is visible and refresh immediately on return. Hidden tabs pause requests, so they cannot be relied on for cleanup or automatic startup. Arr queue requests run that work independently.
 
 ## Watch out
 

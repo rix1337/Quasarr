@@ -86,7 +86,7 @@ def header(path=None):
             {icon("warning")}<span class="sr-only" data-ui>Sites needing attention</span>
             <span class="nav-count" aria-live="polite"></span>
         </a>
-        <a href="/captcha" class="nav-shortcut captcha-shortcut" hidden>
+        <a href="/captcha" class="nav-shortcut captcha-shortcut" title="CAPTCHAs" hidden>
             {icon("captcha")}<span class="sr-only" data-ui>CAPTCHAs</span>
             <span class="nav-count" aria-live="polite"></span>
         </a>

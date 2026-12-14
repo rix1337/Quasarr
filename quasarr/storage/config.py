@@ -7,7 +7,8 @@ Locking contract:
 - Write paths (__init__, save, delete, prune_unsupported_keys) take
   the module-level `lock`. `__init__` is locked because it can write
   defaults when a section is missing.
-- get() is unlocked and reads from `self.__config__`, the snapshot
+- get() takes the lock because plaintext secrets are encrypted on
+  first read. It uses `self.__config__`, the snapshot
   loaded at __init__ time. Concurrent writes by other processes are
   not visible to long-lived Config instances; construct fresh
   instances per logical operation if cross-process freshness matters.
@@ -28,10 +29,10 @@ Locking contract:
 import base64
 import configparser
 import contextlib
+import hmac
 import os
 import re
 import shutil
-import string
 import tempfile
 import threading
 
@@ -99,6 +100,13 @@ def _get_encryption_params():
         params = crypt_key, crypt_iv
     _encryption_params[dbfile] = params
     return params
+
+
+@with_lock(lock)
+def browser_action_secret():
+    """Bind forms to this installation, independently of the public API key."""
+    key, _ = _get_encryption_params()
+    return hmac.digest(key, b"quasarr/browser-actions/v1", "sha256")
 
 
 # Quasarr.ini parsed once per process and kept until the file changes; every
@@ -305,9 +313,6 @@ class Config(object):
         )
         return prune_plan
 
-    def _get_encryption_params(self):
-        return _get_encryption_params()
-
     def _set_to_config(self, section, key, value):
         # Re-sync under outer lock. configparser.read() merges into the
         # existing parser, so keys removed by other processes would survive
@@ -318,12 +323,7 @@ class Config(object):
             param[1] for param in self._DEFAULT_CONFIG[section] if param[0] == key
         ]
         if default_value_type and default_value_type[0] == "secret" and len(value):
-            crypt_key, crypt_iv = self._get_encryption_params()
-            cipher = AES.new(crypt_key, AES.MODE_CBC, crypt_iv)
-            value = base64.b64encode(
-                cipher.encrypt(pad(value.encode(), AES.block_size))
-            )
-            value = "secret|" + value.decode()
+            value = "secret|" + encrypt_secret(value)
         self._config.set(section, key, value)
         self._write_config()
 
@@ -351,15 +351,9 @@ class Config(object):
         ]:
             value = res[0].strip("'\"")
             if value.startswith("secret|"):
-                crypt_key, crypt_iv = self._get_encryption_params()
-                cipher = AES.new(crypt_key, AES.MODE_CBC, crypt_iv)
                 try:
-                    decrypted_payload = (
-                        cipher.decrypt(base64.b64decode(value[7:]))
-                        .decode("utf-8")
-                        .strip()
-                    )
-                except Exception as e:
+                    return decrypt_secret(value[7:])
+                except ValueError as e:
                     # The key lives in Quasarr.db, so an ini restored without its
                     # matching database decrypts to garbage. Report it as unset
                     # instead of raising: setup then asks for the value again,
@@ -375,10 +369,6 @@ class Config(object):
                         )
                     )
                     return ""
-                final_payload = "".join(
-                    filter(lambda c: c in string.printable, decrypted_payload)
-                )
-                return final_payload
             else:  ## Loaded value is not encrypted, return as is
                 if len(value) > 0:
                     self.save(key, value)
@@ -397,6 +387,10 @@ class Config(object):
         self._set_to_config(self._section, key, value)
         self.__config__ = self._read_config(self._section)
         return
+
+    def has_stored_value(self, key):
+        """A missing value may be initialized. An unreadable one must be preserved."""
+        return bool(self._config.get(self._section, key, fallback="").strip("'\""))
 
     @with_lock(lock)
     def get(self, key):

@@ -22,6 +22,15 @@ class SQLiteDatabaseTests(unittest.TestCase):
     def tearDown(self):
         self.tmpdir.cleanup()
 
+    def test_short_lived_wrapper_releases_its_connection(self):
+        db = DataBase("statistics")
+        conn = db._conn
+        db.increment("total")
+        del db
+        with self.assertRaises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
+        self.assertEqual(int(DataBase("statistics").retrieve("total")), 1)
+
     def test_count_keys_counts_distinct_packages_not_rows(self):
         db = DataBase("protected")
         self.addCleanup(db._conn.close)
