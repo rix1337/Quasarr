@@ -149,11 +149,12 @@
         }
       }
       action('Address', () => addressForm(row, site));
+    } else {
+      action('Share', button => share(site, button));
     }
     const edit = (builtin ? '/sites/edit/' : '/sources/custom/') + encodeURIComponent(site.key.toLowerCase());
     actions.append(el('a', {className: 'edit-template', href: edit, text: 'Edit template'}));
     if (site.modified) action('Reset', button => resetTemplate(site, button));
-    if (!builtin) action('Share', button => share(site, button));
     if (!site.modified) action('Remove', () => remove(site), 'remove-site');
     return row;
   }
@@ -165,8 +166,21 @@
     filterSites();
     const row = $('site-list').children[index];
     loginForm(row, state.sites[index]);
-    row.scrollIntoView({block: 'center'});
   }
+  // On mobile the keyboard can shrink the visible area after focus has moved.
+  function revealField() {
+    const field = document.activeElement;
+    if (!field?.matches('.sites input:not([type=checkbox]), .sites textarea')) return;
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop || 0;
+    const height = viewport?.height || window.innerHeight;
+    const rect = field.getBoundingClientRect();
+    if (rect.top < top + 12 || rect.bottom > top + height - 12) {
+      window.scrollBy(0, rect.top - top - Math.max(12, (height - rect.height) / 2));
+    }
+  }
+  document.addEventListener('focusin', () => requestAnimationFrame(revealField));
+  window.visualViewport?.addEventListener('resize', revealField);
   window.addEventListener('hashchange', revealLogin);
   $('site-requirements').addEventListener('click', event => {
     const link = event.target.closest('a');

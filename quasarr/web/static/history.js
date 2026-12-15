@@ -9,9 +9,8 @@ document.querySelectorAll('.hist-card').forEach(function (card) {
     var n = H.days.length;
     var x = function (i) { return L + (W - L - R) * i / (n - 1); };
 
-    var total = 0;
-    META.forEach(function (m) { H.series[m[0]].forEach(function (v) { total += v; }); });
-    if (!total) document.getElementById(id + "-empty").hidden = false;
+    const hasData = META.some(([key]) => H.series[key].some(value => value > 0));
+    if (!hasData) document.getElementById(id + "-empty").hidden = false;
 
     function el(name, attrs, parent) {
         var e = document.createElementNS(NS, name);
@@ -116,7 +115,10 @@ document.querySelectorAll('.hist-card').forEach(function (card) {
         b.append(swatch, uiMessage(m[1]));
         var count = document.createElement("span");
         count.className = "count";
-        count.textContent = H.series[m[0]].reduce(function (sum, n) { return sum + n; }, 0).toLocaleString();
+        // Site counts are daily snapshots. The same site can appear on many days.
+        const values = H.series[m[0]];
+        const value = id === "iss" ? values.at(-1) : values.reduce((sum, n) => sum + n, 0);
+        count.textContent = value == null ? uiMessage('No data') : value.toLocaleString();
         b.appendChild(count);
         b.setAttribute("aria-pressed", "true");
         b.onclick = function () { b.setAttribute("aria-pressed", String(!!off[m[0]])); off[m[0]] = !off[m[0]]; b.classList.toggle("off", !!off[m[0]]); draw(); };
