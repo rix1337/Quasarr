@@ -246,7 +246,7 @@ docker run -d \
 | `USER` / `PASS`    | Optional, but recommended. Username and password for the web UI.                                  |
 | `AUTH`             | Authentication mode: `form` or `basic`.                                                           |
 | `TZ`               | Timezone. A wrong value can cause HTTPS/SSL errors.                                               |
-| `QUASARR_LANGUAGE` | CLI and log language. English (`en`) is the default. Choose `de`, `fr` or `es` for a translation, or `auto` to use `TZ`. |
+| `QUASARR_LANGUAGE` | CLI and log language. Defaults to `auto`, which uses `TZ` and falls back to English. Set `en`, `de`, `fr` or `es` to override it. |
 
 Keep `/config` on persistent storage. It holds your settings, including your own sites.
 

@@ -725,6 +725,14 @@ class SponsorsHelperApiTests(unittest.TestCase):
                 protected_db.delete.assert_not_called()
 
     def test_download_accepts_valid_legacy_protected_callback(self):
+        self._check_download_password({}, "sample")
+
+    def test_download_uses_separate_archive_password_when_stored(self):
+        self._check_download_password(
+            {"archive_password": "sample.invalid"}, "sample.invalid"
+        )
+
+    def _check_download_password(self, extra, expected):
         app = Bottle()
         setup_sponsors_helper_routes(app)
         route = next(
@@ -738,14 +746,15 @@ class SponsorsHelperApiTests(unittest.TestCase):
             {
                 "title": "Synthetic.Release",
                 "links": [["https://source.invalid/container/synthetic", "source"]],
-                "password": "",
+                "password": "sample",
+                **extra,
             }
         )
         payload = {
             "name": "Synthetic.Release",
             "package_id": package_id,
             "urls": ["https://hoster.invalid/file/synthetic"],
-            "password": "",
+            "password": "sample",
             "notification": {"solvers": []},
         }
         stats = mock.Mock()
@@ -771,6 +780,7 @@ class SponsorsHelperApiTests(unittest.TestCase):
 
         self.assertIn("Downloaded 1 download links", result)
         submit.assert_called_once()
+        self.assertEqual(submit.call_args.args[3], expected)
         stats.increment_captcha_decryptions_automatic.assert_called_once_with()
 
     def test_download_rejects_selected_hide_without_episode_confirmation(self):

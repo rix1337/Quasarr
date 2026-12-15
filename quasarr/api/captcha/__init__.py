@@ -460,7 +460,7 @@ def setup_captcha_routes(app):
 
             data = json.loads(raw_data)
             title = data.get("title", "Unknown")
-            password = data.get("password", "")
+            password = data.get("archive_password") or data.get("password", "")
 
             try:
                 confirm_hide_episode_selection(
@@ -535,7 +535,11 @@ def setup_captcha_routes(app):
 
             protected_data = json.loads(check_package_exists(package_id))
             title = protected_data["title"]
-            password = protected_data.get("password") or ""
+            password = (
+                protected_data.get("archive_password")
+                or protected_data.get("password")
+                or ""
+            )
             try:
                 confirm_hide_episode_selection(protected_data.get("links", []), None)
             except HideEpisodeError as e:
