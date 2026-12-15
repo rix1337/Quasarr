@@ -115,9 +115,19 @@ document.querySelectorAll('.hist-card').forEach(function (card) {
         b.append(swatch, uiMessage(m[1]));
         var count = document.createElement("span");
         count.className = "count";
-        // Site counts are daily snapshots. The same site can appear on many days.
+        // Headline per series: distinct sites for series that track host names
+        // (a site failing on many days counts once), the current value for the
+        // configured-site snapshot, and the window sum for event counts.
         const values = H.series[m[0]];
-        const value = id === "iss" ? values.at(-1) : values.reduce((sum, n) => sum + n, 0);
+        const detail = H.details && H.details[m[0]];
+        let value;
+        if (detail) {
+            value = new Set([].concat.apply([], detail)).size;
+        } else if (id === "iss") {
+            value = values.at(-1);
+        } else {
+            value = values.reduce((sum, n) => sum + n, 0);
+        }
         count.textContent = value == null ? uiMessage('No data') : value.toLocaleString();
         b.appendChild(count);
         b.setAttribute("aria-pressed", "true");
