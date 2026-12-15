@@ -8,10 +8,10 @@ from json import dumps, loads
 import requests
 
 from quasarr.i18n import translate
-from quasarr.providers import shared_state
 from quasarr.providers.imdb_metadata import TitleCleaner
 from quasarr.providers.log import debug, trace, warn
 from quasarr.providers.utils import search_string_in_sanitized_title
+from quasarr.providers.version import get_client_user_agent
 
 
 def _get_db(table_name):
@@ -46,7 +46,7 @@ def _fetch_all_names():
                 "defaultNames": 1,
                 "seasonNumbers": 1,
             },
-            headers={"User-Agent": shared_state.values["user_agent"]},
+            headers={"User-Agent": get_client_user_agent()},
             timeout=30,
         )
         response.raise_for_status()
@@ -122,7 +122,7 @@ def _fetch_season_names(tvdb_id):
                 "defaultNames": 1,
                 "language": "jp",
             },
-            headers={"User-Agent": shared_state.values["user_agent"]},
+            headers={"User-Agent": get_client_user_agent()},
             timeout=30,
         )
         response.raise_for_status()

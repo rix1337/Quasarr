@@ -21,6 +21,7 @@ from quasarr.providers.hostname_issues import (
 )
 from quasarr.providers.log import debug, info, trace
 from quasarr.providers.utils import is_flaresolverr_available, is_site_usable
+from quasarr.providers.version import get_client_user_agent
 
 
 class SkippedSiteError(Exception):
@@ -64,7 +65,10 @@ def create_and_persist_session(shared_state):
     # Prime cookies via FlareSolverr
     try:
         debug(translate("Priming session via FlareSolverr..."))
-        fs_headers = {"Content-Type": "application/json"}
+        fs_headers = {
+            "Content-Type": "application/json",
+            "User-Agent": get_client_user_agent(),
+        }
         fs_payload = {
             "cmd": "request.get",
             "url": f"https://www.{host}/",
@@ -328,7 +332,10 @@ def fetch_via_flaresolverr(
         fs_payload["postData"] = encoded
 
     # Send the JSON request to FlareSolverr
-    fs_headers = {"Content-Type": "application/json"}
+    fs_headers = {
+        "Content-Type": "application/json",
+        "User-Agent": get_client_user_agent(),
+    }
     try:
         resp = requests.post(
             flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
