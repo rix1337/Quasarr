@@ -19,6 +19,7 @@ from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import SiteUnreachableError
 from quasarr.providers.log import debug, warn
 from quasarr.providers.utils import is_flaresolverr_available
+from quasarr.providers.version import get_client_user_agent
 
 _CLOUDFLARE_GATE_TTL_SECONDS = 24 * 60 * 60
 _cloudflare_gate_expires_at = {}
@@ -30,6 +31,13 @@ _SESSION_CLEANUP_MAX_DELAY_SECONDS = 30
 _session_cleanup_condition = threading.Condition()
 _session_cleanup_pending = {}
 _session_cleanup_worker_running = False
+
+
+def _flaresolverr_headers():
+    return {
+        "Content-Type": "application/json",
+        "User-Agent": get_client_user_agent(),
+    }
 
 
 class FlareSolverrError(SiteUnreachableError, requests.RequestException, RuntimeError):
@@ -131,7 +139,7 @@ def _session_cleanup_worker():
                 response = requests.post(
                     url,
                     json={"cmd": "sessions.list"},
-                    headers={"Content-Type": "application/json"},
+                    headers=_flaresolverr_headers(),
                     timeout=min(SESSION_REQUEST_TIMEOUT_SECONDS, remaining),
                 )
                 response.raise_for_status()
@@ -179,7 +187,7 @@ def _session_cleanup_worker():
             response = requests.post(
                 url,
                 json={"cmd": "sessions.destroy", "session": session_id},
-                headers={"Content-Type": "application/json"},
+                headers=_flaresolverr_headers(),
                 timeout=destroy_timeout,
             )
             response.raise_for_status()
@@ -394,7 +402,7 @@ def update_session_via_flaresolverr(
     }
 
     # Send the JSON request to FlareSolverr
-    fs_headers = {"Content-Type": "application/json"}
+    fs_headers = _flaresolverr_headers()
     try:
         resp = requests.post(
             flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
@@ -586,7 +594,7 @@ def flaresolverr_get(
         resp = requests.post(
             flaresolverr_url,
             json=payload,
-            headers={"Content-Type": "application/json"},
+            headers=_flaresolverr_headers(),
             timeout=timeout + 10,
         )
         resp.raise_for_status()
@@ -674,7 +682,7 @@ def flaresolverr_post(
         resp = requests.post(
             flaresolverr_url,
             json=payload,
-            headers={"Content-Type": "application/json"},
+            headers=_flaresolverr_headers(),
             timeout=timeout + 10,
         )
         resp.raise_for_status()
@@ -714,7 +722,7 @@ def flaresolverr_create_session(shared_state, session_id=None):
         resp = requests.post(
             flaresolverr_url,
             json=payload,
-            headers={"Content-Type": "application/json"},
+            headers=_flaresolverr_headers(),
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
@@ -740,7 +748,7 @@ def flaresolverr_destroy_session(shared_state, session_id):
         requests.post(
             flaresolverr_url,
             json=payload,
-            headers={"Content-Type": "application/json"},
+            headers=_flaresolverr_headers(),
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
     except Exception:

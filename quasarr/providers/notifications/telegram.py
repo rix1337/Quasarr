@@ -21,6 +21,7 @@ from quasarr.providers.notifications.helpers.notification_message import (
     NotificationTextEntry,
     NotificationValueEntry,
 )
+from quasarr.providers.version import get_client_user_agent
 
 
 def _get_telegram_credentials(shared_state):
@@ -88,6 +89,7 @@ def _telegram_get(api_base_url, method, params):
     response = requests.get(
         f"{api_base_url}/{method}",
         params=params,
+        headers={"User-Agent": get_client_user_agent()},
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
     return response, _parse_json_response(response)
@@ -98,6 +100,7 @@ def _telegram_post(api_base_url, method, payload, files=None):
         f"{api_base_url}/{method}",
         data=payload,
         files=files,
+        headers={"User-Agent": get_client_user_agent()},
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
     return response, _parse_json_response(response)

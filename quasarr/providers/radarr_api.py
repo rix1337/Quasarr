@@ -8,6 +8,7 @@ import requests
 
 from quasarr.i18n import translate
 from quasarr.providers.log import trace, warn
+from quasarr.providers.version import get_client_user_agent
 
 _SHARED_STATE_KEY = "radarr_client"
 
@@ -45,6 +46,7 @@ class RadarrAPIClient:
         headers = {
             "X-Api-Key": self._api_key,
             "Accept": "application/json",
+            "User-Agent": get_client_user_agent(),
         }
         try:
             response = (session or requests).get(

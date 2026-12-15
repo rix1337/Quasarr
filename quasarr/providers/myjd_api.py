@@ -40,7 +40,7 @@ from Cryptodome.Cipher import AES
 
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, info
-from quasarr.providers.version import get_version
+from quasarr.providers.version import get_client_user_agent
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 _BS = 16
@@ -924,7 +924,7 @@ class Myjdapi:
                 ]
             query = query[0] + "&".join(query[1:])
 
-            headers = {"User-Agent": f"Quasarr/{get_version()}"}
+            headers = {"User-Agent": get_client_user_agent()}
             try:
                 encrypted_response = requests.get(
                     api + query, timeout=timeout, headers=headers
@@ -973,7 +973,7 @@ class Myjdapi:
                     request_url,
                     headers={
                         "Content-Type": "application/aesjson-jd; charset=utf-8",
-                        "User-Agent": f"Quasarr/{get_version()}",
+                        "User-Agent": get_client_user_agent(),
                     },
                     data=encrypted_data,
                     timeout=timeout,
@@ -986,7 +986,7 @@ class Myjdapi:
                         request_url,
                         headers={
                             "Content-Type": "application/aesjson-jd; charset=utf-8",
-                            "User-Agent": f"Quasarr/{get_version()}",
+                            "User-Agent": get_client_user_agent(),
                         },
                         data=encrypted_data,
                         timeout=timeout,
