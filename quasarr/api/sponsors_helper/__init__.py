@@ -419,7 +419,7 @@ def setup_sponsors_helper_routes(app):
                     shared_state,
                     download_links,
                     title,
-                    password,
+                    protected_release.get("archive_password") or password,
                     package_id,
                     remove_protected=True,
                     notification_details=notification,

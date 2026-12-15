@@ -361,6 +361,7 @@ def store_protected_links(
     original_url=None,
     imdb_id=None,
     notifications=None,
+    archive_password=None,
 ):
     """Store protected links for CAPTCHA UI."""
     blob_data = {
@@ -369,6 +370,8 @@ def store_protected_links(
         "password": password,
         "size_mb": size_mb,
     }
+    if archive_password:
+        blob_data["archive_password"] = archive_password
     if original_url:
         blob_data["original_url"] = original_url
     if imdb_id:
@@ -564,6 +567,7 @@ def process_links(
             original_url=source_url,
             imdb_id=imdb_id,
             notifications=notification_references,
+            archive_password=source_result.get("archive_password"),
         )
         return {"success": True, "title": title}
 
@@ -745,6 +749,14 @@ def download(
                     }
                 else:
                     source_result = {"links": [[url, only_mirror or crypter]]}
+                    if normalized_source_key == "fx":
+                        from quasarr.search.sources.templates.fx import (
+                            download_passwords,
+                        )
+
+                        source_result.update(
+                            download_passwords(config.get("fx"), password)
+                        )
                 label = crypter.upper()
                 detected_source_key = crypter
 

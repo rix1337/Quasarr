@@ -148,6 +148,20 @@ class LanguageTests(unittest.TestCase):
             (None, "en"),
             ("UTC", "en"),
             ("Europe/London", "en"),
+            ("Australia/Adelaide", "en"),
+            ("Australia/Sydney", "en"),
+            ("America/Guyana", "en"),
+            ("Pacific/Auckland", "en"),
+            ("Europe/Busingen", "de"),
+            ("Europe/Vaduz", "de"),
+            (":/usr/share/zoneinfo/Europe/Berlin", "de"),
+            ("right/America/Bogota", "es"),
+            ("posix/America/Santiago", "es"),
+            ("America/Argentina/Buenos_Aires", "es"),
+            ("America/Coyhaique", "es"),
+            ("America/La_Paz", "es"),
+            ("America/Montevideo", "es"),
+            ("Pacific/Galapagos", "es"),
             ("Unknown/Zone", "en"),
             ("Europe/Berlin", "de"),
             (":Europe/Vienna", "de"),
@@ -158,13 +172,18 @@ class LanguageTests(unittest.TestCase):
             ("America/Mexico_City", "es"),
         ):
             with self.subTest(zone=zone):
-                for unset in (None, "", "invalid"):
-                    self.assertEqual("en", i18n.resolve_language(unset, zone))
-                self.assertEqual(expected, i18n.resolve_language("auto", zone))
+                for automatic in (None, "", "  ", "auto", " AUTO "):
+                    self.assertEqual(expected, i18n.resolve_language(automatic, zone))
+                self.assertEqual("en", i18n.resolve_language("invalid", zone))
                 for code in ("en", *LANGUAGES):
                     self.assertEqual(
                         code, i18n.resolve_language(f" {code.upper()} ", zone)
                     )
+
+    def test_unset_language_uses_timezone_in_cli(self):
+        self.language("en", "America/Lima")
+        del os.environ["QUASARR_LANGUAGE"]
+        self.assertEqual("Menú principal", i18n.translate("Main Menu"))
 
     def test_missing_or_damaged_catalog_falls_back_to_english(self):
         self.language("de")
@@ -224,9 +243,9 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(status, cli_tester.download_status("Paused"))
                 self.assertEqual("custom", cli_tester.download_status("custom"))
 
-    def test_upgrading_with_only_a_timezone_keeps_english(self):
+    def test_blank_override_uses_timezone(self):
         self.language("")
-        self.assertEqual("Main Menu", i18n.translate("Main Menu"))
+        self.assertEqual("Hauptmenü", i18n.translate("Main Menu"))
 
     def test_timezone_selects_cli_help_when_requested(self):
         self.language("auto")

@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from quasarr.search.sources import templates
 from quasarr.search.sources.helpers import custom_source
+from quasarr.search.sources.templates.fx import download_passwords
 
 HOST = "source.invalid"
 
@@ -118,6 +119,13 @@ class FXTemplateTests(unittest.TestCase):
                 ),
             ],
             self.rows(self.source.feed(self.state, 0, 5000)),
+        )
+
+    def test_passwords_keep_explicit_overrides(self):
+        self.assertEqual({}, download_passwords(HOST, "ReleaseSpecific"))
+        self.assertEqual(
+            {"password": "source", "archive_password": HOST},
+            download_passwords(HOST, "source"),
         )
 
     def test_payload_links_the_crypter_and_the_site_name(self):

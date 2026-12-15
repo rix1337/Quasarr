@@ -78,6 +78,16 @@ class BypassSubmitTests(unittest.TestCase):
         text = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", "", body)
         return status["code"], " ".join(re.sub(r"<[^>]+>", " ", text).split())
 
+    def test_archive_password_reaches_jdownloader_after_browser_unlock(self):
+        db = DataBase("protected")
+        data = json.loads(db.retrieve(PACKAGE))
+        data.update(password="sample", archive_password="sample.invalid")
+        db.update_store(PACKAGE, json.dumps(data))
+        with patch.object(downloads, "download_package", return_value=True) as submit:
+            status, _ = self.submit()
+        self.assertEqual("200 OK", status)
+        self.assertEqual(submit.call_args.args[2], "sample.invalid")
+
     def test_second_submit_explains_the_package_is_already_solved(self):
         with patch.object(downloads, "download_package", return_value=True):
             first_status, first = self.submit()
