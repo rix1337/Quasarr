@@ -1,6 +1,8 @@
 /* Translate interface copy only. Form values, API payloads and preview documents
    stay in their original language, including when a draft is open. */
 (() => {
+    // Catalogs follow the release tag the page put on this script's URL.
+    const assetVersion = new URL(document.currentScript?.src || location.href, location.href).searchParams.get('v');
     const bindings = new WeakMap();
     let dictionary = {};
     function format(key, values = {}) {
@@ -108,7 +110,7 @@
     async function loadCatalog(code) {
         if (code !== 'en') {
             try {
-                const response = await fetch('/static/i18n/' + code + '.json');
+                const response = await fetch('/static/i18n/' + code + '.json' + (assetVersion ? '?v=' + encodeURIComponent(assetVersion) : ''));
                 if (response.ok) return {code, catalog: await response.json()};
             } catch {}
         }

@@ -1,7 +1,9 @@
 """Document shell for setup and authenticated application pages."""
 
 import json
+import re
 from html import escape
+from urllib.parse import quote
 
 import quasarr.providers.html_images as images
 from quasarr.web import HEAD, header, icon
@@ -17,6 +19,15 @@ def json_for_script(value):
         .replace(" ", "\\u2028")
         .replace(" ", "\\u2029")
     )
+
+
+_STATIC_REF = re.compile(r"""((?:src|href)=["'])(/static/[^"'?#]+)(["'])""")
+
+
+def versioned_static(html, version):
+    """Tie local asset URLs to the release so browsers fetch new files after an update."""
+    tag = quote(str(version), safe="")
+    return _STATIC_REF.sub(lambda m: f"{m[1]}{m[2]}?v={tag}{m[3]}", html)
 
 
 def render_layout(
@@ -62,4 +73,4 @@ def render_layout(
         </footer>
     </body>
     """
-    return f'<!doctype html><html lang="en">{body}</html>'
+    return versioned_static(f'<!doctype html><html lang="en">{body}</html>', version)
