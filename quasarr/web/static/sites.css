@@ -121,7 +121,7 @@
     .site-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .site-actions > :is(button,a) { padding-inline: 8px; text-align: center; }
     .site-actions .remove-site { margin: 0; }
-    .site-actions :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .site-actions > :first-child:has(+ .edit-template) { grid-column: 1 / -1; }
     .check-actions { min-width: 0; }
     .check-actions select { max-width: 100%; }
     .sites-row { gap: 8px 12px; }

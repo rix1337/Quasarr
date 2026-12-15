@@ -19,6 +19,7 @@ from quasarr.providers.sessions.dl import (
     retrieve_and_validate_session,
 )
 from quasarr.providers.utils import check_links_online_status, generate_status_url
+from quasarr.search.sources.templates.dl.password_image import read_password_image
 
 _PLAINTEXT_URL_RE = re.compile(r"https?://[^\s<>'\"]+", re.IGNORECASE)
 _TRAILING_URL_CHARS = ".,;:)]}"
@@ -75,7 +76,7 @@ class Source(AbstractDownloadSource):
 
             # Track first post with unverifiable links as fallback
             fallback_links = None
-            fallback_password = ""
+            fallback_post = None
 
             # Iterate through posts to find one with verified online links
             for post_index, post in enumerate(posts):
@@ -83,10 +84,8 @@ class Source(AbstractDownloadSource):
                 if not post_content:
                     continue
 
-                links_with_status, extracted_password = (
-                    _extract_links_and_password_from_post(
-                        str(post_content), host, requested_mirrors
-                    )
+                links_with_status = _extract_links(
+                    post_content, host, requested_mirrors
                 )
 
                 if not links_with_status:
@@ -101,7 +100,7 @@ class Source(AbstractDownloadSource):
                         fallback_links = [
                             [link[0], link[1]] for link in links_with_status
                         ]
-                        fallback_password = extracted_password
+                        fallback_post = post_content
                         debug(
                             translate(
                                 "Post #{value} has links but no status URLs, saving as fallback...",
@@ -127,7 +126,12 @@ class Source(AbstractDownloadSource):
                             title=title,
                         )
                     )
-                    return {"links": online_links, "password": extracted_password}
+                    return {
+                        "links": online_links,
+                        "password": _extract_password_from_post(
+                            post_content, host, shared_state.values.get("user_agent")
+                        ),
+                    }
                 else:
                     debug(
                         translate(
@@ -144,7 +148,12 @@ class Source(AbstractDownloadSource):
                         title=title,
                     )
                 )
-                return {"links": fallback_links, "password": fallback_password}
+                return {
+                    "links": fallback_links,
+                    "password": _extract_password_from_post(
+                        fallback_post, host, shared_state.values.get("user_agent")
+                    ),
+                }
 
             info(
                 translate("No online download links found in any post: {url}", url=url)
@@ -223,7 +232,7 @@ def _normalize_mirror_name(name):
     return normalized
 
 
-def _extract_password_from_post(soup, host):
+def _extract_password_from_post(soup, host, user_agent=None):
     """
     Extract password from forum post using multiple strategies.
     Returns empty string if no password found or if explicitly marked as 'no password'.
@@ -253,6 +262,20 @@ def _extract_password_from_post(soup, host):
         if re.search(pattern, post_text, re.IGNORECASE):
             debug(translate("No password required (explicitly stated)"))
             return ""
+
+    if user_agent:
+        for spoiler in soup.select(".bbCodeSpoiler"):
+            label = spoiler.select_one(".bbCodeSpoiler-button-title")
+            if not label or not re.fullmatch(
+                r"pw|pass|passwort|password", label.get_text(strip=True), re.I
+            ):
+                continue
+            badge = spoiler.select_one(".bbCodeSpoiler-content img.bbImage[src]")
+            if badge:
+                password = read_password_image(badge["src"], user_agent)
+                if password:
+                    return password
+                break
 
     default_password = f"www.{host}"
     debug(
@@ -557,8 +580,13 @@ def _extract_links_and_password_from_post(post_content, host, requested_mirrors=
     Extract download links and password from a forum post.
     Returns links with status URLs for online checking.
     """
-    links = []  # [href, identifier, status_url]
     soup = BeautifulSoup(post_content, "html.parser")
+    links = _extract_links(soup, host, requested_mirrors)
+    return links, _extract_password_from_post(soup, host) if links else ""
+
+
+def _extract_links(soup, host, requested_mirrors):
+    links = []  # [href, identifier, status_url]
 
     # Build status map for FileCrypt links (handles separated status images)
     filecrypt_status_map = _build_filecrypt_status_map(soup)
@@ -656,8 +684,4 @@ def _extract_links_and_password_from_post(post_content, host, requested_mirrors=
     for href, crypter_type, mirror_name in _iter_plaintext_download_links(soup):
         add_link(href, crypter_type, mirror_name=mirror_name)
 
-    password = ""
-    if links:
-        password = _extract_password_from_post(soup, host)
-
-    return links, password
+    return links

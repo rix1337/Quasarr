@@ -5,7 +5,7 @@ import os
 from functools import lru_cache
 from importlib.resources import files
 
-# Only use timezone hints when requested. An upgrade must not switch existing logs.
+# English covers all remaining zones, including Australia and the English-speaking Americas.
 _ZONES = {
     "de": """
         Europe/Berlin Europe/Busingen Europe/Vaduz Europe/Vienna Europe/Zurich
@@ -46,9 +46,14 @@ _ZONE_LANGUAGE = {
 
 def resolve_language(override: str | None, tz: str | None) -> str:
     code = (override or "").strip().lower()
-    if code != "auto":
+    if code and code != "auto":
         return code if code in _ZONES else "en"
-    return _ZONE_LANGUAGE.get((tz or "").strip().removeprefix(":").casefold(), "en")
+    zone = (tz or "").strip().removeprefix(":").casefold()
+    # TZ may also point at a zoneinfo file, including the posix and right trees.
+    zone = (
+        zone.rsplit("/zoneinfo/", 1)[-1].removeprefix("posix/").removeprefix("right/")
+    )
+    return _ZONE_LANGUAGE.get(zone, "en")
 
 
 @lru_cache(maxsize=1)

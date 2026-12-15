@@ -6,6 +6,15 @@
 SIZE_LABELS = ["Size", "Größe"]
 
 
+def download_passwords(hostname, password):
+    """FX uses the site name for the container and the full hostname for extraction."""
+    host = (hostname or "").lower().removeprefix("www.")
+    name = host.partition(".")[0]
+    if not name or password and password not in (name, host):
+        return {}
+    return {"password": name, "archive_password": host}
+
+
 def _release_list(item, **extra):
     return {
         "item": item,

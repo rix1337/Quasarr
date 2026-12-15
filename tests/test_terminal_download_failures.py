@@ -244,15 +244,14 @@ class OnlyMirrorCrypterLinkTests(unittest.TestCase):
 
     CONTAINER_URL = "https://filecrypt.cc/Container/SYNTHETIC.html"
 
-    def _download(self, mirrors):
+    def _download(self, mirrors, key="xx"):
         shared_state = _shared_state()
         shared_state.get_db.return_value = MagicMock()
+        shared_state.values["config"] = lambda _: {key: "sample.invalid"}
         source = MagicMock(only_mirror="rapidgator")
         source.get_download_links.return_value = {"links": []}
         with (
-            patch(
-                "quasarr.downloads.get_download_sources", return_value={"xx": source}
-            ),
+            patch("quasarr.downloads.get_download_sources", return_value={key: source}),
             patch(
                 "quasarr.downloads.get_download_category_mirrors", return_value=mirrors
             ),
@@ -276,7 +275,7 @@ class OnlyMirrorCrypterLinkTests(unittest.TestCase):
                 1,
                 None,
                 None,
-                "xx",
+                key,
             )
         return result, store_protected
 
@@ -290,6 +289,13 @@ class OnlyMirrorCrypterLinkTests(unittest.TestCase):
         result, store_protected = self._download(["ddownload"])
         self.assertTrue(result["failed"])
         store_protected.assert_not_called()
+
+    def test_fx_recovers_missing_container_password_and_separates_archive_password(
+        self,
+    ):
+        _, store = self._download(["rapidgator"], key="fx")
+        self.assertEqual(store.call_args.args[3], "sample")
+        self.assertEqual(store.call_args.kwargs["archive_password"], "sample.invalid")
 
     def test_fx_template_names_its_one_mirror(self):
         from quasarr.search.sources.templates import get_templates

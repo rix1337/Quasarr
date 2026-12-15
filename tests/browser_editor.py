@@ -111,6 +111,56 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.assertIn("Copiar", self.page.locator("dialog [role=status]").inner_text())
 
+    def test_mobile_site_actions_keep_secondary_options_together(self):
+        self.pending = 0
+        sites = [
+            dict(
+                kind=kind,
+                key=key,
+                hostname="sample.invalid",
+                status="Working",
+                state="ok",
+                missing=[],
+                needs_login=login,
+                modified=modified,
+            )
+            for key, kind, login, modified in (
+                ("AB", "builtin", True, False),
+                ("CD", "builtin", False, False),
+                ("EF", "builtin", False, True),
+                ("C1", "custom", False, False),
+            )
+        ]
+        self.page.route(
+            "**/api/sites",
+            lambda r: r.fulfill(
+                json=dict(success=True, sites=sites, catalog=[], issue_count=0)
+            ),
+        )
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        for site in sites:
+            row = self.page.locator("#site-" + site["key"])
+            row.locator("summary").click()
+            *primary, edit, last = row.locator(".site-actions > *").evaluate_all(
+                "buttons => buttons.map(button => {const r = button.getBoundingClientRect(); return r.y + r.height / 2;})"
+            )
+            self.assertAlmostEqual(edit, last, delta=1)
+            self.assertTrue(all(top < edit for top in primary))
+
+        # Mobile Safari resizes the visual viewport after the keyboard appears.
+        self.page.locator("#site-CD .site-actions button").first.click()
+        field = self.page.locator("#site-CD .inline-form input")
+        field.evaluate("""input => {
+            input.scrollIntoView({block: 'center'});
+            Object.defineProperty(visualViewport, 'height', {value: 260});
+            visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        box = field.bounding_box()
+        self.assertGreaterEqual(box["y"], 0)
+        self.assertLessEqual(box["y"] + box["height"], 260)
+
     def test_sites_first_run_then_fix_login_and_metadata(self):
         self.pending = 0
         site = {
@@ -443,6 +493,12 @@ class EditorBrowserTests(unittest.TestCase):
             self.html = render_centered_html(render_history_charts(history))
         self.page.goto("https://ui.invalid/")
         self.assertEqual(self.page.locator(".hist-legend button").count(), 8)
+        self.assertEqual(
+            self.page.locator("#iss-legend .count").all_text_contents(), ["2", "1", "0"]
+        )
+        self.assertEqual(
+            self.page.locator("#dl-legend .count").all_text_contents(), ["3", "3"]
+        )
         self.page.locator("#dl-legend button").first.click()
         self.assertEqual(self.page.locator("#dl-legend .off").count(), 1)
         self.assertEqual(self.page.locator("#iss-legend .off").count(), 0)
