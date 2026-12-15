@@ -2,11 +2,12 @@ from html import escape
 
 import quasarr.providers.html_images as images
 from quasarr.web import HEAD, header
+from quasarr.web.layout import versioned_static
 
 
 def render_login(next_url, error, version):
     error_html = f'<p role="alert"><b>{escape(str(error))}</b></p>' if error else ""
-    return f'''<!doctype html><html lang="en">
+    page = f'''<!doctype html><html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,3 +36,4 @@ def render_login(next_url, error, version):
         <footer>Quasarr v{escape(version)}</footer>
     </body>
     </html>'''
+    return versioned_static(page, version)
