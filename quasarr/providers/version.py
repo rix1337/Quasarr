@@ -5,11 +5,16 @@
 import re
 import sys
 
-__version__ = "7.0.4"
+__version__ = "7.0.5"
 
 
 def get_version():
     return __version__
+
+
+def get_client_user_agent():
+    """Identify Quasarr on service-to-service HTTP requests."""
+    return f"Quasarr/{get_version()}"
 
 
 def get_latest_version():
@@ -28,7 +33,10 @@ def get_latest_version():
     api_url = "https://api.github.com/repos/rix1337/Quasarr/releases/latest"
     resp = requests.get(
         api_url,
-        headers={"Accept": "application/vnd.github.v3+json"},
+        headers={
+            "Accept": "application/vnd.github.v3+json",
+            "User-Agent": get_client_user_agent(),
+        },
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
     if resp.status_code != 200:

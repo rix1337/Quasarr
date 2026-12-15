@@ -43,6 +43,7 @@ from quasarr.constants import (
 from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import crit, debug, trace, warn
+from quasarr.providers.version import get_client_user_agent
 from quasarr.search.sources.helpers import (
     get_login_required_hostnames,
     get_radarr_required_hostnames,
@@ -141,7 +142,10 @@ def check_flaresolverr(shared_state, flaresolverr_url):
         return False
 
     # Try sending a simple test request
-    headers = {"Content-Type": "application/json"}
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": get_client_user_agent(),
+    }
     data = {"cmd": "request.get", "url": "http://www.google.com/", "maxTimeout": 10000}
 
     try:

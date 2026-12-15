@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, warn
+from quasarr.providers.version import get_client_user_agent
 
 
 def _get_db(table_name):
@@ -149,7 +150,10 @@ class IMDbHTML:
             response = requests.post(
                 flaresolverr_url,
                 json=post_data,
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": get_client_user_agent(),
+                },
                 timeout=70,
             )
             if response.status_code == 200:

@@ -21,6 +21,7 @@ from quasarr.providers.notifications.helpers.notification_message import (
     NotificationValueEntry,
 )
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.version import get_client_user_agent
 
 PUSHOVER_API_URL = "https://api.pushover.net/1/messages.json"
 MAX_TITLE_LENGTH = 250
@@ -192,6 +193,7 @@ def send(shared_state, message, silent=True, notification_type=None):
             PUSHOVER_API_URL,
             data=payload,
             files=files,
+            headers={"User-Agent": get_client_user_agent()},
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
         if response.status_code != 200:
