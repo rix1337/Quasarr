@@ -25,6 +25,7 @@ from quasarr.providers.notifications.helpers.notification_message import (
     NotificationTextEntry,
     NotificationValueEntry,
 )
+from quasarr.providers.version import get_client_user_agent
 
 
 class DiscordNotificationFormatter(AbstractNotificationFormatter):
@@ -133,7 +134,10 @@ def _post(shared_state, message, silent, wait):
     response = requests.post(
         _build_webhook_url(webhook_url, wait=wait),
         data=json.dumps(data),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": get_client_user_agent(),
+        },
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
     expected_status = 200 if wait else 204
@@ -199,7 +203,10 @@ def edit(shared_state, reference, message):
     response = requests.patch(
         _build_webhook_url(webhook_url, message_id=message_id),
         data=json.dumps(data),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": get_client_user_agent(),
+        },
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
     if response.status_code != 200:
