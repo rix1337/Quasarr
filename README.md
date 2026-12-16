@@ -19,7 +19,7 @@ indexers and does not know what NZB files are.
 3. Open the web UI and follow the setup: My JDownloader login, then at least one site.
 4. Add Quasarr to [Radarr, Sonarr and Lidarr](#radarr--sonarr--lidarr), [Prowlarr](#prowlarr) or
    [Magazarr](#magazarr).
-5. Optional: set up [QuasarrCompanion](https://github.com/rix1337/QuasarrCompanion) for automated CAPTCHA solving and browser checks.
+5. Optional: set up [QuasarrCompanion](#quasarrcompanion) for automated CAPTCHA solving and browser checks.
 
 > **Finding your Quasarr URL and API key**
 > Both are shown in the console output under **API Information** and in the web UI.
@@ -363,10 +363,11 @@ We do not spend time on features that slow future development down. Most feature
 
 <img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" data-canonical-src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" width="64" height="64" />
 
-QuasarrCompanion is a Docker image that solves CAPTCHAs and decrypts links for Quasarr.  
-The image is public, but requires a valid [active monthly GitHub sponsor](https://github.com/users/rix1337/sponsorship) check at runtime.
-Crypters change their CAPTCHAs all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly sponsorship
-pays for that upkeep, which is why the check looks for an active one rather than a one-time payment.
+QuasarrCompanion is one Docker image that solves CAPTCHAs and decrypts links for Quasarr and includes the embedded
+FlareSolverr-compatible browser API. The browser API needs no sponsorship; automated CAPTCHA solving and link
+decryption require a valid [active monthly GitHub sponsor](https://github.com/users/rix1337/sponsorship) check at
+runtime. Crypters change their CAPTCHAs all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly
+sponsorship pays for that upkeep, which is why the check looks for an active one rather than a one-time payment.
 
 [![Github Sponsorship](https://img.shields.io/badge/support-me-red.svg)](https://github.com/users/rix1337/sponsorship)
 
