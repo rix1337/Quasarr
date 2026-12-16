@@ -18,7 +18,7 @@ def render_help():
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: My JDownloader login, then at least one site.</li>
     <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
-    <li data-ui><span data-ui>Optional: set up</span> <a href="https://github.com/rix1337/flaresolverr-next" target="_blank" rel="noopener noreferrer" translate="no">flaresolverr-next</a> <span data-ui>for sites that show a browser check.</span></li>
+    <li data-ui><span data-ui>Optional: set up</span> <a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer" translate="no">QuasarrCompanion</a> <span data-ui>for sites that show a browser check.</span></li>
   </ol>
 
   <blockquote>
@@ -68,10 +68,10 @@ def render_help():
 
   <h4 data-ui>Address rules</h4>
   <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
-  <p data-ui>Sites behind a browser check are loaded through FlareSolverr when it is set up. Quasarr passes the check once per site and reuses it, so FlareSolverr only steps in again when the check expires.</p>
+  <p data-ui>Sites behind a browser check are loaded through QuasarrCompanion when it is set up. Quasarr passes the check once per site and reuses it, so QuasarrCompanion only steps in again when the check expires.</p>
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
-  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to SponsorsHelper to do so automatically.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
+  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to QuasarrCompanion to do so automatically.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
   <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
@@ -243,7 +243,7 @@ quasarr</code></pre>
       <li data-ui><span data-ui>Paste the values into</span> <strong data-ui>Pushover → Application API Token</strong> <span data-ui>and</span> <strong data-ui>User or Group Key</strong>. <span data-ui>Both are 30 letters and digits.</span></li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Pushover Test</strong>.</li>
     </ol>
-    <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert. The notice that SponsorsHelper was switched off uses high priority, so it sounds even during quiet hours.</span></p>
+    <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert. The notice that QuasarrCompanion was switched off uses high priority, so it sounds even during quiet hours.</span></p>
   </details>
 </div>
 """)

@@ -19,8 +19,7 @@ indexers and does not know what NZB files are.
 3. Open the web UI and follow the setup: My JDownloader login, then at least one site.
 4. Add Quasarr to [Radarr, Sonarr and Lidarr](#radarr--sonarr--lidarr), [Prowlarr](#prowlarr) or
    [Magazarr](#magazarr).
-5. Optional: set up [flaresolverr-next](https://github.com/rix1337/flaresolverr-next) for sites that show a browser
-   check.
+5. Optional: set up [QuasarrCompanion](https://github.com/rix1337/QuasarrCompanion) for automated CAPTCHA solving and browser checks.
 
 > **Finding your Quasarr URL and API key**
 > Both are shown in the console output under **API Information** and in the web UI.
@@ -105,13 +104,13 @@ report a problem. A changed site is reset, not removed.
 Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads
 end up, not sites that list releases.
 
-Sites behind a browser check are loaded through FlareSolverr when it is set up. Quasarr passes the check once per site
-and reuses it, so FlareSolverr only steps in again when the check expires.
+Sites behind a browser check are loaded through QuasarrCompanion when it is set up. Quasarr passes the check once per site
+and reuses it, so QuasarrCompanion only steps in again when the check expires.
 
 # CAPTCHAs and protected links
 
 Quasarr includes a way to quickly decrypt protected links.
-[Active monthly sponsors get access to SponsorsHelper to do so automatically.](https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper)
+[Active monthly sponsors get access to QuasarrCompanion to do so automatically.](https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion)
 Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.
 
 This needs [Tampermonkey](https://www.tampermonkey.net/) and the matching Quasarr userscript; the CAPTCHA page guides
@@ -323,7 +322,7 @@ platform needs a one-time purchase. Up to 10,000 messages a month are free.
 6. Click **Save Notification Settings**, then **Send Pushover Test**.
 
 Notifications arrive with their links, and with the poster when one is available. *Silent* notifications use Pushover's lowest priority: they show up
-in the app without a sound or an alert. The notice that SponsorsHelper was switched off uses high priority, so it sounds
+in the app without a sound or an alert. The notice that QuasarrCompanion was switched off uses high priority, so it sounds
 even during quiet hours.
 
 </details>
@@ -360,13 +359,13 @@ We do not spend time on features that slow future development down. Most feature
       integrates with the CAPTCHA flow of the Quasarr web UI.
     - Show that it works (screenshots or examples) in your pull request.
 
-# SponsorsHelper
+# QuasarrCompanion
 
-<img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/SponsorsHelper.png" data-canonical-src="https://raw.githubusercontent.com/rix1337/Quasarr/main/SponsorsHelper.png" width="64" height="64" />
+<img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" data-canonical-src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" width="64" height="64" />
 
-SponsorsHelper is a Docker image that solves CAPTCHAs and decrypts links for Quasarr.  
+QuasarrCompanion is a Docker image that solves CAPTCHAs and decrypts links for Quasarr.  
 The image is public, but requires a valid [active monthly GitHub sponsor](https://github.com/users/rix1337/sponsorship) check at runtime.
-Crypters change their CAPTCHAs all the time, so SponsorsHelper needs constant upkeep. The recurring monthly sponsorship
+Crypters change their CAPTCHAs all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly sponsorship
 pays for that upkeep, which is why the check looks for an active one rather than a one-time payment.
 
 [![Github Sponsorship](https://img.shields.io/badge/support-me-red.svg)](https://github.com/users/rix1337/sponsorship)
@@ -380,7 +379,7 @@ pays for that upkeep, which is why the check looks for an active one rather than
 3. Copy the **API Key** value
 4. Use this value for the `QUASARR_API_KEY` environment variable
 
-> **Note:** The API key is required for SponsorsHelper to communicate securely with Quasarr. Without it, all requests
+> **Note:** The API key is required for QuasarrCompanion to communicate securely with Quasarr. Without it, all requests
 > will be rejected with a 401/403 error.
 
 ---
@@ -390,31 +389,32 @@ pays for that upkeep, which is why the check looks for an active one rather than
 > ⚠️ Mount `/config` to persistent storage. Otherwise the auth token is lost on container recreation/update.
 
 1. Start your [sponsorship](https://github.com/users/rix1337/sponsorship).
-2. Start SponsorsHelper.
-3. In container logs, open the GitHub authorization URL shown by SponsorsHelper.
+2. Start QuasarrCompanion.
+3. In container logs, open the GitHub authorization URL shown by QuasarrCompanion.
 4. Confirm the authorization in browser.
-5. Done. SponsorsHelper caches the auth token in `/config/github_oauth_token.json`.
+5. Done. QuasarrCompanion caches the auth token in `/config/github_oauth_token.json`.
 
 ---
 
-## ▶️ Run SponsorsHelper
+## ▶️ Run QuasarrCompanion
 
 ```bash
 docker run -d \
-  --name=SponsorsHelper \
-  -v /path/to/sponsorshelper-config:/config \
+  --name=QuasarrCompanion \
+  -v /path/to/quasarr-companion-config:/config \
+  -p 8191:8191 \
   -e QUASARR_URL=http://192.168.0.1:8080 \
   -e QUASARR_API_KEY=your_quasarr_api_key_here \
-  -e FLARESOLVERR_URL=http://192.168.0.1:8191/v1 \
   -e APIKEY_2CAPTCHA=your_2captcha_api_key_here \
   -e TZ=Europe/Berlin \
-  ghcr.io/rix1337/sponsors-helper:latest
+  ghcr.io/rix1337/quasarr-companion:latest
 ```
+
+QuasarrCompanion includes CAPTCHA solving, link decryption and the embedded FlareSolverr-compatible browser API. Point Quasarr's QuasarrCompanion URL setting at `http://<companion-ip>:8191/v1`. The browser API needs no extra configuration.
 
 | Parameter              | Description                                                                                   |
 |------------------------|-----------------------------------------------------------------------------------------------|
 | `QUASARR_URL`          | Local URL of Quasarr (e.g., `http://192.168.0.1:8080`)                                        |
 | `QUASARR_API_KEY`      | Your Quasarr API key (found in Quasarr web UI under "API Settings")                           |
-| `FLARESOLVERR_URL`     | Local URL of [flaresolverr-next](https://github.com/rix1337/flaresolverr-next)                |
 | `APIKEY_2CAPTCHA`      | [2Captcha](https://2captcha.com/?from=27506687) account API key                               |
-| `TZ`                   | Timezone for SponsorsHelper (e.g., `Europe/Berlin`)                                 |
+| `TZ`                   | Timezone for QuasarrCompanion (e.g., `Europe/Berlin`)                                 |

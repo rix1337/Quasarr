@@ -362,6 +362,7 @@ def store_protected_links(
     imdb_id=None,
     notifications=None,
     archive_password=None,
+    source=None,
 ):
     """Store protected links for CAPTCHA UI."""
     blob_data = {
@@ -370,6 +371,8 @@ def store_protected_links(
         "password": password,
         "size_mb": size_mb,
     }
+    if source:
+        blob_data["source"] = source
     if archive_password:
         blob_data["archive_password"] = archive_password
     if original_url:
@@ -402,6 +405,7 @@ def process_links(
     source_url,
     size_mb,
     label,
+    source_key=None,
 ):
     """
     Central link processor with priority: direct → auto-decrypt → protected.
@@ -568,6 +572,7 @@ def process_links(
             imdb_id=imdb_id,
             notifications=notification_references,
             archive_password=source_result.get("archive_password"),
+            source=source_key,
         )
         return {"success": True, "title": title}
 
@@ -811,6 +816,7 @@ def download(
             url,
             size_mb,
             label,
+            source_key=detected_source_key,
         )
         return {"package_id": package_id, **result}
 
@@ -853,8 +859,8 @@ def _failure_description(reason):
             return translate("Episode not present in link container")
         case "Package is offline (0 files online)":
             return translate("Package is offline (0 files online)")
-        case "Too many failed attempts by SponsorsHelper":
-            return translate("Too many failed attempts by SponsorsHelper")
+        case "Too many failed attempts by QuasarrCompanion":
+            return translate("Too many failed attempts by QuasarrCompanion")
         case "Unknown error":
             return translate("Unknown error")
         case _:

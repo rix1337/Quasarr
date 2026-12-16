@@ -70,7 +70,7 @@ class SponsorsHintTests(unittest.TestCase):
         self.assertIn('id="sponsors-hint"', page)
         # 11 CAPTCHAs at 30 seconds each
         self.assertIn("roughly 6 minutes", page)
-        self.assertIn("#sponsorshelper", page)
+        self.assertIn("#quasarrcompanion", page)
 
         self.solved(2, 49)
         self.assertIn('id="sponsors-hint"', self.page())

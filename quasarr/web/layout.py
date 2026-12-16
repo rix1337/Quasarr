@@ -51,7 +51,7 @@ def render_layout(
     </head>"""
 
     helper_status = (
-        "SponsorsHelper active" if helper_active else "SponsorsHelper inactive"
+        "QuasarrCompanion active" if helper_active else "QuasarrCompanion inactive"
     )
     helper_class = "helper active" if helper_active else "helper"
     # Build footer content
