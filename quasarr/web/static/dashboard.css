@@ -25,15 +25,17 @@ a.tile::after { content: "›"; position: absolute; inset-inline-end: 14px; top:
 .tile-version { font-variant-numeric: tabular-nums; margin-inline-end: .5em; }
 .tile a.tile-detail { color: var(--link-color); }
 @container dash (min-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container dash (min-width: 800px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container dash (min-width: 1080px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container dash (min-width: 900px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container dash (min-width: 560px) {
+  .help-group .group-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .help-group .group-list > .row:nth-child(2) { border-top: 0; }
+  .help-group .group-list > .row:nth-child(2),
+  .help-group .group-list > .row:nth-child(4) { border-inline-start: 1px solid var(--divider-color); }
+}
 
 .dash-title { margin: 0 0 18px; font-size: clamp(1.65rem, 4vw, 2.2rem); line-height: 1.15; letter-spacing: -.045em; font-weight: 730; }
 
 /* one settings page */
-.crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; min-height: 44px; align-items: center; }
-.crumbs a { color: var(--link-color); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
-.crumbs a:hover { text-decoration: underline; }
 .page-head { margin-bottom: 16px; }
 .page-title { margin: 0 0 6px; font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.15; letter-spacing: -.04em; font-weight: 730; text-align: start; }
 .page-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-muted); }

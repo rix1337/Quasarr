@@ -731,7 +731,6 @@
   "Settings › Download Clients › + › SABnzbd": "Settings › Download Clients › + › SABnzbd",
   "Settings › Indexers › + › Newznab": "Settings › Indexers › + › Newznab",
   "Setup": "Einrichtung",
-  "Setup Instructions & Documentation": "Einrichtung und Dokumentation",
   "Setup needed": "Einrichtung nötig",
   "Setup required": "Einrichtung erforderlich",
   "Share": "Teilen",
@@ -1114,7 +1113,6 @@
   "Generic Newznab Indexer": "generischen Newznab-Indexer",
   "Get your chat ID:": "Chat-ID abrufen:",
   "Get your user key:": "Benutzerschlüssel abrufen:",
-  "Getting started": "Erste Schritte",
   "Help": "Hilfe",
   "If a crypter stops working for a while, switch it off under": "Wenn ein Linkschutz-Dienst vorübergehend nicht funktioniert, schalte ihn unter",
   "If it runs stable for you, please open a pull request with it, so the site becomes built-in for everyone.": "Wenn es bei dir stabil läuft, öffne bitte einen Pull Request dazu, damit die Seite für alle integriert wird.",
@@ -1266,9 +1264,6 @@
   "Add the addresses of the sites you use under": "Füge die Adressen der Seiten, die du nutzt, in der Web-Oberfläche unter",
   "Address rules": "Adressregeln",
   "Advanced reader and export": "Reader bearbeiten und exportieren",
-  "Configure Quasarr": "Quasarr konfigurieren",
-  "Download and search categories": "Download- und Suchkategorien",
-  "Downloads, CAPTCHAs and sites": "Downloads, CAPTCHAs und Seiten",
   "Export reader": "Reader exportieren",
   "Import a reader someone shared": "Geteilten Reader importieren",
   "It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.": "Sie öffnet sich im selben Editor wie selbst eingerichtete Seiten, mit einem Test für jeden Schritt vor dem Speichern und ihrem Reader als JSON im letzten Schritt. Schritte, die eine Seite in Quasarrs eigenem Code ausführt, lassen sich nicht ändern; du kannst aber die Adressen ändern, die dieser Code abfragt.",
@@ -1309,5 +1304,8 @@
   "This reader uses built-in code. Use the original reader instead.": "Dieser Reader benötigt integrierten Code. Verwende stattdessen den Original-Reader.",
   "You are editing {id}. To change its address, go to Sites. Restore the original reader before reporting a problem.": "Du bearbeitest {id}. Die Adresse änderst du unter „Seiten“. Stelle den Original-Reader wieder her, bevor du ein Problem meldest.",
   "excluded by the reader": "Vom Reader ausgeschlossen",
-  "or import a shared reader.": "oder einen geteilten Reader importieren."
+  "or import a shared reader.": "oder einen geteilten Reader importieren.",
+  "Read-only": "Schreibgeschützt",
+  "Read-only here. Change the address under Sites.": "Schreibgeschützt. Die Adresse änderst du unter „Seiten“.",
+  "Read-only for a built-in site.": "Schreibgeschützt für eine integrierte Seite."
 }

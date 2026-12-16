@@ -156,8 +156,8 @@ class OverrideTests(unittest.TestCase):
         with (
             patch.object(site_editor, "Config"),
             patch(
-                "quasarr.web.editor.render_form",
-                side_effect=lambda _title, body, _extra: body,
+                "quasarr.web.editor.render_centered_html",
+                side_effect=lambda content: content,
             ),
         ):
             page = custom_source_wizard_page(builtin="nx")

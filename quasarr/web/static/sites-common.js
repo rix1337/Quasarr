@@ -153,16 +153,16 @@ window.SitesUI = (function() {
   // check keeps its busy button and its answer lands on the form that is on screen now.
   function loginForm(site, options) {
     const ui = options.ui || {};
-    const user = el('input', {type: 'text', autocomplete: 'username', 'data-al': '{name} username', 'data-name': site.name,
+    const user = el('input', {type: 'text', autocomplete: 'off', 'data-al': '{name} username', 'data-name': site.name,
       'aria-label': {key: '{name} username', values: {name: site.name}}, 'data-keep': (options.scope || 'page') + ':' + site.key + ':user'});
     user.value = user.defaultValue = site.login_user || '';
-    const password = el('input', {type: 'password', autocomplete: 'current-password', 'data-al': '{name} password', 'data-name': site.name,
+    const password = el('input', {type: 'password', autocomplete: 'new-password', 'data-al': '{name} password', 'data-name': site.name,
       'aria-label': {key: '{name} password', values: {name: site.name}}, 'data-keep': (options.scope || 'page') + ':' + site.key + ':password'});
     const save = el('button', {type: 'submit', className: (options.quiet ? 'btn-secondary' : 'btn-primary') + ' submit', text: options.label || 'Sign in',
       'data-focus-id': (options.scope || 'page') + ':login:' + site.key});
     const message = el('div', {className: 'form-note', 'aria-live': 'polite'});
     const field = (label, input) => el('label', {className: 'field'}, [el('span', {className: 'field-label'}, [t(label)]), input]);
-    const form = el('form', {className: 'inline-form login-form', id: options.id || false}, [field('Username', user), field('Password', password), save, message]);
+    const form = el('form', {className: 'inline-form login-form', autocomplete: 'off', id: options.id || false}, [field('Username', user), field('Password', password), save, message]);
     ui.live = {message: message};
     showNote(message, ui.note);
     if (ui.busy) ui.stop = busyButton(save, 'Checking…');
