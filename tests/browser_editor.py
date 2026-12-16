@@ -1160,6 +1160,23 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.locator("#cat-3000").check()
         self.assertEqual(self.review()["search"]["categories"], [2000, 3000])
 
+    def test_a_built_in_editor_marks_locked_fields_read_only(self):
+        self.pending = 0
+        with (
+            patch("quasarr.storage.setup.site_editor.Config") as config,
+            patch("quasarr.storage.template_overrides.load_overrides", return_value={}),
+        ):
+            config.return_value.get.return_value = "demo.invalid"
+            self.html = custom_source_wizard_page(builtin=get_template_keys()[0])
+        self.page.goto("https://ui.invalid/")
+        self.page.locator("html[lang=es]").wait_for()
+        for field in ("w-hostname", "w-name", "w-language"):
+            expect(
+                self.page.locator(f"label[for='{field}'] .read-only-badge")
+            ).to_be_visible()
+        expect(self.page.locator("#w-hostname")).to_have_attribute("readonly", "")
+        expect(self.page.locator("#w-hostname + .hint")).to_contain_text("Solo lectura")
+
     def test_a_refused_built_in_save_keeps_its_values_and_translation(self):
         with (
             patch("quasarr.storage.setup.site_editor.Config") as config,

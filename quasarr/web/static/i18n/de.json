@@ -1305,5 +1305,8 @@
   "This reader uses built-in code. Use the original reader instead.": "Dieser Reader benötigt integrierten Code. Verwende stattdessen den Original-Reader.",
   "You are editing {id}. To change its address, go to Sites. Restore the original reader before reporting a problem.": "Du bearbeitest {id}. Die Adresse änderst du unter „Seiten“. Stelle den Original-Reader wieder her, bevor du ein Problem meldest.",
   "excluded by the reader": "Vom Reader ausgeschlossen",
-  "or import a shared reader.": "oder einen geteilten Reader importieren."
+  "or import a shared reader.": "oder einen geteilten Reader importieren.",
+  "Read-only": "Schreibgeschützt",
+  "Read-only here. Change the address under Sites.": "Schreibgeschützt. Die Adresse änderst du unter „Seiten“.",
+  "Read-only for a built-in site.": "Schreibgeschützt für eine integrierte Seite."
 }
