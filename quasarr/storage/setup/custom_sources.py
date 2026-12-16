@@ -61,7 +61,7 @@ def custom_source_wizard_page(key=None, onboarding=False, builtin=None):
         "builtin": builtin_state,
         "categories": WIZARD_CATEGORIES,
         "colors": FIELD_COLORS,
-        "sites_url": "/" if onboarding else "/hostnames",
+        "sites_url": "/" if onboarding else "/sites",
     }
     title = (
         f"Edit {definition.get('name') or key or builtin}"

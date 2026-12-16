@@ -14,7 +14,8 @@ from datetime import date, datetime
 import requests
 from urllib3.exceptions import NameResolutionError
 
-from quasarr.providers.log import log_source_issue
+from quasarr.i18n import translate
+from quasarr.providers.log import debug, log_source_issue
 
 # Overloaded or rate-limiting sites, including Cloudflare's origin errors (52x).
 # 401 and 403 are not here: a rejected login or blocked request is a broken integration.
@@ -118,8 +119,29 @@ def record_configured_hostnames(refresh=True):
         return
 
     config = Config("Hostnames")
-    count = sum(1 for name in get_hostnames() if config.get(name))
-    stats_db.update_store(f"hosts:{date.today().isoformat()}:n", str(count))
+    configured = [name for name in get_hostnames() if config.get(name)]
+    stats_db.update_store(f"hosts:{date.today().isoformat()}:n", str(len(configured)))
+
+    # which sites were set up today: a site has no good days before it was added.
+    # The "_" row marks a day whose sites are known; older days only have the count.
+    try:
+        from quasarr.storage.custom_sources import load_definitions
+
+        configured += list(load_definitions())
+    except Exception:
+        pass
+    today = date.today().isoformat()
+    for name in configured:
+        stats_db.update_store(f"hostkeys:{today}:{name.lower()}", "1")
+    stats_db.update_store(f"hostkeys:{today}:_", "1")
+
+
+def refresh_configured_hostnames():
+    """Record today's configured sites after the set changed; never raises."""
+    try:
+        record_configured_hostnames()
+    except Exception as e:
+        debug(translate("Could not record the configured sites: {e}", e=e))
 
 
 def clear_hostname_issue(shorthand):

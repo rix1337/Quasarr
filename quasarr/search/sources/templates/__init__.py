@@ -18,11 +18,13 @@ import copy
 import importlib
 import inspect
 import pkgutil
+import threading
 
 from quasarr.i18n import translate
 from quasarr.providers.log import error
 
 _shipped = {}
+_build_lock = threading.RLock()
 _state = {"revision": None, "templates": {}, "modified": set()}
 
 
@@ -87,41 +89,54 @@ def get_templates():
     from quasarr.storage.custom_sources import current_revision
     from quasarr.storage.template_overrides import load_overrides
 
-    if not _shipped:
-        for key in get_template_keys():
-            try:
-                _shipped[key] = _load(key)
-            except Exception as e:
-                error(
-                    translate(
-                        "Bundled template {key} is invalid: {e}", key=key.upper(), e=e
-                    )
-                )
+    # Searches call this from many threads: the built set is read without the
+    # lock and only building waits on it, so readers never see a half-built set.
     revision = current_revision()
-    if _state["revision"] != revision or not _state["templates"]:
-        templates = dict(_shipped)
-        modified = set()
-        try:
-            overrides = load_overrides()
-        except Exception as e:
-            error(translate("Could not load changes to built-in sites: {e}", e=e))
-            overrides = {}
-        for key, changes in overrides.items():
-            if key not in _shipped:
-                continue
-            try:
-                templates[key] = build_template(key, changes)
-                modified.add(key)
-            except Exception as e:
-                error(
-                    translate(
-                        "Your changes to {key} are invalid, using the shipped one: {e}",
-                        key=key.upper(),
-                        e=e,
+    if _state["templates"] and _state["revision"] == revision:
+        return _state["templates"]
+    with _build_lock:
+        if not _shipped:
+            loaded = {}
+            for key in get_template_keys():
+                try:
+                    loaded[key] = _load(key)
+                except Exception as e:
+                    error(
+                        translate(
+                            "Bundled template {key} is invalid: {e}",
+                            key=key.upper(),
+                            e=e,
+                        )
                     )
-                )
-        _state.update(revision=revision, templates=templates, modified=modified)
-    return _state["templates"]
+            _shipped.update(loaded)
+        revision = current_revision()
+        if _state["revision"] != revision or not _state["templates"]:
+            templates = dict(_shipped)
+            modified = set()
+            try:
+                overrides = load_overrides()
+            except Exception as e:
+                error(translate("Could not load changes to built-in sites: {e}", e=e))
+                overrides = {}
+            for key, changes in overrides.items():
+                if key not in _shipped:
+                    continue
+                try:
+                    templates[key] = build_template(key, changes)
+                    modified.add(key)
+                except Exception as e:
+                    error(
+                        translate(
+                            "Your changes to {key} are invalid, using the shipped one: {e}",
+                            key=key.upper(),
+                            e=e,
+                        )
+                    )
+            # the revision goes last: a reader that sees it sees the set it names
+            _state["templates"] = templates
+            _state["modified"] = modified
+            _state["revision"] = revision
+        return _state["templates"]
 
 
 def is_modified(key):

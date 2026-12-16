@@ -6,10 +6,15 @@ import signal
 import threading
 import time
 
-from bottle import request, response
+from bottle import redirect, request, response
 
 from quasarr.api.config.custom_sources import setup_custom_source_routes
-from quasarr.api.config.pages import categories_ui
+from quasarr.api.config.pages import (
+    categories_ui,
+    settings_section,
+    settings_status_api,
+    settings_ui,
+)
 from quasarr.i18n import translate
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info
@@ -59,9 +64,21 @@ def setup_config(app, shared_state):
 
     setup_site_routes(app, shared_state)
 
-    @app.get("/hostnames")
+    @app.get("/sites")
     def sites_ui():
         return sites_page(shared_state)
+
+    app.get("/settings", callback=settings_ui)
+    app.get("/settings/<slug>", callback=settings_section)
+
+    @app.get("/api/settings/status")
+    @require_api_key
+    def settings_status_route():
+        return settings_status_api()
+
+    @app.get("/hostnames")
+    def hostnames_redirect():
+        redirect("/sites")
 
     @app.post("/api/hostnames/check-credentials/<shorthand>")
     @require_api_key

@@ -96,7 +96,7 @@ class WebServerTests(unittest.TestCase):
             "app.js",
             "base.css",
             "app.css",
-            "settings.css",
+            "groups.css",
             "images/logo.webp",
         ]:
             status, body = self.call("/static/" + path)

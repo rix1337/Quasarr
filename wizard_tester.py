@@ -183,12 +183,12 @@ def main():
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(f"{args.url}/hostnames")
+        page.goto(f"{args.url}/sites")
         if page.locator("#username").count():
             page.fill("#username", os.environ.get("USER", ""))
             page.fill("#password", os.environ.get("PASS", ""))
             page.click('button[type="submit"]')
-            page.wait_for_url("**/hostnames")
+            page.wait_for_url("**/sites")
         passed = check_sites(page, args.url, args.keys, headers, errors)
         browser.close()
     sys.exit(0 if passed else 1)
