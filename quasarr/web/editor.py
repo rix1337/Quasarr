@@ -1,4 +1,6 @@
-from quasarr.providers.html_templates import render_form
+from html import escape
+
+from quasarr.providers.html_templates import render_centered_html
 from quasarr.web.layout import json_for_script
 
 
@@ -9,11 +11,13 @@ def render_editor(title, config):
         + "</script>"
         + _WIZARD_HTML
     )
-    return render_form(
-        title,
-        body,
-        '<link rel="stylesheet" href="/static/editor.css"><script src="/static/site-requirements.js"></script><script src="/static/search-guide.js"></script><script src="/static/editor.js"></script>',
-    )
+    back = escape(str(config.get("sites_url") or "/sites"), quote=True)
+    return render_centered_html(f"""
+    <nav class="crumbs" aria-label="Sites"><a href="{back}" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Sites</span></a></nav>
+    <h2>{escape(title)}</h2>
+    {body}
+    <link rel="stylesheet" href="/static/editor.css"><script src="/static/site-requirements.js"></script><script src="/static/search-guide.js"></script><script src="/static/editor.js"></script>
+    """)
 
 
 _WIZARD_HTML = """
