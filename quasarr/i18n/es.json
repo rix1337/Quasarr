@@ -130,6 +130,7 @@
   "Could not get poster for {imdb_id} from Radarr or Sonarr": "No se obtuvo el cartel de {imdb_id} de Radarr ni de Sonarr",
   "Could not get release details: {e}": "No se pudieron obtener los detalles de la publicación: {e}",
   "Could not grab Flaresolverr version: {error}": "No se pudo obtener la versión de FlareSolverr: {error}",
+  "Could not record the configured sites: {e}": "No se pudieron registrar los sitios configurados: {e}",
   "Could not load changes to built-in sites: {e}": "No se pudieron cargar los cambios en los sitios integrados: {e}",
   "Could not load custom sources: {e}": "No se pudieron cargar las fuentes personalizadas: {e}",
   "Could not load release data for {value}: {e}": "No se pudieron cargar los datos de publicación de {value}: {e}",

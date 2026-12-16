@@ -17,6 +17,7 @@ from quasarr.constants import (
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.providers.auth import require_api_key
+from quasarr.providers.hostname_issues import refresh_configured_hostnames
 from quasarr.providers.utils import is_imdb_id
 from quasarr.search.sources.helpers.custom_source import (
     CustomSource,
@@ -258,10 +259,14 @@ def setup_custom_source_routes(app, shared_state):
     @require_api_key
     def save_custom_source():
         response.content_type = "application/json"
+        payload = dict(request.json or {})
+        restore = bool(payload.pop("restore", False))
         try:
-            return {"success": True, "source": save_definition(request.json or {})}
+            saved = save_definition(payload, restore=restore)
         except (DefinitionError, ValueError) as e:
             return _fail(str(e))
+        refresh_configured_hostnames()
+        return {"success": True, "source": saved}
 
     @app.delete("/api/custom-sources/<key>")
     @require_api_key
@@ -269,6 +274,7 @@ def setup_custom_source_routes(app, shared_state):
         response.content_type = "application/json"
         if not delete_definition(key):
             return _fail(f"Unknown custom source {key}", 404)
+        refresh_configured_hostnames()
         return {"success": True}
 
     @app.get("/api/custom-sources/<key>/export")

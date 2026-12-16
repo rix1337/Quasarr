@@ -70,6 +70,7 @@ def generate_api_key():
 
 
 def extract_valid_hostname(url, shorthand):
+    error = None
     try:
         if "://" not in url:
             url = "http://" + url
@@ -83,6 +84,10 @@ def extract_valid_hostname(url, shorthand):
                 domain=domain,
             )
             domain = None
+            error = (
+                'Provide a full domain name ("{domain}" has no dot in the middle)',
+                {"domain": result.netloc},
+            )
 
         elif any(name in parts for name in LINK_PROTECTION_NAMES):
             offending = next(part for part in parts if part in LINK_PROTECTION_NAMES)
@@ -90,6 +95,10 @@ def extract_valid_hostname(url, shorthand):
                 'Error: "{domain}" is a link protection service ({link_protection_names}) and cannot be used as a hostname. Provide the site that links to it instead.',
                 domain=domain,
                 link_protection_names=LINK_PROTECTION_NAMES[offending],
+            )
+            error = (
+                '"{domain}" is a link protection service ({service}); provide the site that links to it instead',
+                {"domain": domain, "service": LINK_PROTECTION_NAMES[offending]},
             )
             domain = None
 
@@ -99,6 +108,10 @@ def extract_valid_hostname(url, shorthand):
                 'Error: "{domain}" is a file‑hosting domain and cannot be used here directly! Instead please provide a valid hostname that serves direct file links (including "{offending}").',
                 domain=domain,
                 offending=offending,
+            )
+            error = (
+                '"{domain}" is a file hosting domain; provide a site that serves direct file links',
+                {"domain": domain},
             )
             domain = None
 
@@ -115,13 +128,23 @@ def extract_valid_hostname(url, shorthand):
                 domain=domain,
                 shorthand=shorthand,
             )
+            error = (
+                '"{domain}" does not contain both letters of "{shorthand}"',
+                {"domain": domain, "shorthand": shorthand},
+            )
             domain = None
     except Exception as e:
         message = LogMessage("Error: {e}. Please provide a valid URL.", e=e)
+        error = ("Not a valid address", {})
         domain = None
 
     debug(message.localized)
-    return {"domain": domain, "message": str(message)}
+    return {
+        "domain": domain,
+        "message": str(message),
+        "error": error[0] if error else "",
+        "error_args": error[1] if error else {},
+    }
 
 
 def connect_to_jd(jd, user, password, device_name):

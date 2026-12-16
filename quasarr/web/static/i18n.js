@@ -10,7 +10,10 @@
         return pattern.replace(/\{(\w+)\}/g, (token, field) => {
             if (!Object.hasOwn(values, field)) return token;
             const value = values[field];
+            // a value that is itself a message follows the page language too
+            if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.key === 'string') return format(value.key, value.values || {});
             if (field === 'category' && Object.hasOwn(dictionary, value)) return dictionary[value];
+            if (field === 'operation' && Object.hasOwn(dictionary, value)) return dictionary[value];
             if (field === 'categories') return new Intl.ListFormat(document.documentElement.lang).format(value.map(name => format(name)));
             if (field === 'language') return new Intl.DisplayNames(document.documentElement.lang, {type: 'language'}).of(value);
             return value;
@@ -120,6 +123,10 @@
     document.addEventListener('DOMContentLoaded', init);
     function init() {
         const picker = document.getElementById('ui-language');
+        // Status lines the server sends as a catalog key and its values.
+        for (const element of document.querySelectorAll('[data-msg]')) {
+            bind(element, element.dataset.msg, JSON.parse(element.dataset.values || '{}'));
+        }
         let revision = 0;
         const observer = new MutationObserver(changes => {
             for (const change of changes) {

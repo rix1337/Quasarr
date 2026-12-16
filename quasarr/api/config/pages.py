@@ -3,7 +3,7 @@
 # Project by https://github.com/rix1337
 
 
-from bottle import response
+from bottle import redirect, response
 
 from quasarr.api.jdownloader import get_jdownloader_status
 from quasarr.providers import shared_state
@@ -14,6 +14,7 @@ from quasarr.providers.utils import (
     get_search_capability_category,
     has_source_capability_for_category,
 )
+from quasarr.providers.version import get_version
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers import (
     get_hostnames,
@@ -30,66 +31,106 @@ from quasarr.storage.setup.sites import site_issue_count, sites_overview
 from quasarr.storage.sqlite_database import DataBase
 from quasarr.web.categories import render_categories
 from quasarr.web.overview import render_overview
+from quasarr.web.settings import (
+    SLUGS,
+    render_settings,
+    render_settings_page,
+    settings_status,
+)
+
+
+def settings_context():
+    """Everything the settings pages and their status lines are built from."""
+    from quasarr.storage.setup.radarr import is_radarr_configured
+    from quasarr.storage.setup.sonarr import is_sonarr_configured
+
+    jd_config = Config("JDownloader")
+    sites = sites_overview(shared_state)["sites"]
+    flaresolverr_url = Config("FlareSolverr").get("url") or ""
+    radarr_config = Config("Radarr")
+    sonarr_config = Config("Sonarr")
+    notification_settings = shared_state.values.get("notification_settings", {})
+    timeout_settings = shared_state.values.get("timeout_slow_mode", {})
+    return {
+        "api_key": Config("API").get("key"),
+        "internal_address": shared_state.values["internal_address"],
+        "jd_status": get_jdownloader_status(shared_state),
+        "jd_user": jd_config.get("user") or "",
+        "jd_pass": jd_config.get("password") or "",
+        "jd_device": jd_config.get("device") or "",
+        # The dashboard needs only counts and the names affected by each setting.
+        "requirements": [
+            {"key": site["key"], "name": site["name"], "missing": site["missing"]}
+            for site in sites
+            if site["missing"]
+        ],
+        "sites": sites,
+        # the sites that work through a service, set up or not: it cannot go while they are added
+        "dependents": [
+            {"key": site["key"], "name": site["name"], "requires": site["requires"]}
+            for site in sites
+            if site.get("requires")
+        ],
+        "is_flaresolverr_skipped": bool(
+            DataBase("skip_flaresolverr").retrieve("skipped")
+        ),
+        "flaresolverr_url": flaresolverr_url,
+        "radarr_url": radarr_config.get("url") or "",
+        "radarr_api_key": radarr_config.get("api_key") or "",
+        "radarr_ok": is_radarr_configured(shared_state),
+        "sonarr_url": sonarr_config.get("url") or "",
+        "sonarr_api_key": sonarr_config.get("api_key") or "",
+        "sonarr_ok": is_sonarr_configured(shared_state),
+        "notification_settings": (
+            notification_settings if isinstance(notification_settings, dict) else {}
+        ),
+        "timeout_slow_mode_settings": (
+            timeout_settings if isinstance(timeout_settings, dict) else {}
+        ),
+        "crypters_enabled": shared_state.values.get("crypters_enabled") or {},
+    }
 
 
 def overview():
-    pending = shared_state.get_db("protected").count_keys()
-    api_key = Config("API").get("key")
-
-    jd_status = get_jdownloader_status(shared_state)
-
-    # Get JDownloader config for the inline form
-    jd_config = Config("JDownloader")
-    jd_user = jd_config.get("user") or ""
-    jd_pass = jd_config.get("password") or ""
-    jd_device = jd_config.get("device") or ""
-
-    sites = sites_overview(shared_state)["sites"]
-    # The dashboard needs only counts and the names affected by each setting.
-    requirements = [
-        {"key": site["key"], "name": site["name"], "missing": site["missing"]}
-        for site in sites
-        if site["missing"]
-    ]
-
-    # FlareSolverr status
-    skip_flaresolverr_db = DataBase("skip_flaresolverr")
-    is_flaresolverr_skipped = skip_flaresolverr_db.retrieve("skipped")
-    flaresolverr_url = Config("FlareSolverr").get("url") or ""
-
-    # Radarr settings
-    radarr_config = Config("Radarr")
-    radarr_url = radarr_config.get("url") or ""
-    radarr_api_key = radarr_config.get("api_key") or ""
-
-    # Sonarr settings
-    sonarr_config = Config("Sonarr")
-    sonarr_url = sonarr_config.get("url") or ""
-    sonarr_api_key = sonarr_config.get("api_key") or ""
-
-    return render_overview(
-        pending=pending,
-        api_key=api_key,
-        jd_status=jd_status,
-        jd_user=jd_user,
-        jd_pass=jd_pass,
-        jd_device=jd_device,
+    ctx = settings_context()
+    sites = ctx.pop("sites")
+    latest = shared_state.values.get("last_checked_version")
+    current = get_version()
+    ctx.update(
         working_count=sum(site["state"] == "ok" for site in sites),
         total_count=len(sites),
-        requirements=requirements,
         issue_count=site_issue_count(sites),
-        is_flaresolverr_skipped=is_flaresolverr_skipped,
-        flaresolverr_url=flaresolverr_url,
-        radarr_url=radarr_url,
-        radarr_api_key=radarr_api_key,
-        sonarr_url=sonarr_url,
-        sonarr_api_key=sonarr_api_key,
-        notification_settings=shared_state.values.get("notification_settings", {}),
-        timeout_slow_mode_settings=shared_state.values.get("timeout_slow_mode", {}),
-        crypters_enabled=shared_state.values.get("crypters_enabled") or {},
-        internal_address=shared_state.values["internal_address"],
+        broken_count=sum(site["state"] == "error" for site in sites),
+        version=current,
+        update_version=latest if latest and latest != f"v.{current}" else None,
+        started_at=shared_state.values.get("started_at"),
+    )
+    return render_overview(
+        ctx=ctx,
+        pending=shared_state.get_db("protected").count_keys(),
         logout=show_logout_link(),
     )
+
+
+def settings_ui():
+    return render_settings(settings_context())
+
+
+def settings_section(slug):
+    if slug not in SLUGS:
+        redirect("/settings")
+    ctx = settings_context()
+    # the key just made is shown once, unmasked: the flag was set by the regeneration and
+    # the first page that shows the key uses it up
+    ctx["new_key"] = slug == "arr-connection" and bool(
+        shared_state.values.pop("fresh_api_key", False)
+    )
+    return render_settings_page(slug, ctx)
+
+
+def settings_status_api():
+    response.content_type = "application/json"
+    return {"success": True, "status": settings_status(settings_context())}
 
 
 def categories_ui():

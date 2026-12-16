@@ -3,7 +3,7 @@
 # Project by https://github.com/rix1337
 
 
-from bottle import Bottle
+from bottle import Bottle, redirect
 
 from quasarr.api.arr import setup_arr_routes
 from quasarr.api.captcha import setup_captcha_routes
@@ -19,7 +19,6 @@ from quasarr.providers.auth import (
     audit_route_auth_modes,
     require_browser_action,
 )
-from quasarr.providers.html_templates import render_success
 from quasarr.web.actions import confirm_action
 
 
@@ -51,14 +50,16 @@ def create_app():
             "Regenerate API Key?",
             "Are you sure you want to regenerate the API Key? This will invalidate the current key.",
             "Regenerate",
-            "/",
+            "/settings/arr-connection",
         )
 
     @app.post("/regenerate-api-key")
     @require_browser_action
     def regenerate_api_key():
         shared_state.generate_api_key()
-        return render_success("API Key replaced!", 5)
+        # back to the page that shows the new key, unmasked once
+        shared_state.values["fresh_api_key"] = True
+        redirect("/settings/arr-connection")
 
     audit_route_auth_modes(
         app,

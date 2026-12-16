@@ -472,6 +472,17 @@ class StorageTests(unittest.TestCase):
             ["c1", "c2", "c3"], [first["key"], second["key"], third["key"]]
         )
 
+    def test_a_removed_definition_is_restored_under_its_old_key(self):
+        saved = custom_sources.save_definition(make_definition(key=None))
+        custom_sources.delete_definition(saved["key"])
+
+        with self.assertRaises(ValueError):
+            custom_sources.save_definition(saved)
+        restored = custom_sources.save_definition(saved, restore=True)
+
+        self.assertEqual(saved["key"], restored["key"])
+        self.assertEqual(HOST, custom_sources.load_definitions()["c1"]["hostname"])
+
     def test_definitions_are_encrypted_at_rest(self):
         custom_sources.save_definition(make_definition(key=None))
         self.assertNotIn(HOST, self.raw_rows()["c1"])

@@ -1,11 +1,12 @@
 """Offline editor round trips. Run with uv run --with playwright python -m unittest discover -s tests -p browser_editor.py."""
 
 import json
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_custom_source import make_definition
 
 from quasarr.providers.html_templates import render_centered_html, render_success
@@ -14,7 +15,7 @@ from quasarr.storage.setup.custom_sources import custom_source_wizard_page
 from quasarr.storage.setup.site_editor import _changed_parts
 from quasarr.web import captcha, setup
 from quasarr.web.packages import _render_queue_item, render_packages
-from quasarr.web.sites import render_sites
+from quasarr.web.sites import render_site_page, render_sites
 from quasarr.web.statistics import render_history_charts
 
 
@@ -33,8 +34,10 @@ class EditorBrowserTests(unittest.TestCase):
     def serve(self, route):
         path = route.request.url.removeprefix("https://ui.invalid")
         if path.startswith("/static/"):
-            return route.fulfill(path=Path("quasarr/web") / path.lstrip("/"))
-        if path == "/":
+            return route.fulfill(
+                path=Path("quasarr/web") / path.split("?")[0].lstrip("/")
+            )
+        if path.split("?")[0] == "/":
             return route.fulfill(body=self.html, content_type="text/html")
         if path == "/api/captcha/pending":
             self.assertEqual(route.request.headers.get("x-api-key"), "fixture")
@@ -76,34 +79,61 @@ class EditorBrowserTests(unittest.TestCase):
             0,
         )
 
+    def site(self, key="AB", **extra):
+        return {
+            "kind": "builtin",
+            "key": key,
+            "name": key,
+            "hostname": f"{key.lower()}.invalid",
+            "state": "ok",
+            "status": "Working",
+            "needs_login": False,
+            "missing": [],
+            "modified": False,
+            "lang": "de",
+            "language": "German",
+            "flag": "",
+            "kinds": ["Movies"],
+            **extra,
+        }
+
+    def route_site(self, sites):
+        def detail(route):
+            key = route.request.url.split("/")[-2].upper()
+            site = next(s for s in sites if s["key"] == key)
+            route.fulfill(
+                json={
+                    "success": True,
+                    "configured": True,
+                    **site,
+                    "issue": None,
+                    "days": [{"day": "2026-12-01", "state": "ok"}],
+                    "edit_url": f"/sites/edit/{key.lower()}",
+                }
+            )
+
+        self.page.route("**/api/sites/*/detail", detail)
+        self.page.route(
+            re.compile(r"/api/sites(\?view=list)?$"),
+            lambda r: r.fulfill(
+                json=dict(success=True, sites=sites, catalog=[], issue_count=0)
+            ),
+        )
+
     def test_template_sharing_without_clipboard_access(self):
         self.pending = 0
         self.page.add_init_script(
             "Object.defineProperty(navigator, 'clipboard', {value: undefined})"
         )
-        site = dict(
-            kind="custom",
-            key="C1",
-            name="Example",
-            hostname="sample.invalid",
-            status="Working",
-            state="ok",
-            missing=[],
-        )
-        self.page.route(
-            "**/api/sites",
-            lambda r: r.fulfill(
-                json=dict(success=True, sites=[site], catalog=[], issue_count=0)
-            ),
-        )
+        self.route_site([self.site("C1", kind="custom", name="Example", enabled=True)])
         self.page.route(
             "**/api/custom-sources/c1/export",
             lambda r: r.fulfill(json=dict(success=True, module="Sample <template>")),
         )
         self.render_fixture(
-            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+            lambda: render_site_page({"onboarding": False, "key": "C1"})
         )
-        self.page.locator("#site-C1 summary").click()
+        # the Share row sits in the Setup group of a custom site
         self.page.get_by_role("button", name="Compartir").click()
         self.page.get_by_role("button", name="Seleccionar plantilla").click()
         self.assertEqual(
@@ -111,69 +141,58 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.assertIn("Copiar", self.page.locator("dialog [role=status]").inner_text())
 
-    def test_mobile_site_actions_keep_secondary_options_together(self):
+    def test_mobile_site_page_opens_the_broken_part_and_keeps_removal_apart(self):
         self.pending = 0
-        sites = [
-            dict(
-                kind=kind,
-                key=key,
-                hostname="sample.invalid",
-                status="Working",
-                state="ok",
-                missing=[],
-                needs_login=login,
-                modified=modified,
-            )
-            for key, kind, login, modified in (
-                ("AB", "builtin", True, False),
-                ("CD", "builtin", False, False),
-                ("EF", "builtin", False, True),
-                ("C1", "custom", False, False),
-            )
-        ]
-        self.page.route(
-            "**/api/sites",
-            lambda r: r.fulfill(
-                json=dict(success=True, sites=sites, catalog=[], issue_count=0)
-            ),
+        self.route_site(
+            [
+                self.site(
+                    "AB",
+                    state="warn",
+                    needs_login=True,
+                    missing=["Login"],
+                    login_user="",
+                    modified=True,
+                )
+            ]
         )
         self.render_fixture(
-            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+            lambda: render_site_page({"onboarding": False, "key": "AB"})
         )
-        for site in sites:
-            row = self.page.locator("#site-" + site["key"])
-            row.locator("summary").click()
-            *primary, edit, last = row.locator(".site-actions > *").evaluate_all(
-                "buttons => buttons.map(button => {const r = button.getBoundingClientRect(); return r.y + r.height / 2;})"
-            )
-            self.assertAlmostEqual(edit, last, delta=1)
-            self.assertTrue(all(top < edit for top in primary))
+        page = self.page
+        page.locator(".detail").wait_for()
+        # only the broken Login row starts open
+        self.assertEqual(
+            page.locator(".row[aria-expanded=true]").evaluate_all(
+                "rows => rows.map(row => row.dataset.row)"
+            ),
+            ["login"],
+        )
+        self.assertTrue(page.locator("#login-form input[type=password]").is_visible())
+        field = page.locator("#login-form input").first
+        self.assertGreaterEqual(field.bounding_box()["height"], 44)
+        self.assertEqual(
+            field.evaluate("input => getComputedStyle(input).fontSize"), "16px"
+        )
+        # removal is the last, red row, apart from the setup rows
+        remove = page.locator(".remove-site")
+        self.assertTrue(remove.is_visible())
+        self.assertTrue(remove.evaluate("el => el.classList.contains('row-danger')"))
+        last = page.locator(".detail .group").last
+        self.assertTrue(last.locator(".remove-site").is_visible())
+        # a modified reader can be undone from its row
+        page.locator('.row[data-row="reader"]').first.wait_for()
 
-        # Mobile Safari resizes the visual viewport after the keyboard appears.
-        self.page.locator("#site-CD .site-actions button").first.click()
-        field = self.page.locator("#site-CD .inline-form input")
-        field.evaluate("""input => {
-            input.scrollIntoView({block: 'center'});
-            Object.defineProperty(visualViewport, 'height', {value: 260});
-            visualViewport.dispatchEvent(new Event('resize'));
-        }""")
-        box = field.bounding_box()
-        self.assertGreaterEqual(box["y"], 0)
-        self.assertLessEqual(box["y"] + box["height"], 260)
-
-    def test_sites_first_run_then_fix_login_and_metadata(self):
+    def test_sites_first_run_then_fix_login_and_services(self):
         self.pending = 0
-        site = {
-            "kind": "builtin",
-            "key": "AB",
-            "name": "AB",
-            "hostname": "ab.invalid",
-            "state": "warn",
-            "status": "Setup required",
-            "needs_login": True,
-            "missing": ["Login", "FlareSolverr", "Radarr or Sonarr"],
-        }
+        broken = self.site(
+            "AB",
+            state="warn",
+            needs_login=True,
+            missing=["Login", "FlareSolverr", "Radarr or Sonarr"],
+            login_user="",
+        )
         configured = []
+        calls = {"apply": [], "credentials": []}
         self.page.route(
             "**/api/sites",
             lambda route: route.fulfill(
@@ -186,66 +205,371 @@ class EditorBrowserTests(unittest.TestCase):
             ),
         )
         self.page.route(
+            "**/api/sites/plan",
+            lambda route: route.fulfill(
+                json={
+                    "success": True,
+                    "lines": [
+                        {
+                            "hostname": "ab.invalid",
+                            "key": "AB",
+                            "kind": "new",
+                            "previous": "",
+                            "error": "",
+                        },
+                        {
+                            "hostname": "odd.invalid",
+                            "key": None,
+                            "kind": "check",
+                            "previous": "",
+                            "error": "",
+                        },
+                    ],
+                }
+            ),
+        )
+        self.page.route(
             "**/api/sites/check",
             lambda route: route.fulfill(
                 json={
                     "success": True,
                     "results": [
                         {
-                            "hostname": "ab.invalid",
-                            "verified": [{"key": "AB", "rows": 4}],
-                            "possible": [],
+                            "hostname": "odd.invalid",
+                            "verified": [],
+                            "possible": [{"key": "QR"}, {"key": "QS"}],
+                            "added_as": None,
                         }
                     ],
                 }
             ),
         )
 
-        def add(route):
-            self.assertEqual(route.request.method, "PUT")
-            self.assertEqual(route.request.post_data_json, {"hostname": "ab.invalid"})
-            configured.append(site)
+        def apply(route):
+            body = route.request.post_data_json
+            calls["apply"].append(body)
+            sites = body["sites"]
+            if sites[0]["hostname"]:
+                configured.append(broken)
+                applied = [dict(key="AB", hostname="ab.invalid", previous="")]
+            else:
+                configured.clear()
+                applied = []
+            route.fulfill(json={"success": True, "applied": applied, "failed": []})
+
+        self.page.route("**/api/sites/apply", apply)
+
+        def credentials(route):
+            calls["credentials"].append(route.request.post_data_json)
+            configured[:] = [self.site("AB", needs_login=True, login_user="me")]
             route.fulfill(json={"success": True})
 
-        self.page.route("**/api/sites/ab", add)
+        self.page.route("**/api/hostnames/check-credentials/ab", credentials)
         self.page.route(
-            "**/hostnames",
-            lambda route: route.fulfill(content_type="text/html", body=self.html),
+            "**/api/sites/ab/verify",
+            lambda route: route.fulfill(json={"success": True, "ok": True, "rows": 4}),
         )
         self.render_fixture(
             lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
         )
-        self.page.goto("https://ui.invalid/hostnames")
-        self.page.fill("#add-input", "ab.invalid")
-        self.page.click("#add-check")
-        self.page.click("#check-results .btn-primary")
-        self.page.locator("#site-requirements").wait_for()
+        page = self.page
+        page.locator("#tab-list").click()
+        page.locator("#add-list").fill("ab = ab.invalid\nodd.invalid")
+        page.locator("#add-list-go").click()
+        page.locator("#plan").wait_for()
+        # an address Quasarr cannot place becomes a question, not a blocked step
+        need = page.locator(".legend-button.need")
+        need.wait_for()
+        if need.get_attribute("aria-expanded") == "false":
+            need.click()
+        page.locator(".question").get_by_role("button", name="QR").wait_for()
+        page.locator(".question a").get_by_text("Enseñar").wait_for()
+        page.locator("#apply").click()
+        page.locator("#undo-toast").wait_for()
         self.assertEqual(
-            self.page.locator(".sites-shortcut .nav-count").inner_text(), "1"
+            calls["apply"][0], {"sites": [{"key": "AB", "hostname": "ab.invalid"}]}
         )
-        self.assertTrue(self.page.locator("#add-panel").is_hidden())
+        card = page.locator("#need-AB")
+        card.wait_for()
+        self.assertEqual(page.locator(".sites-shortcut .nav-count").inner_text(), "1")
+        self.assertTrue(page.locator("#plan").is_hidden())
         self.assertEqual(
-            self.page.locator("#site-requirements a").evaluate_all(
-                "links => links.map(a=>a.hash)"
-            ),
-            ["#fsUrl", "#arrDetails", "#login-AB"],
+            card.locator(".fix-text a").evaluate_all("links => links.map(a => a.hash)"),
+            ["#fsUrl", "#radarrUrl"],
         )
-        self.page.click('a[href$="#login-AB"]')
-        self.page.locator("#site-AB input[type=password]").wait_for()
-        self.page.locator("#site-AB summary").click()
-        self.assertEqual(
-            self.page.locator(".edit-template").get_attribute("href"), "/sites/edit/ab"
+        self.assertEqual(card.locator("a.need-head").get_attribute("href"), "/sites/ab")
+        # undo goes back to the previous address, which was none
+        page.locator("#undo-toast button").click()
+        page.locator("#need-AB").wait_for(state="detached")
+        self.assertEqual(calls["apply"][-1], {"sites": [{"key": "AB", "hostname": ""}]})
+        configured.append(broken)
+        page.goto("about:blank")
+        page.goto("https://ui.invalid/")
+        card = page.locator("#need-AB")
+        card.wait_for()
+
+        # a half-typed login survives a board refresh
+        card.locator("input[type=password]").fill("secret")
+        page.evaluate(
+            "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
         )
-        self.page.fill("#site-filter", "other")
-        self.assertTrue(self.page.locator("#site-AB").is_hidden())
-        self.page.fill("#site-filter", "ab.invalid")
-        self.assertTrue(self.page.locator("#site-AB").is_visible())
+        card.locator("input[type=text]").fill("me")
+        card.locator("button[type=submit]").click()
+        page.locator("#working-list #site-AB").wait_for()
+        self.assertEqual(calls["credentials"], [{"user": "me", "password": "secret"}])
+        # a working row is quiet: just the offers
+        self.assertNotIn("Funciona", page.locator("#site-AB .row-sub").inner_text())
+
+        # the deep link from the setup checklist opens the login form
+        configured.append(broken)
+        page.goto("about:blank")
+        page.goto("https://ui.invalid/#login-AB")
+        page.locator("#need-AB input").first.wait_for()
+        self.assertTrue(
+            page.evaluate("document.activeElement.closest('#need-AB') !== null")
+        )
+
+        # onboarding explains that services follow and enables Continue
         self.render_fixture(
             lambda: render_sites({"onboarding": True, "import_url": "", "max": 40})
         )
-        self.page.locator("#site-requirements").wait_for()
-        self.assertEqual(self.page.locator("#site-requirements a").count(), 1)
-        self.assertTrue(self.page.locator("#finish").is_enabled())
+        page.locator("#need-AB").wait_for()
+        self.assertEqual(page.locator("#need-AB .fix-text a").count(), 0)
+        self.assertTrue(page.locator("#finish").is_enabled())
+
+    def test_add_sheet_segments_enable_their_own_action(self):
+        self.pending = 0
+        self.route_sites([self.site("AB"), self.site("CD")])
+        self.render_fixture(
+            lambda: render_sites(
+                {
+                    "onboarding": False,
+                    "import_url": "https://lists.invalid/x?token=SECRET",
+                    "max": 40,
+                }
+            )
+        )
+        page = self.page
+        page.locator("#working-list .row").first.wait_for()
+        self.assertTrue(page.locator("#add-sheet").is_hidden())
+        page.locator("#add-button").click()
+        page.locator("#add-sheet").wait_for()
+        page.locator("#tab-list").click()
+        chip = page.locator("#list-chip").inner_text()
+        self.assertIn("lists.invalid", chip)
+        self.assertNotIn("SECRET", chip)
+        for tab, field, go, text in [
+            ("address", "#add-address", "#add-address-go", "one.invalid"),
+            ("list", "#add-list", "#add-list-go", "xy = one.invalid\ntwo.invalid"),
+        ]:
+            page.locator("#tab-" + tab).click()
+            self.assertTrue(page.locator(field).is_visible(), tab)
+            self.assertTrue(page.locator(go).is_disabled(), tab)
+            page.locator(field).fill(text)
+            self.assertTrue(page.locator(go).is_enabled(), tab)
+        page.keyboard.press("Escape")
+        self.assertTrue(page.locator("#add-sheet").is_hidden())
+
+    def route_sites(self, sites, catalog=()):
+        self.page.route(
+            "**/api/sites",
+            lambda r: r.fulfill(
+                json=dict(
+                    success=True, sites=sites, catalog=list(catalog), issue_count=0
+                )
+            ),
+        )
+
+    def test_first_run_shows_supported_sites_and_explains_the_disabled_button(self):
+        self.pending = 0
+        catalog = [
+            {
+                "key": key,
+                "added": False,
+                "lang": "de",
+                "language": "German",
+                "flag": "",
+                "kinds": ["Movies"],
+                "needs_login": False,
+                "needs_account": False,
+                "invite_only": False,
+                "needs_flaresolverr": False,
+            }
+            for key in ("AB", "CD", "EF")
+        ]
+        self.route_sites([], catalog)
+        self.render_fixture(
+            lambda: render_sites({"onboarding": True, "import_url": "", "max": 40})
+        )
+        page = self.page
+        page.locator("#hero").wait_for()
+        # first run: the Add sheet is inline, not a popover
+        self.assertTrue(page.locator("#add-sheet").is_visible())
+        page.locator("#catalog-row").click()
+        self.assertEqual(page.locator(".catalog-entry").count(), 3)
+        self.assertTrue(page.locator("#finish").is_disabled())
+        self.assertTrue(page.locator("#finish-why").is_visible())
+        self.assertEqual(
+            page.locator("#finish").evaluate(
+                "button => getComputedStyle(button).opacity"
+            ),
+            "0.5",
+        )
+        # an entry starts the Address segment with its key
+        page.locator(".catalog-entry").first.click()
+        self.assertEqual(page.locator("#add-address").input_value(), "")
+        self.assertEqual(page.locator("#key-pick-badge").inner_text(), "AB")
+
+    def test_phone_add_sheet_is_a_modal_dialog(self):
+        self.pending = 0
+        self.route_sites([self.site("AB"), self.site("CD")])
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        page = self.page
+        page.locator("#working-list .row").first.wait_for()
+        page.locator("#add-button").click()
+        sheet = page.locator("#add-sheet")
+        self.assertEqual(sheet.get_attribute("role"), "dialog")
+        self.assertEqual(sheet.get_attribute("aria-modal"), "true")
+        title = sheet.get_attribute("aria-labelledby")
+        self.assertEqual(page.locator("#" + title).inner_text(), "Añadir sitios")
+        self.assertTrue(page.evaluate("document.getElementById('working').inert"))
+        # Tab and Shift+Tab never leave the sheet
+        for key in ["Tab"] * 6 + ["Shift+Tab"] * 8:
+            page.keyboard.press(key)
+            self.assertTrue(
+                page.evaluate(
+                    "document.getElementById('add-sheet').contains(document.activeElement)"
+                ),
+                key,
+            )
+        page.keyboard.press("Escape")
+        self.assertTrue(sheet.is_hidden())
+        self.assertFalse(page.evaluate("document.getElementById('working').inert"))
+        self.assertTrue(page.evaluate("document.activeElement.id === 'add-button'"))
+
+    def test_language_and_offer_filters_combine_in_the_filter_menu(self):
+        self.pending = 0
+        sites = [self.site(key) for key in ("AB", "AC", "AD", "AE", "AF")]
+        sites += [
+            self.site("CD", lang="en", language="English", kinds=["TV"]),
+            self.site("EF", lang="en", language="English", kinds=["Movies", "TV"]),
+            self.site("GH", lang="en", language="English", kinds=["TV"]),
+        ]
+        self.route_sites(sites)
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        page = self.page
+        page.locator("#working-list .row").first.wait_for()
+        page.locator("#filter-button").click()
+        self.assertEqual(page.locator(".facet-button").count(), 4)
+        page.locator("[data-facet=lang][data-value=en]").click()
+        self.assertEqual(page.locator("#working-list .row").count(), 3)
+        self.assertEqual(
+            page.locator("[data-facet=lang][data-value=en]").get_attribute(
+                "aria-pressed"
+            ),
+            "true",
+        )
+        page.locator("[data-facet=kind][data-value=Movies]").click()
+        self.assertEqual(page.locator("#working-list .row").count(), 1)
+        self.assertEqual(page.evaluate("location.hash"), "#lang=en&kind=Movies")
+        # a second value in one group widens (OR)
+        page.locator("[data-facet=lang][data-value=de]").click()
+        self.assertEqual(page.locator("#working-list .row").count(), 6)
+        page.locator("[data-facet=lang][data-value=de]").click()
+        # the filters survive a reload through the hash
+        page.reload()
+        page.locator("#working-list .row").first.wait_for()
+        self.assertEqual(page.locator("#working-list .row").count(), 1)
+
+    def test_a_group_with_one_value_has_no_filter_row(self):
+        self.pending = 0
+        self.route_sites([self.site("AB"), self.site("CD")])
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        self.page.locator("#working-list .row").first.wait_for()
+        self.assertTrue(self.page.locator("#facets").is_hidden())
+
+    def test_a_switched_off_site_is_switched_on_from_the_overview(self):
+        self.pending = 0
+        calls = []
+        sites = [
+            self.site("AB"),
+            self.site("C1", kind="custom", name="Mine", enabled=False, state="warn"),
+        ]
+
+        def switch(route):
+            calls.append(route.request.post_data_json)
+            sites[1]["enabled"] = True
+            route.fulfill(json={"success": True, "enabled": True})
+
+        self.page.route("**/api/sites/c1/enabled", switch)
+        self.route_sites(sites)
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        page = self.page
+        page.locator("#off-list .row-action").click()
+        page.locator("#working-list #site-C1").wait_for()
+        self.assertEqual(calls, [{"enabled": True}])
+        self.assertEqual(page.locator("#off-list .row").count(), 0)
+
+    def test_the_add_deep_link_opens_the_sheet_and_cleans_the_url(self):
+        self.pending = 0
+        self.route_sites([self.site("AB")])
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        page = self.page
+        page.goto("https://ui.invalid/?add=ab.invalid&x=1")
+        page.locator("#add-sheet").wait_for()
+        self.assertEqual(page.locator("#add-address").input_value(), "ab.invalid")
+        self.assertEqual(page.evaluate("location.search"), "?x=1")
+
+    def test_testing_a_failing_site_again_moves_it_to_working(self):
+        self.pending = 0
+        failing = self.site("CD", state="error", status="Last search failed: x")
+        self.route_sites([failing, self.site("EF")])
+        self.page.route(
+            "**/api/sites/cd/verify",
+            lambda r: r.fulfill(json={"success": True, "ok": True, "rows": 3}),
+        )
+        self.render_fixture(
+            lambda: render_sites({"onboarding": False, "import_url": "", "max": 40})
+        )
+        page = self.page
+        card = page.locator("#need-CD")
+        card.locator(".actions .btn-primary").click()
+        page.locator("#need-CD.fixed").wait_for()
+        page.locator("#working-list #site-CD").wait_for(timeout=6000)
+        self.assertTrue(page.locator("#undo-toast").is_visible())
+
+    def test_site_page_has_one_primary_button_at_phone_and_desktop_width(self):
+        self.pending = 0
+        self.route_site(
+            [
+                self.site(
+                    "AB",
+                    state="warn",
+                    needs_login=True,
+                    missing=["Login"],
+                    login_user="",
+                )
+            ]
+        )
+        for width in (390, 1280):
+            self.page.set_viewport_size({"width": width, "height": 820})
+            self.render_fixture(
+                lambda: render_site_page({"onboarding": False, "key": "AB"})
+            )
+            self.page.locator(".detail").wait_for()
+            self.assertEqual(
+                self.page.locator(".site-page .btn-primary:visible").count(), 1, width
+            )
 
     def test_solve_link_selects_its_package_at_narrow_width(self):
         self.pending = 1
@@ -293,7 +617,7 @@ class EditorBrowserTests(unittest.TestCase):
         self.render_fixture(custom_source_wizard_page)
         self.page.fill("#w-hostname", "demo.invalid")
         self.page.click("#site-next")
-        link = self.page.locator('#site-notes a[href="/#fsUrl"]')
+        link = self.page.locator('#site-notes a[href="/settings/flaresolverr#fsUrl"]')
         link.wait_for()
         self.assertEqual(link.get_attribute("target"), "_blank")
         self.assertEqual(self.page.input_value("#w-hostname"), "demo.invalid")
@@ -306,7 +630,7 @@ class EditorBrowserTests(unittest.TestCase):
         sites = self.page.locator(".sites-shortcut")
         sites.wait_for()
         self.page.locator(".captcha-shortcut").wait_for()
-        self.assertEqual(sites.get_attribute("href"), "/hostnames")
+        self.assertEqual(sites.get_attribute("href"), "/sites")
         self.assertEqual(sites.get_attribute("title"), "Sitios que requieren atención")
         self.assertEqual(sites.locator(".nav-count").inner_text(), "12")
         self.assertLessEqual(self.page.locator(".app-bar").bounding_box()["height"], 64)
@@ -326,7 +650,7 @@ class EditorBrowserTests(unittest.TestCase):
         menu = self.page.locator(".menu-toggle")
         self.assertTrue(self.page.locator("#queue-empty").is_visible())
         menu.click()
-        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 6)
+        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 7)
         self.page.keyboard.press("Escape")
         self.assertTrue(self.page.locator(".primary-nav").is_hidden())
         self.assertTrue(menu.evaluate("(el) => el === document.activeElement"))
@@ -827,6 +1151,35 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.locator("#wizard-steps [data-step=feed] button").click()
         self.page.locator("#cat-3000").check()
         self.assertEqual(self.review()["search"]["categories"], [2000, 3000])
+
+    def test_a_refused_built_in_save_keeps_its_values_and_translation(self):
+        with (
+            patch("quasarr.storage.setup.site_editor.Config") as config,
+            patch("quasarr.storage.template_overrides.load_overrides", return_value={}),
+        ):
+            config.return_value.get.return_value = "demo.invalid"
+            self.html = custom_source_wizard_page(builtin=get_template_keys()[0])
+        pattern = '"{domain}" does not contain both letters of "{shorthand}"'
+        self.page.route(
+            "**/api/sites/*/template",
+            lambda route: route.fulfill(
+                json={
+                    "success": False,
+                    "error": pattern,
+                    "error_args": {"domain": "x.invalid", "shorthand": "ab"},
+                }
+            ),
+        )
+        self.page.goto("https://ui.invalid/")
+        self.review()
+        self.page.locator("#save").click()
+        catalog = json.loads(Path("quasarr/web/static/i18n/es.json").read_text("utf-8"))
+        text = (
+            catalog[pattern]
+            .replace("{domain}", "x.invalid")
+            .replace("{shorthand}", "ab")
+        )
+        expect(self.page.locator("#save-notes")).to_contain_text(text)
 
     def test_untouched_builtins_send_no_changes(self):
         with (

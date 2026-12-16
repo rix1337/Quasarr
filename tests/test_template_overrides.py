@@ -3,6 +3,7 @@
 import os
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -172,12 +173,56 @@ class OverrideTests(unittest.TestCase):
         self.assertNotIn("selectr", stored["list"]["title"])
         self.assertEqual(shipped["list"]["title"], stored["list"]["title"])
 
-    def test_removing_a_changed_site_resets_it_and_keeps_the_address(self):
+    def test_removing_a_changed_site_clears_the_address_and_keeps_the_changes(self):
         template_overrides.save_override("mb", {"flaresolverr": True})
         with patch.object(sites, "Config") as config:
             self.assertTrue(sites.remove_site("mb"))
-            config.return_value.save.assert_not_called()
-        self.assertFalse(templates.is_modified("mb"))
+            config.return_value.save.assert_called_once_with("mb", "")
+        self.assertTrue(templates.is_modified("mb"))
+
+
+class ConcurrentTemplateLoadTests(unittest.TestCase):
+    @staticmethod
+    def arrive(index):
+        time.sleep(0.03 * index)
+        return templates.get_templates()
+
+    def test_first_concurrent_requests_all_see_every_template(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        load = templates._load
+
+        def slow_load(key):
+            time.sleep(0.01)
+            return load(key)
+
+        with (
+            patch.object(templates, "_load", slow_load),
+            patch.dict(templates._shipped, clear=True),
+            patch.dict(
+                templates._state, {"revision": None, "templates": {}}, clear=False
+            ),
+        ):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                # later arrivals meet the set while the first one is still loading it
+                results = list(pool.map(self.arrive, range(8)))
+            sizes = [len(result) for result in results]
+        self.assertEqual({len(templates.get_template_keys())}, set(sizes))
+
+    def test_the_revision_is_published_after_the_templates_it_names(self):
+        order = []
+
+        class Recording(dict):
+            def __setitem__(self, key, value):
+                order.append(key)
+                super().__setitem__(key, value)
+
+        with patch.object(templates, "_state", Recording(templates._state)):
+            templates._state["revision"] = None
+            templates._state["templates"] = {}
+            order.clear()
+            templates.get_templates()
+        self.assertEqual(["templates", "modified", "revision"], order)
 
 
 if __name__ == "__main__":

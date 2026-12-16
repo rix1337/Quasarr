@@ -42,7 +42,7 @@
 .wizard-notes:empty { display: none; }
 .note { padding: .6rem .8rem; border-radius: .4rem; margin: .6rem 0; border: 1px solid var(--border-color); }
 .note.ok { background: var(--success-bg); border-color: var(--success-border); }
-.note.warn { background: #fff3cd; border-color: #ffe69c; color: #664d03; }
+.note.warn { background: color-mix(in srgb, var(--warn-color) 14%, transparent); border-color: var(--warn-color); color: var(--fg-color); }
 .note.error { background: var(--error-bg); border-color: var(--error-border); }
 .note.busy { color: var(--text-muted); display: flex; align-items: center; gap: .5rem; }
 .note.busy::before { content: ""; flex: 0 0 auto; width: .9rem; height: .9rem; border-radius: 50%;

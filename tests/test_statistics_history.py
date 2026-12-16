@@ -82,6 +82,23 @@ class StatsHistoryTests(unittest.TestCase):
         self.assertEqual(history["issues"][0], 0)
         self.assertEqual(history["hosts"], [None] * HISTORY_DAYS)
 
+    def test_configured_sites_are_carried_forward_from_their_snapshot(self):
+        helper, rows = self.make_helper()
+        for offset, names in ((5, ("xx",)), (2, ("xx", "yy"))):
+            day = (date.today() - timedelta(days=offset)).isoformat()
+            rows[f"hostkeys:{day}:_"] = "1"
+            for name in names:
+                rows[f"hostkeys:{day}:{name}"] = "1"
+        with patch("quasarr.providers.statistics.record_configured_hostnames"):
+            configured = helper.get_history()["configured"]
+
+        # before the first keyed snapshot nothing is known
+        self.assertEqual([None] * (HISTORY_DAYS - 6), configured[: HISTORY_DAYS - 6])
+        self.assertEqual(["XX"], configured[HISTORY_DAYS - 6])
+        self.assertEqual(["XX"], configured[HISTORY_DAYS - 4])
+        self.assertEqual(["XX", "YY"], configured[HISTORY_DAYS - 3])
+        self.assertEqual(["XX", "YY"], configured[-1])
+
     def test_timeouts_are_counted_apart_from_errors(self):
         helper, rows = self.make_helper()
         today = date.today().isoformat()
