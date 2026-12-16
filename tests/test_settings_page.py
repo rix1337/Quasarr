@@ -406,6 +406,28 @@ class SettingsPageTests(unittest.TestCase):
         )
         self.assertIn('<a href="/settings">', body)
 
+    def test_the_navigation_offers_help(self):
+        _, body = self.call("/")
+        self.assertIn('<a href="/help">', body)
+        self.assertNotIn('<a href="/help" aria-current="page">', body)
+        _, body = self.call("/help")
+        self.assertIn('<a href="/help" aria-current="page">', body)
+
+    def test_the_overview_puts_pages_without_a_status_under_the_tiles(self):
+        _, body = self.call("/")
+        main = body.split("<main", 1)[1].split("</main>", 1)[0]
+        for slug in ("statistics", "categories", "settings"):
+            self.assertNotIn(f'id="tile-{slug}"', main)
+        tiles = main.split('id="tiles"', 1)[1]
+        after_tiles = tiles.split('class="group-list"', 1)[1]
+        for row, href in (
+            ("row-statistics", "/statistics"),
+            ("row-categories", "/categories"),
+            ("row-settings", "/settings"),
+            ("help-row", "/help"),
+        ):
+            self.assertRegex(after_tiles, rf'<a class="row" id="{row}" href="{href}"')
+
     def test_the_overview_is_a_dashboard_without_settings_forms(self):
         self.values["started_at"] = 1_700_000_000
         self.values["last_checked_version"] = "v.99.0.0"

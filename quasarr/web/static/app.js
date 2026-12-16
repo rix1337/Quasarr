@@ -122,3 +122,20 @@ function showCountdown(label, seconds, complete) {
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     refresh();
 })();
+
+// iOS keeps the layout viewport under the keyboard, so a fixed bottom sheet would sit
+// behind it. Expose the keyboard inset and the visible height to CSS from the visual viewport.
+(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const sync = () => {
+        const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+        root.style.setProperty('--keyboard-inset', keyboard + 'px');
+        root.style.setProperty('--viewport-height', viewport.height + 'px');
+    };
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    sync();
+})();
