@@ -120,43 +120,37 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
-        _tile(
-            "statistics",
-            "Statistics",
-            None,
-            line("Downloads, CAPTCHAs and sites"),
-            "/statistics",
-        ),
-        _tile(
-            "categories",
-            "Categories",
-            None,
-            line("Download and search categories"),
-            "/categories",
-        ),
         service("flaresolverr", "FlareSolverr"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
-        _tile("settings", "Settings", None, line("Configure Quasarr"), "/settings"),
     ]
     config = {
         "issue_count": needs,
         "anchors": LEGACY_ANCHORS,
     }
-    help_group = group(
+    link_group = group(
         [
+            '<a class="row" id="row-statistics" href="/statistics">'
+            '<span class="row-label" data-ui>Statistics</span>'
+            '<span class="row-go" aria-hidden="true">›</span></a>',
+            '<a class="row" id="row-categories" href="/categories">'
+            '<span class="row-label" data-ui>Categories</span>'
+            '<span class="row-go" aria-hidden="true">›</span></a>',
+            '<a class="row" id="row-settings" href="/settings">'
+            '<span class="row-label" data-ui>Settings</span>'
+            '<span class="row-go" aria-hidden="true">›</span></a>',
             '<a class="row" id="help-row" href="/help">'
             '<span class="row-label" data-ui>Setup Instructions & Documentation</span>'
-            '<span class="row-go" aria-hidden="true">›</span></a>'
+            '<span class="row-go" aria-hidden="true">›</span></a>',
         ],
         css="help-group",
     )
     info = f"""
     <h2 class="overview">Overview</h2>
     <div class="dash"><div class="tiles" id="tiles">{"".join(tiles)}
-    </div></div>
-
-    {help_group}
+    </div>
+    {link_group}
+    </div>
 
     <link rel="stylesheet" href="/static/dashboard.css">
     <script type="application/json" id="settings-config">{json_for_script(config)}</script>

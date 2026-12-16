@@ -79,6 +79,7 @@ def header(path=None):
         ("/sites", "sites", "Sites"),
         ("/categories", "categories", "Categories"),
         ("/settings", "settings", "Settings"),
+        ("/help", "info", "Help"),
     ]:
         active = ' aria-current="page"' if path == address else ""
         badge = ""

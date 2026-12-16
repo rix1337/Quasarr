@@ -650,7 +650,7 @@ class EditorBrowserTests(unittest.TestCase):
         menu = self.page.locator(".menu-toggle")
         self.assertTrue(self.page.locator("#queue-empty").is_visible())
         menu.click()
-        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 7)
+        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 8)
         self.page.keyboard.press("Escape")
         self.assertTrue(self.page.locator(".primary-nav").is_hidden())
         self.assertTrue(menu.evaluate("(el) => el === document.activeElement"))

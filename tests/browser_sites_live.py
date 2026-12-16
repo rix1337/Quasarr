@@ -317,7 +317,7 @@ class SitesLiveTests(unittest.TestCase):
         self.open("/sites")
         card = self.page.locator("#need-DL")
         expect(card).to_contain_text("Login missing")
-        card.locator("input[autocomplete=username]").fill("synthetic-user")
+        card.locator("input[type=text]").fill("synthetic-user")
         card.locator("input[type=password]").fill("synthetic-password")
         card.locator("button[type=submit]").click()
         self.eventually(
@@ -337,7 +337,7 @@ class SitesLiveTests(unittest.TestCase):
         self.open("/sites")
         with patch.object(dl_session, "create_and_persist_session", return_value=False):
             card = self.page.locator("#need-DL")
-            card.locator("input[autocomplete=username]").fill("synthetic-user")
+            card.locator("input[type=text]").fill("synthetic-user")
             card.locator("input[type=password]").fill("wrong")
             card.locator("button[type=submit]").click()
             expect(card.locator(".form-note").first).to_contain_text(
@@ -507,8 +507,8 @@ class SitesLiveTests(unittest.TestCase):
         expect(card).to_be_visible()
         # the setup checklist links to a site's login card by its key in any case
         self.open("/#login-dl")
-        expect(card.locator("input[autocomplete=username]")).to_be_focused()
-        card.locator("input[autocomplete=username]").fill("synthetic-user")
+        expect(card.locator("input[type=text]")).to_be_focused()
+        card.locator("input[type=text]").fill("synthetic-user")
         card.locator("input[type=password]").fill("synthetic-password")
         card.locator("button[type=submit]").click()
         self.eventually(lambda: Config("DL").get("user") == "synthetic-user", "login")
@@ -704,7 +704,7 @@ class SitesLiveTests(unittest.TestCase):
         self.add_site("dl", "dl.invalid")
         self.start()
         self.open("/sites/dl#login")
-        field = self.page.locator("#login-form input[autocomplete=username]")
+        field = self.page.locator("#login-form input[type=text]")
         expect(field).to_be_focused()
         self.assertFalse(self.page.url.endswith("#login"))
         field.fill("synthetic-user")
@@ -836,7 +836,7 @@ class SitesLiveTests(unittest.TestCase):
         self.start()
         self.open("/sites")
         card = self.page.locator("#need-DL")
-        card.locator("input[autocomplete=username]").fill("synthetic-user")
+        card.locator("input[type=text]").fill("synthetic-user")
         card.locator("input[type=password]").fill("wrong")
         slow = lambda *_: (time.sleep(1.5), False)[1]  # noqa: E731
         with patch.object(dl_session, "create_and_persist_session", side_effect=slow):
@@ -1185,7 +1185,7 @@ class SitesLiveTests(unittest.TestCase):
         self.add_site("dl", "dl.invalid")
         self.start()
         self.open("/sites")
-        field = self.page.locator("#need-DL input[autocomplete=username]")
+        field = self.page.locator("#need-DL input[type=text]")
         label = self.page.locator("#need-DL .field-label").first
         self.page.select_option("#ui-language", "de")
         expect(label).to_have_text(de["Username"])
@@ -1632,7 +1632,7 @@ class SitesLiveTests(unittest.TestCase):
         self.start()
         self.open("/sites/dl")
         form = self.page.locator("#login-form")
-        form.locator("input[autocomplete=username]").fill("synthetic-user")
+        form.locator("input[type=text]").fill("synthetic-user")
         form.locator("input[type=password]").fill("synthetic-password")
         form.locator("button[type=submit]").click()
         self.eventually(
@@ -1672,7 +1672,7 @@ class SitesLiveTests(unittest.TestCase):
         self.add_site("dl", "dl.invalid")
         self.start()
         self.open("/sites")
-        field = self.page.locator("#need-DL input[autocomplete=username]")
+        field = self.page.locator("#need-DL input[type=text]")
         field.fill("abcdef")
         field.evaluate("n => n.setSelectionRange(2, 2)")
         self.redraw()
