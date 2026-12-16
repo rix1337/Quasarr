@@ -267,7 +267,7 @@ def _record_sites():
 def parse_hostname_list(text):
     """Hostnames from pasted text: one per line or separated by spaces/commas.
 
-    Community lists write ``xx = hostname``; such a line names its site.
+    A line of the form ``xx = hostname`` names its site.
     Named lines need no network check, so only unnamed ones are capped tightly.
     """
     return _read_hostname_list(text)[0]

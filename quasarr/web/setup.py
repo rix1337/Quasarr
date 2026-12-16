@@ -41,11 +41,11 @@ def device_page():
 
     <p>Start JDownloader and connect it to My JDownloader.</p>
 
-    <form id="verifyForm" action="/api/verify_jdownloader" method="post">
+    <form id="verifyForm" action="/api/verify_jdownloader" method="post" autocomplete="off">
         <label for="user">E-Mail</label>
         <input type="text" id="user" name="user" placeholder="user@example.org" autocorrect="off"><br>
         <label for="pass">Password</label>
-        <input type="password" id="pass" name="pass" placeholder="Password"><br>
+        <input type="password" id="pass" name="pass" placeholder="Password" autocomplete="new-password"><br>
         {
         render_button(
             "Verify Credentials",
@@ -60,7 +60,7 @@ def device_page():
 
     <p>Quasarr applies its JDownloader settings on startup.</p>
 
-    <form action="/api/store_jdownloader" method="post" id="deviceForm" hidden data-setup>
+    <form action="/api/store_jdownloader" method="post" id="deviceForm" autocomplete="off" hidden data-setup>
         <input type="hidden" id="hiddenUser" name="user">
         <input type="hidden" id="hiddenPass" name="pass">
         <label for="device">JDownloader</label>
@@ -99,12 +99,12 @@ def credentials_page(shorthand, domain, is_missing_flaresolverr):
     <input type="text" id="user" name="user" placeholder="User" autocorrect="off" {disabled_attr}><br>
 
     <label for="password">Password</label>
-    <input type="password" id="password" name="password" placeholder="Password" {disabled_attr}><br>
+    <input type="password" id="password" name="password" placeholder="Password" autocomplete="new-password" {disabled_attr}><br>
     """
 
     form_html = f"""
     {flaresolverr_section}
-    <form id="credentialsForm" action="/api/credentials/{escape(shorthand)}" method="post" data-setup>
+    <form id="credentialsForm" action="/api/credentials/{escape(shorthand)}" method="post" autocomplete="off" data-setup>
         {credentials_inputs}
         <div class="button-row">
             {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
@@ -201,11 +201,11 @@ def arr_settings_form(client, required_sites, current_url, current_api_key):
     <p>{instructions}</p>
     <p>Required by: <span translate="no">{escape(site_list)}</span></p>
 
-    <form action="/api/{client.lower()}/save" method="post" data-setup>
+    <form action="/api/{client.lower()}/save" method="post" autocomplete="off" data-setup>
         <label for="url">{client} URL</label>
         <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:{port}" value="{escape(str(current_url))}" required><br>
         <label for="api_key">{client} API Key</label>
-        <input type="password" id="api_key" name="api_key" placeholder="{client} API key" value="{escape(str(current_api_key))}" required><br>
+        <input type="password" id="api_key" name="api_key" placeholder="{client} API key" value="{escape(str(current_api_key))}" autocomplete="new-password" required><br>
         <div class="button-row">
             {render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})}
         </div>

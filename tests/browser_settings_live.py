@@ -258,7 +258,7 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page.locator("#quasarr-uptime")).to_contain_text("Gestartet")
         docs = self.page.locator("#help-row")
         expect(docs).to_be_visible()
-        expect(docs).to_have_attribute("href", re.compile("#getting-started$"))
+        expect(docs).to_have_attribute("href", "/help")
         self.assertEqual(
             "a.row", docs.evaluate("n => n.tagName.toLowerCase() + '.' + n.className")
         )

@@ -290,3 +290,10 @@ footer a:hover {
     gap: 0.5rem;
     justify-content: flex-end;
 }
+/* A phone opens the modal at the top, not centred partway down the screen. */
+@media (max-width: 600px) {
+    .status-modal {
+        margin-top: max(env(safe-area-inset-top), 12px);
+        margin-bottom: auto;
+    }
+}

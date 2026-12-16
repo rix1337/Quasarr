@@ -32,11 +32,11 @@ _WIZARD_HTML = """
     <p class="hint" id="site-hint">You maintain custom sites. This editor supports pages that work without signing in.</p>
     <label for="w-hostname">Site address</label>
     <input id="w-hostname" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://example.invalid/movies">
-    <p class="hint">Paste the listing address or enter the hostname. Leave out private links and sign-in details.</p>
+    <p class="hint">Paste the listing address or enter the site's address. Leave out private links and sign-in details.</p>
     <details id="site-options"><summary>Name and release language</summary>
     <label for="w-name">Name</label>
     <input id="w-name" maxlength="60" autocomplete="off" placeholder="My site">
-    <p class="hint">Only shown inside Quasarr. Filled in from the hostname until you change it.</p>
+    <p class="hint">Only shown inside Quasarr. Filled in from the address until you change it.</p>
     <label for="w-language">Language of its releases</label>
     <select id="w-language">
       <option value="en">English</option>
@@ -59,18 +59,18 @@ _WIZARD_HTML = """
     </details>
     <div id="w-urls-box" hidden>
       <h4>Addresses</h4>
-      <p class="hint">The pages and API addresses this site requests. {host} stands for its hostname;
+      <p class="hint">The pages and API addresses this site requests. {host} stands for its address;
         other words in braces are filled in when Quasarr requests them.</p>
       <div id="w-urls"></div>
     </div>
     <!-- set when the site shows a browser check, never by hand -->
     <input type="checkbox" id="w-flaresolverr" hidden>
     <div class="button-row left">
-      <button type="button" class="btn-secondary" id="import-open">Import a template someone shared</button>
+      <button type="button" class="btn-secondary" id="import-open">Import a reader someone shared</button>
     </div>
     <div id="import-box" hidden>
-      <p class="hint">Paste the template as JSON or the template file a share produced. You test every step before you save.</p>
-      <textarea id="w-import" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Template"
+      <p class="hint">Paste the reader as JSON or the reader file a share produced. You test every step before you save.</p>
+      <textarea id="w-import" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Reader"
         placeholder="{&quot;name&quot;: …}"></textarea>
       <div class="wizard-notes" id="import-notes" aria-live="polite"></div>
     </div>
@@ -207,7 +207,7 @@ _WIZARD_HTML = """
       <summary>The links only appear in a browser, after a CAPTCHA or a click</summary>
       <p>Quasarr can hand each release page to a userscript you write. When your app grabs a release, the CAPTCHA page
         opens it in your browser, and your script sends the links back.</p>
-      <p><strong>This needs your own JavaScript.</strong> The template connects the page to Quasarr. You write the code that finds the links. The script never updates itself.</p>
+      <p><strong>This needs your own JavaScript.</strong> The reader connects the page to Quasarr. You write the code that finds the links. The script never updates itself.</p>
       <ol>
         <li><a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">Install Tampermonkey</a></li>
         <li><a href="/captcha/custom.user.js" target="_blank" rel="noopener noreferrer">Install the userscript template</a></li>
@@ -224,14 +224,14 @@ _WIZARD_HTML = """
     <p class="wizard-lead">Review your site before saving</p>
     <dl class="summary" id="summary"></dl>
     <div class="wizard-notes" id="save-notes" aria-live="polite"></div>
-    <details class="wizard-more"><summary>Advanced template and export</summary>
+    <details class="wizard-more"><summary>Advanced reader and export</summary>
     <dl class="summary" id="technical-summary"></dl>
-    <p class="hint" id="template-hint">The exported template leaves out your site address. Apply any edits before saving.</p>
-    <textarea id="w-template" rows="14" spellcheck="false" aria-label="Template"></textarea>
+    <p class="hint" id="template-hint">The exported reader leaves out your site address. Apply any edits before saving.</p>
+    <textarea id="w-template" rows="14" spellcheck="false" aria-label="Reader"></textarea>
     <div class="wizard-notes" id="template-notes" aria-live="polite"></div>
     <div class="button-row left">
       <button type="button" class="btn-secondary" id="template-apply">Apply to the steps</button>
-      <button type="button" class="btn-secondary" id="template-export">Export template</button>
+      <button type="button" class="btn-secondary" id="template-export">Export reader</button>
     </div>
     </details>
     <div class="button-row">

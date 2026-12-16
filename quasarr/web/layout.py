@@ -39,7 +39,7 @@ def render_layout(
     head = f"""
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
         <title>Quasarr</title>
         <link rel="icon" href="{images.favicon}" type="image/webp">
         <link rel="stylesheet" href="/static/base.css">

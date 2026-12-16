@@ -120,9 +120,24 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
+        _tile(
+            "statistics",
+            "Statistics",
+            None,
+            line("Downloads, CAPTCHAs and sites"),
+            "/statistics",
+        ),
+        _tile(
+            "categories",
+            "Categories",
+            None,
+            line("Download and search categories"),
+            "/categories",
+        ),
         service("flaresolverr", "FlareSolverr"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
+        _tile("settings", "Settings", None, line("Configure Quasarr"), "/settings"),
     ]
     config = {
         "issue_count": needs,
@@ -130,8 +145,7 @@ def render_overview(*, ctx, pending, logout):
     }
     help_group = group(
         [
-            '<a class="row" id="help-row" target="_blank" rel="noopener noreferrer"'
-            ' href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#getting-started">'
+            '<a class="row" id="help-row" href="/help">'
             '<span class="row-label" data-ui>Setup Instructions & Documentation</span>'
             '<span class="row-go" aria-hidden="true">›</span></a>'
         ],
