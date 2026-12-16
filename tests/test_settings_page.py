@@ -216,7 +216,7 @@ class SettingsPageTests(unittest.TestCase):
         # names, versions and values the page shows as they are
         verbatim = {
             "FlareSolverr",
-            "flaresolverr-next",
+            "QuasarrCompanion",
             "Discord",
             "Telegram",
             "Pushover",

@@ -94,13 +94,13 @@ def build_notification_message(
         if isinstance(details, dict) and details.get("method") == "manual":
             description = "CAPTCHA solved manually!"
         else:
-            description = "CAPTCHA solved by SponsorsHelper!"
+            description = "CAPTCHA solved by QuasarrCompanion!"
             entries.extend(_build_solved_entries(details))
     elif notification_type == NotificationType.FAILED:
         description = "Package marked as failed."
     elif notification_type == NotificationType.DISABLED:
         description = (
-            "SponsorsHelper failed to solve the CAPTCHA! "
+            "QuasarrCompanion failed to solve the CAPTCHA! "
             "Please solve it manually to proceed."
         )
     elif notification_type == NotificationType.CAPTCHA:
@@ -117,7 +117,7 @@ def build_notification_message(
         if not shared_state.values.get("helper_active"):
             entries.append(
                 NotificationLinkEntry(
-                    title="SponsorsHelper",
+                    title="QuasarrCompanion",
                     text="Sponsors get automated CAPTCHA solutions!",
                     url=SPONSORS_HELPER_URL,
                 )

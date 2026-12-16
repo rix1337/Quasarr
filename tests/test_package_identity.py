@@ -64,7 +64,9 @@ class PackageIdentityTests(unittest.TestCase):
         shared_state.run_device_request.return_value = packages
         source = WxSource()
 
-        def process(_state, source_result, _title, _password, package_id, *_args):
+        def process(
+            _state, source_result, _title, _password, package_id, *_args, **_kwargs
+        ):
             if source_result.get("terminal"):
                 failed_db.store(package_id, "failed")
                 return {"success": True, "failed": True}

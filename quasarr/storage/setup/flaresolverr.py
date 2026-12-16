@@ -26,7 +26,7 @@ from quasarr.web.setup import flaresolverr_form
 
 
 def save_flaresolverr_url(shared_state, is_setup=False):
-    """Save flaresolverr-next URL from web UI."""
+    """Save QuasarrCompanion URL from web UI."""
     url = request.forms.getunicode("url", "").strip()
     config = Config("FlareSolverr")
 
@@ -34,19 +34,19 @@ def save_flaresolverr_url(shared_state, is_setup=False):
         config.save("url", "")
         DataBase("skip_flaresolverr").update_store("skipped", "true")
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
-        info(translate("flaresolverr-next URL cleared and setup skipped"))
+        info(translate("QuasarrCompanion URL cleared and setup skipped"))
 
         if is_setup:
             web_server.finish_setup_step()
 
-        return render_reconnect_success("FlareSolverr URL cleared.")
+        return render_reconnect_success("QuasarrCompanion URL cleared.")
 
     if not url.startswith("http://") and not url.startswith("https://"):
         url = "http://" + url
 
     if not re.search(r"/v\d+$", url):
         return render_fail(
-            "FlareSolverr URL must end with /v1 (or similar version path)."
+            "QuasarrCompanion URL must end with /v1 (or similar version path)."
         )
 
     if check_flaresolverr(shared_state, url):
@@ -55,21 +55,21 @@ def save_flaresolverr_url(shared_state, is_setup=False):
 
         info(
             translate(
-                'flaresolverr-next connection successful. Using User-Agent: "{user_agent}"',
+                'QuasarrCompanion connection successful. Using User-Agent: "{user_agent}"',
                 user_agent=shared_state.values["user_agent"],
             )
         )
-        info(translate('flaresolverr-next URL configured: "{url}"', url=url))
+        info(translate('QuasarrCompanion URL configured: "{url}"', url=url))
 
         if is_setup:
             web_server.finish_setup_step()
 
-        return render_reconnect_success("FlareSolverr URL saved successfully!")
-    return render_fail("Could not reach FlareSolverr!")
+        return render_reconnect_success("QuasarrCompanion URL saved successfully!")
+    return render_fail("Could not reach QuasarrCompanion!")
 
 
 def get_flaresolverr_status_data(shared_state):
-    """Return flaresolverr-next configuration status."""
+    """Return QuasarrCompanion configuration status."""
     response.content_type = "application/json"
     skip_db = DataBase("skip_flaresolverr")
     is_skipped = bool(skip_db.retrieve("skipped"))
@@ -83,10 +83,10 @@ def get_flaresolverr_status_data(shared_state):
 
 
 def delete_skip_flaresolverr_preference():
-    """Clear skip flaresolverr-next preference."""
+    """Clear skip QuasarrCompanion preference."""
     response.content_type = "application/json"
     DataBase("skip_flaresolverr").delete("skipped")
-    info(translate("Skip flaresolverr-next preference cleared"))
+    info(translate("Skip QuasarrCompanion preference cleared"))
     return {"success": True}
 
 
@@ -106,21 +106,21 @@ def flaresolverr_config(shared_state):
     @app.get("/")
     def url_form():
         return render_form(
-            "Set FlareSolverr URL",
+            "Set QuasarrCompanion URL",
             flaresolverr_form_html(shared_state, is_setup=True),
         )
 
     @app.get("/skip-success")
     def skip_success():
         return render_reconnect_success(
-            "FlareSolverr setup skipped. Some sites (like AL) won't work. You can configure it later in the web UI."
+            "QuasarrCompanion setup skipped. Some sites (like AL) won't work. You can configure it later in the web UI."
         )
 
     @app.post("/api/flaresolverr/skip")
     def skip_flaresolverr():
         DataBase("skip_flaresolverr").update_store("skipped", "true")
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
-        info(translate("flaresolverr-next setup skipped by user choice"))
+        info(translate("QuasarrCompanion setup skipped by user choice"))
         web_server.finish_setup_step()
         return {"success": True}
 
@@ -130,13 +130,13 @@ def flaresolverr_config(shared_state):
 
     info(
         translate(
-            '"flaresolverr-next" URL is required for some sites (like AL). Starting web server for config at: "{external_address}".',
+            '"QuasarrCompanion" URL is required for some sites (like AL). Starting web server for config at: "{external_address}".',
             external_address=shared_state.values["external_address"],
         )
     )
     info(
         translate(
-            "Please enter your flaresolverr-next URL now, or skip to allow Quasarr to launch!"
+            "Please enter your QuasarrCompanion URL now, or skip to allow Quasarr to launch!"
         )
     )
     return web_server.serve_setup(app)

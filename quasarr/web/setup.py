@@ -78,9 +78,9 @@ def credentials_page(shorthand, domain, is_missing_flaresolverr):
     if is_missing_flaresolverr:
         flaresolverr_section = """
          <div class="setup-notice">
-            <h4>FlareSolverr Required</h4>
+            <h4>QuasarrCompanion Required</h4>
             <p>
-                Enter the FlareSolverr URL before you sign in to this site.
+                Enter the QuasarrCompanion URL before you sign in to this site.
             </p>
             <form action="/api/flaresolverr_inline" method="post" data-setup>
                 <div>
@@ -124,24 +124,24 @@ def flaresolverr_form(current_url, is_skipped, is_setup):
     if is_skipped and not is_setup:
         skip_indicator = """
         <div class="skip-indicator">
-            <span data-ui>FlareSolverr setup was skipped</span>
+            <span data-ui>QuasarrCompanion setup was skipped</span>
             <p>
-                Some sites require FlareSolverr.
+                Some sites require QuasarrCompanion.
             </p>
         </div>
         """
 
     form_content = f'''
     {skip_indicator}
-    <span data-ui><a href="https://github.com/rix1337/flaresolverr-next" target="_blank">flaresolverr-next</a>
+    <span data-ui><a href="https://github.com/rix1337/QuasarrCompanion" target="_blank">QuasarrCompanion</a>
     must be running and reachable to Quasarr for some sites to work.</span><br><br>
-    <label for="url">FlareSolverr URL</label>
+    <label for="url">QuasarrCompanion URL</label>
     <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" value="{escape(str(current_url))}"><br>
     '''
 
     buttons = render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})
     if is_setup:
-        buttons += ' <button type="button" class="btn-secondary" id="skipBtn" data-skip="Failed to skip FlareSolverr setup">Skip for now</button>'
+        buttons += ' <button type="button" class="btn-secondary" id="skipBtn" data-skip="Failed to skip QuasarrCompanion setup">Skip for now</button>'
 
     form_html = f"""
     <form action="/api/flaresolverr" method="post" data-setup>
