@@ -731,7 +731,6 @@
   "Settings › Download Clients › + › SABnzbd": "Settings › Download Clients › + › SABnzbd",
   "Settings › Indexers › + › Newznab": "Settings › Indexers › + › Newznab",
   "Setup": "Configuration",
-  "Setup Instructions & Documentation": "Configuration et documentation",
   "Setup needed": "Configuration requise",
   "Setup required": "À configurer",
   "Share": "Partager",
@@ -1114,7 +1113,6 @@
   "Generic Newznab Indexer": "indexeur Newznab générique",
   "Get your chat ID:": "Obtenir votre ID de chat :",
   "Get your user key:": "Obtenir votre clé utilisateur :",
-  "Getting started": "Premiers pas",
   "Help": "Aide",
   "If a crypter stops working for a while, switch it off under": "Si un service de protection des liens ne fonctionne plus pendant un temps, désactivez-le dans",
   "If it runs stable for you, please open a pull request with it, so the site becomes built-in for everyone.": "S’il fonctionne de façon stable chez vous, ouvrez une pull request pour qu’il devienne intégré pour tout le monde.",
@@ -1266,9 +1264,6 @@
   "Add the addresses of the sites you use under": "Collez les adresses des sites que vous utilisez dans l’interface web sous",
   "Address rules": "Règles pour les adresses",
   "Advanced reader and export": "Modifier et exporter le lecteur",
-  "Configure Quasarr": "Configurer Quasarr",
-  "Download and search categories": "Catégories de téléchargement et de recherche",
-  "Downloads, CAPTCHAs and sites": "Téléchargements, CAPTCHAs et sites",
   "Export reader": "Exporter le lecteur",
   "Import a reader someone shared": "Importer un lecteur partagé",
   "It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.": "Il s’ouvre dans le même éditeur que les sites que vous configurez vous-même, avec chaque étape testée avant l’enregistrement et son lecteur en JSON à la dernière étape. Les étapes qu’un site exécute dans le code propre à Quasarr ne peuvent pas être modifiées ; vous pouvez modifier les adresses que ce code demande.",
@@ -1309,5 +1304,8 @@
   "This reader uses built-in code. Use the original reader instead.": "Ce lecteur nécessite du code intégré. Utilisez le lecteur d’origine.",
   "You are editing {id}. To change its address, go to Sites. Restore the original reader before reporting a problem.": "Vous modifiez {id}. Pour changer l’adresse, ouvrez “Sites”. Rétablissez le lecteur d’origine avant de signaler un problème.",
   "excluded by the reader": "Exclu par le lecteur",
-  "or import a shared reader.": "ou importer un lecteur partagé."
+  "or import a shared reader.": "ou importer un lecteur partagé.",
+  "Read-only": "Lecture seule",
+  "Read-only here. Change the address under Sites.": "Lecture seule ici. Modifiez l’adresse dans “Sites”.",
+  "Read-only for a built-in site.": "Lecture seule pour un site intégré."
 }

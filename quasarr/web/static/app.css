@@ -122,13 +122,12 @@ body .app-bar:has(.primary-nav) { position: fixed; inset: 0 auto 0 0; width: 222
     text-decoration: none; font-size: .95rem; line-height: 1.25; border-radius: 8px; font-weight: 520; }
 .primary-nav a:hover { color: white; background: #204447; }
 .primary-nav a[aria-current] { color: var(--accent); background: #234a45; font-weight: 660; }
-.primary-nav a:nth-child(5) { margin-top: 20px; }
+.primary-nav a:nth-child(5), .primary-nav a:nth-child(8) { margin-top: 20px; }
 .primary-nav + .language { margin-top: auto; }
 .primary-nav + .language select { width: 100%; }
 .app-bar :focus-visible { outline-color: var(--accent); }
 body:has(.primary-nav) .outer { padding: clamp(24px, 4vw, 60px) clamp(20px, 4.5vw, 72px); }
 body:has(.primary-nav) .inner { background: transparent; padding: 0; border: 0; max-width: 1180px; }
-body:has(.primary-nav) .inner:has(.help) { max-width: 760px; }
 body:has(.primary-nav) .inner > h2, body:has(.primary-nav) .section-tools h2 { font-size: clamp(2rem,4vw,2.8rem); margin-bottom: 26px; }
 body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 /* Read-only values sit directly on the page. Only controls have a surface. */
@@ -188,7 +187,7 @@ body.login .outer { min-height: 60vh; }
     .menu-toggle[aria-expanded=true] .symbol:first-child,
     .menu-toggle[aria-expanded=false] ~ :is(.primary-nav, .language) { display: none; }
     .primary-nav { width: 100%; border-top: 1px solid #335054; padding: 10px 0; gap: 2px; }
-    .primary-nav a:nth-child(5) { margin: 0; }
+    .primary-nav a:nth-child(5), .primary-nav a:nth-child(8) { margin: 0; }
     .primary-nav + .language { margin: 0 0 8px; width: 100%; }
     body:has(.primary-nav) .outer { padding: 25px 16px; }
     .inner .category-list .category-item { flex-wrap: wrap; }
@@ -208,6 +207,10 @@ body.login .outer { min-height: 60vh; }
 
 body .app-bar { flex-shrink: 0; }
 body .inner { --btn-primary-bg: var(--primary); }
+/* Back to the parent page, at the top of a sub-page. */
+.crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; min-height: 44px; align-items: center; }
+.crumbs a { color: var(--link-color); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.crumbs a:hover { text-decoration: underline; }
 .inner .section-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .inner .section-tools :is(h2,h3) { margin: 0; }
 body:has(.primary-nav) .section-tools h2 { margin: 0; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }

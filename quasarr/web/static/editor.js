@@ -2325,10 +2325,21 @@
     $('search-discover').className = 'btn-secondary';
   }
   if (builtin) {
+    ['w-hostname', 'w-name', 'w-language'].forEach(function(id) {
+      var label = document.querySelector('label[for="' + id + '"]');
+      if (label && !label.querySelector('.read-only-badge')) {
+        label.appendChild(el('span', {className: 'read-only-badge', 'data-ui': ''}, ['Read-only']));
+      }
+    });
     ['w-hostname', 'w-name'].forEach(function(id) {
       $(id).readOnly = true;
       var hint = $(id).nextElementSibling;
-      if (hint && hint.classList.contains('hint')) hint.hidden = true;
+      if (hint && hint.classList.contains('hint')) {
+        hint.hidden = false;
+        setMessage(hint, id === 'w-hostname'
+          ? 'Read-only here. Change the address under Sites.'
+          : 'Read-only for a built-in site.');
+      }
     });
     $('w-language').disabled = true;
     $('site-hint').hidden = true;

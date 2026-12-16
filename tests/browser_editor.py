@@ -599,6 +599,14 @@ class EditorBrowserTests(unittest.TestCase):
             "https://ui.invalid/captcha?package_id=sample%20%26%20test"
         )
 
+    def test_the_editor_has_a_back_link_and_hidden_fields_stay_hidden(self):
+        self.pending = 0
+        self.render_fixture(custom_source_wizard_page)
+        crumb = self.page.locator(".crumb-up")
+        expect(crumb).to_be_visible()
+        expect(crumb).to_have_attribute("href", "/sites")
+        expect(self.page.locator("#w-flaresolverr")).to_be_hidden()
+
     def test_editor_explains_when_a_browser_check_needs_setup(self):
         self.pending = 0
         self.page.route(
@@ -650,7 +658,7 @@ class EditorBrowserTests(unittest.TestCase):
         menu = self.page.locator(".menu-toggle")
         self.assertTrue(self.page.locator("#queue-empty").is_visible())
         menu.click()
-        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 7)
+        self.assertEqual(self.page.locator(".primary-nav a:visible").count(), 8)
         self.page.keyboard.press("Escape")
         self.assertTrue(self.page.locator(".primary-nav").is_hidden())
         self.assertTrue(menu.evaluate("(el) => el === document.activeElement"))
@@ -1151,6 +1159,23 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.locator("#wizard-steps [data-step=feed] button").click()
         self.page.locator("#cat-3000").check()
         self.assertEqual(self.review()["search"]["categories"], [2000, 3000])
+
+    def test_a_built_in_editor_marks_locked_fields_read_only(self):
+        self.pending = 0
+        with (
+            patch("quasarr.storage.setup.site_editor.Config") as config,
+            patch("quasarr.storage.template_overrides.load_overrides", return_value={}),
+        ):
+            config.return_value.get.return_value = "demo.invalid"
+            self.html = custom_source_wizard_page(builtin=get_template_keys()[0])
+        self.page.goto("https://ui.invalid/")
+        self.page.locator("html[lang=es]").wait_for()
+        for field in ("w-hostname", "w-name", "w-language"):
+            expect(
+                self.page.locator(f"label[for='{field}'] .read-only-badge")
+            ).to_be_visible()
+        expect(self.page.locator("#w-hostname")).to_have_attribute("readonly", "")
+        expect(self.page.locator("#w-hostname + .hint")).to_contain_text("Solo lectura")
 
     def test_a_refused_built_in_save_keeps_its_values_and_translation(self):
         with (

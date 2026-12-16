@@ -122,3 +122,39 @@ function showCountdown(label, seconds, complete) {
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     refresh();
 })();
+
+// iOS keeps the layout viewport under the keyboard, so a fixed bottom sheet would sit
+// behind it. Expose the keyboard inset and the visible height to CSS from the visual viewport.
+(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const sync = () => {
+        const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+        root.style.setProperty('--keyboard-inset', keyboard + 'px');
+        root.style.setProperty('--viewport-height', viewport.height + 'px');
+    };
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    sync();
+})();
+
+// The top-left back link returns to the page the user came from when that is another
+// page of this app; the rendered href stays the fallback for direct visits.
+(() => {
+    const crumb = document.querySelector('.crumb-up');
+    if (!crumb || !document.referrer) return;
+    let from;
+    try { from = new URL(document.referrer); } catch (e) { return; }
+    if (from.origin !== location.origin) return;
+    const here = location.pathname + location.search;
+    if (from.pathname + from.search === here) return;
+    let fallback;
+    try { fallback = new URL(crumb.getAttribute('href') || '/', location.href); } catch (e) { return; }
+    // keep a fallback that points at the same page (it may carry its filters or hash)
+    if (from.pathname + from.search === fallback.pathname + fallback.search) return;
+    crumb.setAttribute('href', from.pathname + from.search + from.hash);
+    const label = crumb.querySelector('[data-ui]');
+    if (label && typeof window.setMessage === 'function') window.setMessage(label, 'Back');
+})();

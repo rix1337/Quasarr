@@ -9,34 +9,9 @@ from quasarr.providers.html_templates import render_centered_html
 def render_help():
     return render_centered_html("""
 <link rel="stylesheet" href="/static/dashboard.css">
-<style>
-.help { line-height: 1.65; }
-.help .page-title { margin: 0 0 1.2rem; }
-.help h3 { margin: 2rem 0 .75rem; font-size: clamp(1.3rem, 2.6vw, 1.65rem); line-height: 1.2; letter-spacing: -.03em; font-weight: 720; }
-.help h4 { margin: 1.5rem 0 .6rem; font-size: 1.12rem; letter-spacing: -.015em; font-weight: 680; }
-.help p { margin: .65rem 0; max-width: 68ch; }
-.help ol, .help ul { margin: .65rem 0; padding-inline-start: 1.4rem; max-width: 68ch; }
-.help li { margin: .35rem 0; }
-.help a { color: var(--link-color); }
-.help code { background: var(--code-bg); padding: .12em .35em; border-radius: 5px; font-size: .9em; overflow-wrap: anywhere; }
-.help pre { background: var(--code-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: .8rem 0; }
-.help pre code { background: none; padding: 0; font-size: .86rem; white-space: pre; }
-.help blockquote { margin: .85rem 0; padding: 10px 14px; border-inline-start: 3px solid var(--card-border); background: var(--card-bg); border-radius: 0 10px 10px 0; max-width: 68ch; }
-.help blockquote > :first-child { margin-top: 0; }
-.help blockquote > :last-child { margin-bottom: 0; }
-.help details { border: 1px solid var(--card-border); border-radius: 10px; padding: 0 16px; margin: 1rem 0; background: var(--card-bg); max-width: 68ch; }
-.help details > summary { cursor: pointer; padding: 12px 0; color: var(--link-color); font-weight: 620; }
-.help details[open] > summary { border-bottom: 1px solid var(--card-border); margin-bottom: 12px; }
-.help details > :last-child { margin-bottom: 16px; }
-.help table { width: 100%; border-collapse: collapse; margin: .85rem 0; font-size: .94rem; }
-.help th, .help td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--card-border); }
-.help th { font-weight: 660; }
-</style>
-<div class="dash help">
-  <nav class="crumbs" aria-label="Help"><a href="/" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Overview</span></a></nav>
-  <header class="page-head">
-    <h2 class="page-title" data-ui>Getting started</h2>
-  </header>
+<link rel="stylesheet" href="/static/help.css">
+<div class="dash groups help">
+  <h2 class="dash-title" data-ui>Help</h2>
 
   <ol>
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>.</li>

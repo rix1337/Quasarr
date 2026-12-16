@@ -39,7 +39,7 @@ WORDS = {
     "login-form", "global-modal-buttons",
     "global-modal-content", "plan-host",
     "problem-text", "inline-form address-form", "inline-form login-form",
-    "link-button switch-site", "current-password", "submit", "summary", "apply", "add", "box", "plan", "hint",
+    "link-button switch-site", "current-password", "new-password", "submit", "summary", "apply", "add", "box", "plan", "hint",
     "object", "nav", "next", "prev", "number", "sites-hash", "title", "quasarr-import-text", "tabpanel", "catalog", "btn-primary submit", "primary", "TEMPLATE", "key-link", "plan-single", "sites-import-left", "null", "pointercancel", "pointerdown", "pointermove", "pointerup", "sites-refocus-remove", "sites-removed",
     "sites-live", ":test:", ":row:",
 }  # fmt: skip
