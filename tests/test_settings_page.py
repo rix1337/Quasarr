@@ -124,8 +124,8 @@ class SettingsPageTests(unittest.TestCase):
                 inside = re.search(rf'<form id="{form}".*?</form>', body, re.S)[0]
                 self.assertRegex(inside, rf'<button type="submit"[^>]*id="{button}"')
         _, jd = self.call("/settings/jdownloader")
-        self.assertIn('autocomplete="username"', jd)
-        self.assertIn('autocomplete="current-password"', jd)
+        self.assertIn('autocomplete="off"', jd)
+        self.assertIn('autocomplete="new-password"', jd)
         _, notifications = self.call("/settings/notifications")
         for provider in ("discord", "telegram", "pushover"):
             panel = re.search(

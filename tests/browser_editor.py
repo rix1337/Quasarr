@@ -135,7 +135,7 @@ class EditorBrowserTests(unittest.TestCase):
         )
         # the Share row sits in the Setup group of a custom site
         self.page.get_by_role("button", name="Compartir").click()
-        self.page.get_by_role("button", name="Seleccionar plantilla").click()
+        self.page.get_by_role("button", name="Seleccionar lector").click()
         self.assertEqual(
             self.page.evaluate("getSelection().toString()"), "Sample <template>"
         )

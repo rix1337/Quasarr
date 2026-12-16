@@ -115,7 +115,7 @@ def render_sites(config):
       <section class="group" id="links-group">
         <div class="group-list">
           <a class="row" href="/sources/custom"><span class="row-label"><span data-ui>Site not supported?</span> <span data-ui>Teach Quasarr to read it</span></span><span class="row-go" aria-hidden="true">›</span></a>
-          <a class="row" href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#adding-sites" rel="noopener noreferrer" target="_blank"><span class="row-label" data-ui>How adding sites works</span><span class="row-go" aria-hidden="true">›</span></a>
+          <a class="row" href="/help#adding-sites"><span class="row-label" data-ui>How adding sites works</span><span class="row-go" aria-hidden="true">›</span></a>
         </div>
       </section>
       {footer}
