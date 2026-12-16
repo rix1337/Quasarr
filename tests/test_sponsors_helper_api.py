@@ -13,7 +13,7 @@ from quasarr.api.sponsors_helper import (
 )
 
 
-class SponsorsHelperApiTests(unittest.TestCase):
+class QuasarrCompanionApiTests(unittest.TestCase):
     @staticmethod
     def _filecrypt_package():
         return {
@@ -341,9 +341,9 @@ class SponsorsHelperApiTests(unittest.TestCase):
                     result = route.callback()
 
                 reason = (
-                    "SponsorsHelper returned no final download links."
+                    "QuasarrCompanion returned no final download links."
                     if isinstance(urls, list)
-                    else "SponsorsHelper returned an invalid download payload."
+                    else "QuasarrCompanion returned an invalid download payload."
                 )
                 self.assertEqual(
                     {
@@ -477,6 +477,53 @@ class SponsorsHelperApiTests(unittest.TestCase):
             route.callback()
 
         self.assertEqual(400, context.exception.status_code)
+
+    def test_to_decrypt_route_forwards_stored_source(self):
+        app = Bottle()
+        setup_sponsors_helper_routes(app)
+        route = next(
+            route
+            for route in app.routes
+            if route.rule == "/sponsors_helper/api/to_decrypt/"
+        )
+        protected_db = mock.Mock()
+        protected_db.retrieve_all_titles.return_value = [
+            (
+                "pkg-al",
+                json.dumps(
+                    {
+                        "title": "Synthetic.AL.Release",
+                        "links": [["https://al.invalid/container/abc", "al"]],
+                        "password": "",
+                        "source": "al",
+                    }
+                ),
+            )
+        ]
+
+        with (
+            mock.patch("quasarr.api.sponsors_helper.shared_state.update"),
+            mock.patch(
+                "quasarr.api.sponsors_helper.shared_state.get_db",
+                return_value=protected_db,
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.request",
+                mock.Mock(json={"supported_urls": ["al."]}),
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.get_download_category_from_package_id",
+                return_value="movies",
+            ),
+            mock.patch(
+                "quasarr.api.sponsors_helper.get_download_category_mirrors",
+                return_value=[],
+            ),
+        ):
+            result = route.callback()
+
+        self.assertEqual("al", result["to_decrypt"]["source"])
+        self.assertEqual("Synthetic.AL.Release", result["to_decrypt"]["name"])
 
     def test_normalize_helper_supported_urls_deduplicates_and_lowercases(self):
         self.assertEqual(

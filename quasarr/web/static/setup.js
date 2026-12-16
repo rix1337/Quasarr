@@ -62,7 +62,7 @@
         form.onsubmit = event => {
             if (form.id === 'credentialsForm' && document.getElementById('fsSubmitBtn')) {
                 event.preventDefault();
-                showModal('FlareSolverr Required', 'You must configure FlareSolverr below or skip login for this site.');
+                showModal('QuasarrCompanion Required', 'You must configure QuasarrCompanion below or skip login for this site.');
                 return;
             }
             if (save.disabled) return event.preventDefault();

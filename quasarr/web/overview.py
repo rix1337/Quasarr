@@ -120,7 +120,7 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
-        service("flaresolverr", "FlareSolverr"),
+        service("flaresolverr", "QuasarrCompanion"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
     ]

@@ -15,28 +15,21 @@ services:
       - 'TZ=Europe/Berlin'
       # - 'QUASARR_LANGUAGE=auto'  # CLI and logs follow TZ. Override with en, de, fr or es.
 
-  # Optional (sponsor-only): automatic CAPTCHA solving / decryption helper
-  sponsorshelper:
-    container_name: 'SponsorsHelper'
-    image: 'ghcr.io/rix1337/sponsors-helper:latest'
+  # Optional (sponsor-only helper loop): CAPTCHA solving, decryption and embedded FlareSolverr API
+  quasarrcompanion:
+    container_name: 'QuasarrCompanion'
+    image: 'ghcr.io/rix1337/quasarr-companion:latest'
     restart: unless-stopped
     depends_on:
       - quasarr
-      - flaresolverr-next
+    ports:
+      - '8191:8191'
     volumes:
-      - '/path/to/sponsorshelper-config:/config'
+      - '/path/to/quasarr-companion-config:/config'
     environment:
       - 'QUASARR_URL=http://192.168.0.1:8080'
       - 'QUASARR_API_KEY=your_quasarr_api_key_here'
-      - 'FLARESOLVERR_URL=http://flaresolverr-next:8191/v1'
       - 'APIKEY_2CAPTCHA=your_2captcha_api_key_here'
-      - 'TZ=Europe/Berlin'
-
-  flaresolverr-next:
-    container_name: 'flaresolverr-next'
-    image: 'ghcr.io/rix1337/flaresolverr-next:latest'
-    restart: unless-stopped
-    environment:
       - 'TZ=Europe/Berlin'
 
   magazarr:

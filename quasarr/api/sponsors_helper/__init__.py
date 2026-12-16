@@ -37,7 +37,7 @@ def require_helper_active(func):
             if last_seen > 0 and time.time() - last_seen > 300:
                 warn(
                     translate(
-                        "SponsorsHelper last seen more than 5 minutes ago. Deactivating..."
+                        "QuasarrCompanion last seen more than 5 minutes ago. Deactivating..."
                     )
                 )
                 shared_state.update("helper_active", False)
@@ -274,7 +274,7 @@ def setup_sponsors_helper_routes(app):
     @app.get("/sponsors_helper/api/ping/")
     @require_api_key
     def ping_api():
-        """Health check endpoint for SponsorsHelper to verify connectivity."""
+        """Health check endpoint for QuasarrCompanion to verify connectivity."""
         return "pong"
 
     @app.get("/sponsors_helper/api/credentials/<hostname>/")
@@ -325,7 +325,7 @@ def setup_sponsors_helper_routes(app):
                 payload.get("supported_mirrors")
             )
 
-            # Issue #350: only hand SponsorsHelper packages where at least one URL
+            # Issue #350: only hand QuasarrCompanion packages where at least one URL
             # matches the helper's advertised support, and move that URL to the front.
             selected_package = select_helper_package(
                 protected, supported_url_patterns, supported_mirrors
@@ -352,6 +352,7 @@ def setup_sponsors_helper_routes(app):
                     "mirror": mirror,
                     "password": password,
                     "max_attempts": 3,
+                    "source": data.get("source"),
                 }
             }
         except HTTPResponse:
@@ -386,7 +387,7 @@ def setup_sponsors_helper_routes(app):
                 return mark_helper_package_failed(
                     package_id,
                     title,
-                    "SponsorsHelper returned an invalid download payload.",
+                    "QuasarrCompanion returned an invalid download payload.",
                     manual_fallback=True,
                 )
 
@@ -467,7 +468,7 @@ def setup_sponsors_helper_routes(app):
                 return mark_helper_package_failed(
                     package_id,
                     title,
-                    "SponsorsHelper returned no final download links.",
+                    "QuasarrCompanion returned no final download links.",
                     manual_fallback=True,
                 )
 
@@ -534,11 +535,11 @@ def setup_sponsors_helper_routes(app):
         try:
             data = request.json or {}
             package_id = data.get("package_id")
-            # SponsorsHelper might send 'name' or 'title'
+            # QuasarrCompanion might send 'name' or 'title'
             title = data.get("name") or data.get("title")
             reason = extract_failure_reason(
                 data,
-                default_reason="Too many failed attempts by SponsorsHelper",
+                default_reason="Too many failed attempts by QuasarrCompanion",
             )
 
             # 1. Try to find package in Protected DB if ID is missing but Title exists

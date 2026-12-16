@@ -1,7 +1,7 @@
 // Only Sites has login forms. During onboarding the settings pages are unavailable.
 function renderSiteRequirements(target, sites, onboarding) {
     const groups = [
-        ['FlareSolverr', 'Set up FlareSolverr', '/settings/flaresolverr#fsUrl'],
+        ['FlareSolverr', 'Set up QuasarrCompanion', '/settings/flaresolverr#fsUrl'],
         ['Radarr', 'Set up Radarr for movies', '/settings/radarr#radarrUrl'],
         ['Sonarr', 'Set up Sonarr for TV shows', '/settings/sonarr#sonarrUrl'],
         ['Radarr or Sonarr', 'Set up either Radarr or Sonarr', '/settings/radarr#radarrUrl'],

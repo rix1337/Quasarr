@@ -29,13 +29,13 @@ def render_centered_html(inner_content, footer_content=""):
         except Exception:
             api_key = ""
 
-    # Determine SponsorsHelper status
+    # Determine QuasarrCompanion status
     if shared_state.values.get("helper_active", False):
         last_seen = shared_state.values.get("helper_last_seen", 0)
         if time.time() - last_seen > 300:
             warn(
                 translate(
-                    "SponsorsHelper last seen more than 5 minutes ago. Deactivating..."
+                    "QuasarrCompanion last seen more than 5 minutes ago. Deactivating..."
                 )
             )
             shared_state.update("helper_active", False)

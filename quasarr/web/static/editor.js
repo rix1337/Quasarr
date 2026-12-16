@@ -747,7 +747,7 @@
             return match;
           }), 'Matching readers');
         }
-        // a browser check in front of the site: load it through FlareSolverr and try again
+        // a browser check in front of the site: load it through QuasarrCompanion and try again
         if (data.suggest_flaresolverr && !$('w-flaresolverr').checked) {
           $('w-flaresolverr').checked = true;
           $('site-next').click();
@@ -755,9 +755,9 @@
         }
         if (!data.success && data.missing_flaresolverr) {
           const message = config.sites_url === '/'
-            ? [uiMessage('This site needs FlareSolverr. Return to Sites and continue setup first.')]
-            : [uiMessage('This site needs FlareSolverr. Open settings in a new tab, save the URL, then try again here.'), ' ',
-               el('a', {href: '/settings/flaresolverr#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up FlareSolverr'})];
+            ? [uiMessage('This site needs QuasarrCompanion. Return to Sites and continue setup first.')]
+            : [uiMessage('This site needs QuasarrCompanion. Open settings in a new tab, save the URL, then try again here.'), ' ',
+               el('a', {href: '/settings/flaresolverr#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up QuasarrCompanion'})];
           note('site-notes', 'error', message);
           return;
         }
@@ -866,7 +866,7 @@
   function loadFeedDefaults() {
     clear('feed-info');
     if ($('w-flaresolverr').checked) {
-      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through FlareSolverr.');
+      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through QuasarrCompanion.');
     }
     if (!selectedCategories().length) {
       // A menu link alone is weak evidence. Leave additional categories available
