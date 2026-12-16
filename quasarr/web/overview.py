@@ -130,8 +130,7 @@ def render_overview(*, ctx, pending, logout):
     }
     help_group = group(
         [
-            '<a class="row" id="help-row" target="_blank" rel="noopener noreferrer"'
-            ' href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#getting-started">'
+            '<a class="row" id="help-row" href="/help">'
             '<span class="row-label" data-ui>Setup Instructions & Documentation</span>'
             '<span class="row-go" aria-hidden="true">›</span></a>'
         ],

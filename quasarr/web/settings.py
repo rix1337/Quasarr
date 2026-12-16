@@ -479,14 +479,14 @@ def _jdownloader(ctx):
                     "E-Mail",
                     ctx["jd_user"],
                     placeholder="user@example.org",
-                    extra=' autocomplete="username"',
+                    extra=' autocomplete="off"',
                 ),
                 _field(
                     "jd-pass",
                     "Password",
                     ctx["jd_pass"],
                     "password",
-                    extra=' autocomplete="current-password"',
+                    extra=' autocomplete="new-password"',
                 ),
                 _action(
                     "verifyJDCredentials",
