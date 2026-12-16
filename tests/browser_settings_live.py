@@ -248,6 +248,16 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator("#tile-sites").click()
         expect(self.page).to_have_url(f"{self.base}/sites")
 
+    def test_a_subpage_back_link_returns_to_the_page_you_came_from(self):
+        self.open("/")
+        self.page.locator("#tile-jdownloader").click()
+        expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
+        crumb = self.page.locator(".crumb-up")
+        expect(crumb).to_have_attribute("href", "/")
+        expect(crumb).to_contain_text("Back")
+        crumb.click()
+        expect(self.page).to_have_url(f"{self.base}/")
+
     def test_the_quasarr_tile_says_when_it_started_and_the_docs_are_a_row(self):
         self.values["started_at"] = time.time() - 3 * 3600
         self.open("/")

@@ -128,7 +128,6 @@ body .app-bar:has(.primary-nav) { position: fixed; inset: 0 auto 0 0; width: 222
 .app-bar :focus-visible { outline-color: var(--accent); }
 body:has(.primary-nav) .outer { padding: clamp(24px, 4vw, 60px) clamp(20px, 4.5vw, 72px); }
 body:has(.primary-nav) .inner { background: transparent; padding: 0; border: 0; max-width: 1180px; }
-body:has(.primary-nav) .inner:has(.help) { max-width: 760px; }
 body:has(.primary-nav) .inner > h2, body:has(.primary-nav) .section-tools h2 { font-size: clamp(2rem,4vw,2.8rem); margin-bottom: 26px; }
 body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 /* Read-only values sit directly on the page. Only controls have a surface. */
