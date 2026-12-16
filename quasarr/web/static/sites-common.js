@@ -283,20 +283,20 @@ window.SitesUI = (function() {
     const done = busyButton(button, 'Checking…');
     api('/api/custom-sources/' + apiKey(site) + '/export').then(function(data) {
       done();
-      showModal('Share as a template', '').classList.add('share-modal');
+      showModal('Share as a reader', '').classList.add('share-modal');
       const content = document.getElementById('global-modal-content');
       content.textContent = '';
       if (data.success) {
-        content.append(uiMessage('This template leaves out your site address. To use it elsewhere, open the editor, choose “Import a template someone shared” and paste the text below.'));
+        content.append(uiMessage('This reader leaves out your site address. To use it elsewhere, open the editor, choose “Import a reader someone shared” and paste the text below.'));
         const source = el('pre', {text: data.module, tabIndex: 0});
         const feedback = el('p', {role: 'status'});
         content.append(source, feedback);
-        const copy = el('button', {type: 'button', className: 'btn-primary', text: navigator.clipboard ? 'Copy' : 'Select template'});
+        const copy = el('button', {type: 'button', className: 'btn-primary', text: navigator.clipboard ? 'Copy' : 'Select reader'});
         copy.onclick = async function() {
           if (!navigator.clipboard) {
             source.focus();
             window.getSelection().selectAllChildren(source);
-            setMessage(feedback, 'Template selected. Use your browser’s Copy command.');
+            setMessage(feedback, 'Reader selected. Use your browser’s Copy command.');
             return;
           }
           try {
@@ -318,7 +318,7 @@ window.SitesUI = (function() {
   }
   // asks in an app dialog, not the browser's confirm()
   function resetReader(site, button, onDone) {
-    const dialog = showModal('Use the built-in reader?', uiText('Reset {name} to the shipped version? Your changes to its template are deleted.', {name: site.name}), [
+    const dialog = showModal('Use the built-in reader?', uiText('Reset {name} to the shipped version? Your changes to its reader are deleted.', {name: site.name}), [
       modalButton('Cancel'),
       modalButton('Use built-in reader', function() {
         closeModal();

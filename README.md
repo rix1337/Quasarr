@@ -35,9 +35,9 @@ Quasarr needs at least one site to start. It does not provide or endorse any sou
 
 ## Adding sites
 
-Paste the hostnames you use under **Sites** in the web UI, one per line, or load a list from a URL. Lines such as
-`xy = example.org` from community lists work too. Quasarr opens each site, tells you which built-in template matches it
-and adds them in one go. Sites that need your login ask for it right in the list.
+Add the addresses of the sites you use under **Sites** in the web UI, one per line, or load a list from a URL. Lines
+such as `xy = example.org` from community lists work too. Quasarr opens each site, tells you which built-in reader
+matches it and adds them in one go. Sites that need your login ask for it right in the list.
 
 Community-maintained lists help you find hostnames:
 
@@ -46,12 +46,12 @@ hostnames
 
 📋 Community suggestions via [pastebin search](https://pastebin.com/search?q=hostnames+quasarr) (login required).
 
-## Sites without a matching template
+## Teach Quasarr to read a site
 
-When no built-in template matches a hostname, Quasarr says so and offers **Set it up yourself**: a guided setup for
+When no built-in reader matches an address, Quasarr says so and offers **Teach Quasarr to read it**: a guided setup for
 experienced users that works on desktop and phones and needs no code.
 
-1. **Site:** hostname, a name and the language of its releases, read from the site. You can also import a template
+1. **Site:** address, a name and the language of its releases, read from the site. You can also import a reader
    someone shared.
 2. **Feed:** Quasarr finds the page for each kind in the site menu, uses its RSS feed when the page offers one, picks
    the release block and the release name, link, size and date, and tests every page. A kind that reads nothing is
@@ -61,7 +61,7 @@ experienced users that works on desktop and phones and needs no code.
    tries its own section and the site's other search addresses. Results laid out differently from the feed get their own fields.
 4. **Downloads:** Quasarr opens a release page and frames its download or crypter links. When there are none, the
    site needs a userscript.
-5. **Save:** a summary of everything set up, with each kind's search test, and the template to export.
+5. **Save:** a summary of everything set up, with each kind's search test, and the reader to export.
 
 Every step has a test that runs the same code Quasarr uses for your apps, so you see the releases and links before
 saving.
@@ -87,22 +87,22 @@ code stays. Do not change the part marked as the Quasarr connection.
 ## Share a site
 
 Once a site of your own reads its newest releases and finds what you search for, **Share** on the sites page turns it
-into a template. The hostname is never part of it. Others can import it under **Set it up yourself**. If it runs
+into a reader. The address is never part of it. Others can import it under **Teach Quasarr to read it**. If it runs
 stable for you, please open a pull request with it, so the site becomes built-in for everyone.
 
 ## Changing a built-in site
 
-When a site changes and an update is not out yet, experienced users can change its template under **Sites → Edit**.
-It opens in the same editor as sites you set up yourself, with each step tested before you save, and its template as
+When a site changes and an update is not out yet, experienced users can change its reader under **Sites → Edit**.
+It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as
 JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code
 requests.
 
 A changed site is yours to maintain. Issues about it are not supported, so reset it to the shipped version before you
 report a problem. A changed site is reset, not removed.
 
-## Hostname rules
+## Address rules
 
-Quasarr refuses hostnames of link protection services (such as FileCrypt) and file hosters. Those are where downloads
+Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads
 end up, not sites that list releases.
 
 Sites behind a browser check are loaded through FlareSolverr when it is set up. Quasarr passes the check once per site
@@ -118,7 +118,7 @@ This needs [Tampermonkey](https://www.tampermonkey.net/) and the matching Quasar
 you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links
 back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.
 
-If a crypter stops working for a while, switch it off under **Web UI → Crypter Kill Switches**. New grabs that only
+If a crypter stops working for a while, switch it off under **Settings → Link protection services**. New grabs that only
 have links from it then fail, so your app can try another release instead of stalling.
 
 # JDownloader
@@ -268,9 +268,8 @@ quasarr
 
 # Notifications
 
-Quasarr notifies you through Discord, Telegram or Pushover. Configure them under **Web UI → Notifications
-Configuration**: set provider credentials and choose which notifications each provider gets. *Silent* notifications
-play no sound.
+Quasarr notifies you through Discord, Telegram or Pushover. Configure them under **Settings → Notifications**:
+set provider credentials and choose which notifications each provider gets. *Silent* notifications play no sound.
 
 ## Discord
 
@@ -348,8 +347,8 @@ We do not spend time on features that slow future development down. Most feature
   built-in sites you changed or sites you set up yourself are not supported.
 - No site integration is in development unless a [pull request](https://github.com/rix1337/Quasarr/pulls) is open.
 - **Pull requests are welcome**, especially for popular sites:
-    - The easiest way to add a site is to [set it up yourself](#sites-without-a-matching-template) and
-      [share it](#share-a-site) as a template.
+    - The easiest way to add a site is to [teach Quasarr to read it](#teach-quasarr-to-read-a-site) and
+      [share it](#share-a-site) as a reader.
     - Sites that need a login, an API or other code ship as a template package: the template plus the site's
       search and download modules beside it, which read the site's addresses from the template.
     - Start with [AGENTS.md](AGENTS.md) for repository guidelines: development setup, local run commands, tests,

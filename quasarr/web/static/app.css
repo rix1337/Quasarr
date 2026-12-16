@@ -172,7 +172,7 @@ body.login .outer { min-height: 60vh; }
 @media (max-width: 920px) {
     body:has(.primary-nav) { padding: 0; }
     body .app-bar:has(.primary-nav) {
-        position: static; width: 100%; flex-direction: row; flex-wrap: wrap;
+        position: sticky; top: 0; z-index: 50; width: 100%; flex-direction: row; flex-wrap: wrap;
         padding: 8px 12px 8px 16px; gap: 8px; align-items: center;
     }
     .app-bar:has(.primary-nav) .brand { margin: 0 auto 0 0; }
