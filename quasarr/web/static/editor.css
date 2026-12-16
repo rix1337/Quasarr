@@ -2,6 +2,10 @@
 .inner:has(.wizard) { max-width: min(1200px, 96vw); }
 .wizard { text-align: left; max-width: 72rem; margin: 0 auto; }
 .wizard input[type=checkbox], .wizard input[type=radio] { width: auto; display: inline-block; margin: 0; flex: 0 0 auto; }
+/* a hidden field stays hidden; the checkbox display rule above must not show it */
+.wizard [hidden] { display: none !important; }
+/* locked values on a built-in reader look locked */
+.wizard input[readonly], .wizard select:disabled { background: var(--code-bg); color: var(--text-muted); }
 .wizard label { display: block; font-weight: 600; margin: .9rem 0 .25rem; }
 .wizard label.check { font-weight: normal; display: flex; align-items: center; gap: .4rem; }
 .wizard input:not([type=checkbox]):not([type=radio]), .wizard select { width: 100%; box-sizing: border-box; }

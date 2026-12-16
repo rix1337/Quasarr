@@ -599,6 +599,14 @@ class EditorBrowserTests(unittest.TestCase):
             "https://ui.invalid/captcha?package_id=sample%20%26%20test"
         )
 
+    def test_the_editor_has_a_back_link_and_hidden_fields_stay_hidden(self):
+        self.pending = 0
+        self.render_fixture(custom_source_wizard_page)
+        crumb = self.page.locator(".crumb-up")
+        expect(crumb).to_be_visible()
+        expect(crumb).to_have_attribute("href", "/sites")
+        expect(self.page.locator("#w-flaresolverr")).to_be_hidden()
+
     def test_editor_explains_when_a_browser_check_needs_setup(self):
         self.pending = 0
         self.page.route(

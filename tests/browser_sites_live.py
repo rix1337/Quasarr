@@ -1695,6 +1695,17 @@ class SitesLiveTests(unittest.TestCase):
         self.eventually(lambda: hostname_of("at") == "atx.invalid", "address changed")
         expect(self.page.locator(".result")).to_have_text("")
 
+    def test_the_back_link_returns_to_the_page_you_came_from(self):
+        self.add_site("at", "at.invalid")
+        self.start()
+        self.open("/sites")
+        self.page.locator("#links-group a[href='/help#adding-sites']").click()
+        expect(self.page).to_have_url(re.compile(r"/help#adding-sites$"))
+        crumb = self.page.locator(".crumb-up")
+        expect(crumb).to_have_attribute("href", "/sites")
+        crumb.click()
+        expect(self.page).to_have_url(re.compile(r"/sites$"))
+
     def test_the_back_link_keeps_the_board_filters(self):
         self.add_many(8)
         self.start()

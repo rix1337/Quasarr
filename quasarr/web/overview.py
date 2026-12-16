@@ -140,7 +140,7 @@ def render_overview(*, ctx, pending, logout):
             '<span class="row-label" data-ui>Settings</span>'
             '<span class="row-go" aria-hidden="true">›</span></a>',
             '<a class="row" id="help-row" href="/help">'
-            '<span class="row-label" data-ui>Setup Instructions & Documentation</span>'
+            '<span class="row-label" data-ui>Help</span>'
             '<span class="row-go" aria-hidden="true">›</span></a>',
         ],
         css="help-group",

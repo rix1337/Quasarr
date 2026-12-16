@@ -208,6 +208,10 @@ body.login .outer { min-height: 60vh; }
 
 body .app-bar { flex-shrink: 0; }
 body .inner { --btn-primary-bg: var(--primary); }
+/* Back to the parent page, at the top of a sub-page. */
+.crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; min-height: 44px; align-items: center; }
+.crumbs a { color: var(--link-color); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.crumbs a:hover { text-decoration: underline; }
 .inner .section-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .inner .section-tools :is(h2,h3) { margin: 0; }
 body:has(.primary-nav) .section-tools h2 { margin: 0; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }

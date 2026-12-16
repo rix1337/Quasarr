@@ -216,9 +216,6 @@ a.link-button { display: inline-block; }
 /* the site page */
 .detail-host { container: detail / inline-size; }
 .site-page { margin-inline: auto; }
-.crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; min-height: 44px; align-items: center; }
-.crumbs a { color: var(--link-color); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
-.crumbs a:hover { text-decoration: underline; }
 .detail-top { display: flex; align-items: center; gap: 10px 14px; position: relative; min-width: 0; margin-bottom: 10px; }
 .addr-title { margin: 0; font-size: 1.35rem; font-weight: 700; min-width: 0; flex: 1; overflow-wrap: anywhere; text-align: start;
   /* base.css centres every h1 for the logo heading */
