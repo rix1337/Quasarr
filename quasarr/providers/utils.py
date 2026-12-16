@@ -97,14 +97,17 @@ def extract_kv_pairs(input_text, allowed_keys):
     :param allowed_keys: A list of allowed two-letter shorthand keys.
     :return: A dictionary of extracted key-value pairs.
     """
-    kv_pattern = re.compile(rf"^({'|'.join(map(re.escape, allowed_keys))})\s*=\s*(.*)$")
+    # the sites page accepts "AB = host" as well, so a list link may use either case
+    kv_pattern = re.compile(
+        rf"^({'|'.join(map(re.escape, allowed_keys))})\s*=\s*(.*)$", re.IGNORECASE
+    )
     kv_pairs = {}
 
     for line in input_text.splitlines():
         match = kv_pattern.match(line.strip())
         if match:
             key, value = match.groups()
-            kv_pairs[key] = value
+            kv_pairs[key.lower()] = value
         elif "[Hostnames]" in line:
             pass
         else:

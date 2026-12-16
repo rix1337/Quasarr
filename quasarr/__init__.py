@@ -172,6 +172,7 @@ def run():
 
         configure_error_log(config_path)
         shared_state.set_files(config_path)
+        shared_state.update("started_at", time.time())
         if DataBase.maintain(shared_state.values["dbfile"]) is False:
             error(
                 translate(

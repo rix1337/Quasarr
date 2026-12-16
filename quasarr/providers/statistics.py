@@ -19,7 +19,7 @@ HISTORY_METRICS = {
 }
 
 
-ROW_KINDS = ("day", "issue", "timeout", "hosts", "pruned", "failedpkg")
+ROW_KINDS = ("day", "issue", "timeout", "hosts", "hostkeys", "pruned", "failedpkg")
 ROW_PREFIXES = tuple(f"{kind}:" for kind in ROW_KINDS)
 
 # lifetime counters from before the per-day history; dropped by the first prune
@@ -93,19 +93,23 @@ class StatsHelper:
     def prune(self):
         prune_daily(self._get_db())
 
-    def get_history(self) -> Dict[str, Any]:
-        """Per-day counts for the last HISTORY_DAYS days"""
+    def get_history(self, record=True) -> Dict[str, Any]:
+        """Per-day counts for the last HISTORY_DAYS days.
+
+        ``record=False`` only reads: it neither prunes nor writes today's snapshot.
+        """
         today = date.today()
         days = [
             (today - timedelta(days=offset)).isoformat()
             for offset in range(HISTORY_DAYS - 1, -1, -1)
         ]
 
-        self.prune()
-        try:
-            record_configured_hostnames()
-        except Exception:
-            pass
+        if record:
+            self.prune()
+            try:
+                record_configured_hostnames()
+            except Exception:
+                pass
 
         db = self._get_db()
         counts = {}
@@ -126,6 +130,19 @@ class StatsHelper:
             last = counts.get(("hosts", day, "n"), last)
             hosts.append(last)
 
+        # the sites that were set up each day, carried forward like the count;
+        # None where no snapshot knew them (days before the sites were recorded)
+        configured = []
+        known = None
+        for day in days:
+            if ("hostkeys", day, "_") in counts:
+                known = sorted(
+                    k[2].upper()
+                    for k in counts
+                    if k[0] == "hostkeys" and k[1] == day and k[2] != "_"
+                )
+            configured.append(known)
+
         def hosts_with(kind, day):
             return {k[2].upper() for k in counts if k[0] == kind and k[1] == day}
 
@@ -143,6 +160,7 @@ class StatsHelper:
                 for metric in set(HISTORY_METRICS.values())
             },
             "hosts": hosts,
+            "configured": configured,
             "issues": [len(names) for names in issue_hosts],
             "issue_hosts": issue_hosts,
             "timeouts": [len(names) for names in timeout_hosts],

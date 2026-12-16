@@ -1,40 +1,101 @@
 const settingsConfig = JSON.parse(document.getElementById('settings-config').textContent);
-showSiteIssues(settingsConfig.issue_count);
-renderSiteRequirements(document.getElementById('site-requirements'), settingsConfig.requirements, false);
+const settingsPage = document.getElementById('settings-page');
+const $ = id => document.getElementById(id);
 
-let siteRevision = 0;
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshSiteHealth();
-});
-async function refreshSiteHealth() {
-    const revision = ++siteRevision;
+// Every change is applied as soon as it is made. A note under the group says "Saved" for two
+// seconds or why it did not work; the values stay as the user typed them.
+function note(id, state, key, values) {
+    Groups.note($(id), state, key, values);
+}
+function saved(id) {
+    Groups.saved($(id));
+}
+async function send(path, body, options = {}) {
+    const response = await quasarrApiFetch(path, {
+        method: options.method || 'POST',
+        headers: options.headers || {'Content-Type': 'application/json'},
+        body: options.raw ? body : JSON.stringify(body)
+    });
+    let data = {};
+    try { data = await response.json(); } catch {}
+    return {ok: response.ok && data.success !== false, data, response};
+}
+function failure(data, fallback) {
+    return (data && data.message) || fallback;
+}
+
+// The line under the title follows what was saved, without a reload. A preference has words and
+// no light; the page that only shows values has no line at all.
+function showPageStatus(state, key, values) {
+    const target = $('page-status');
+    let dot = target.querySelector('.status-light');
+    if (!state) {
+        if (dot) dot.remove();
+    } else {
+        if (!dot) {
+            dot = document.createElement('span');
+            dot.setAttribute('aria-hidden', 'true');
+            target.prepend(dot);
+        }
+        dot.className = 'status-light ' + state;
+    }
+    let line = target.querySelector('[data-message]');
+    if (!line) {
+        line = document.createElement('span');
+        target.append(line);
+    }
+    setMessage(line, key, values || {});
+    target.hidden = false;
+}
+async function refreshPageStatus() {
     try {
-        const response = await quasarrApiFetch('/api/sites', {cache: 'no-store'});
+        const response = await quasarrApiFetch(settingsConfig.status_url, {cache: 'no-store'});
         const data = await response.json();
-        if (revision !== siteRevision) return;
-        if (!response.ok || !data.success) throw new Error();
-        showSiteIssues(data.issue_count);
-        renderSiteRequirements(document.getElementById('site-requirements'), data.sites, false);
-        const health = document.getElementById('site-health');
-        const total = data.sites.length;
-        const working = data.sites.filter(site => site.state === 'ok').length;
-        health.className = !working ? 'error' : working === total ? 'success' : 'warning';
-        if (total) setMessage(health.querySelector('dd'), '{working}/{total} sites working', {working, total});
-        else setMessage(health.querySelector('dd'), 'No sites added');
+        const entry = data.status && data.status[settingsPage.dataset.slug];
+        const target = $('page-status');
+        if (!response.ok || !data.success || !entry || target.hidden) return;
+        delete target.dataset.pending;
+        showPageStatus(entry.state, entry.page_key || entry.key, entry.values);
     } catch {
-        if (revision !== siteRevision) return;
-        const target = document.getElementById('site-requirements');
-        target.hidden = false;
-        target.replaceChildren(uiMessage('Could not refresh site status. Reload the page to check your settings.'));
+        // The saved value stays correct; only the summary line keeps its old text.
     }
 }
 
+// The Disconnect group is there while something is connected. While sites need the service the
+// row stays, off, and the footer under it names them.
+function showDisconnect(button, on) {
+    button.closest('.group').hidden = !on;
+}
+
+// A secret field is a text field drawn masked, so a browser does not offer to save or generate a
+// password for it. Where the browser cannot draw it masked, it is a password field instead.
+const drawsMasked = window.CSS && CSS.supports('-webkit-text-security', 'disc');
+function setMasked(input, masked) {
+    if (drawsMasked) input.classList.toggle('masked', masked);
+    else input.type = masked ? 'password' : 'text';
+}
+for (const input of document.querySelectorAll('input[data-secret]')) setMasked(input, true);
+for (const button of document.querySelectorAll('[data-reveal]')) {
+    button.addEventListener('click', () => {
+        const input = $(button.dataset.reveal);
+        const hidden = drawsMasked ? input.classList.contains('masked') : input.type === 'password';
+        setMasked(input, !hidden);
+        setMessage(button, hidden ? 'Hide' : 'Show');
+    });
+}
+
+// The Connect row checks a connection that is there and has not changed; after an edit it connects.
+function connectLabel(button, connected) {
+    setMessage(button, connected ? 'Test connection' : 'Connect');
+}
+
+// --- the values for Radarr and Sonarr ----------------------------------------------
 (function() {
-    var urlInput = document.getElementById('urlInput');
-    var copyUrlBtn = document.getElementById('copyUrl');
-    var apiInput = document.getElementById('apiKeyInput');
-    var toggleBtn = document.getElementById('toggleKey');
-    var copyKeyBtn = document.getElementById('copyKey');
+    var urlInput = $('urlInput');
+    var copyUrlBtn = $('copyUrl');
+    var apiInput = $('apiKeyInput');
+    var toggleBtn = $('toggleKey');
+    var copyKeyBtn = $('copyKey');
 
     function showCopied(button, callback) {
         const restore = busyButton(button, 'Copied!');
@@ -83,512 +144,577 @@ async function refreshSiteHealth() {
             copyToClipboard(apiInput.value, copyKeyBtn, function() {
                 // Re-hide the API Key after copying
                 apiInput.type = 'password';
-                toggleBtn.innerText = 'Show';
+                setMessage(toggleBtn, 'Show');
             });
         };
     }
 
     if (toggleBtn) {
         toggleBtn.onclick = function() {
-            if (apiInput.type === 'password') {
-                apiInput.type = 'text';
-                toggleBtn.innerText = 'Hide';
-            } else {
-                apiInput.type = 'password';
-                toggleBtn.innerText = 'Show';
-            }
+            const hidden = apiInput.type === 'password';
+            apiInput.type = hidden ? 'text' : 'password';
+            setMessage(toggleBtn, hidden ? 'Hide' : 'Show');
         };
     }
 })();
 
+// The page that follows a new key shows it once (the server uses the flag up), with Copy ready.
+if (settingsPage.dataset.fresh && $('copyKey')) {
+    note('arr-connection-status', 'success', 'New API key created. Copy it into your apps.');
+    $('copyKey').focus({preventScroll: true});
+}
+
+// A new key breaks every app that still uses the old one, so this one asks first.
 function confirmRegenerateApiKey() {
     showModal(
-        'Regenerate API Key?',
-        'Are you sure you want to regenerate the API Key? This will invalidate the current key.',
-        [modalButton('Cancel'), modalButton('Regenerate', () => submitBrowserAction('/regenerate-api-key'), 'primary')]
+        'New API key?',
+        'Apps that use the current key stop working until you enter the new one.',
+        [modalButton('Cancel'), modalButton('Create new key', () => submitBrowserAction('/regenerate-api-key'), 'primary')]
     );
 }
 
-function setStatus(id, message, state = 'pending') {
-    const element = document.getElementById(id);
-    element.dataset.state = state;
-    setMessage(element, message);
-}
-
-const deviceSection = document.getElementById('jd-device-section');
-const jdUser = document.getElementById('jd-user');
-const jdPass = document.getElementById('jd-pass');
+// --- JDownloader ---------------------------------------------------------------------
+const jdUser = $('jd-user');
+const jdPass = $('jd-pass');
 
 function resetVerification() {
-    deviceSection.hidden = true;
-    setStatus('jd-status', '');
-    setStatus('jd-save-status', '');
+    $('jd-device-section').hidden = true;
+    // "Choose a device" belonged to the list that is gone
+    if ($('page-status').dataset.pending) refreshPageStatus();
+    connectLabel($('verifyJDCredentials'), false);
+    note('jd-status', '', '');
+    note('jd-save-status', '', '');
 }
-jdUser.addEventListener('input', resetVerification);
-jdPass.addEventListener('input', resetVerification);
+
+// Choosing a device saves it like a switch does: one save at a time, the newest choice wins and a
+// failure puts the radios back on the device the server last confirmed.
+// Device saves of every list, old and new, wait for each other; a list that was replaced by a
+// newer one (Connect again) still saves in turn but no longer touches the screen.
+let jdSaves = Promise.resolve();
+let jdList = 0;
+function showDevices(names, chosen) {
+    const generation = ++jdList;
+    const current = () => generation === jdList;
+    const list = $('jd-devices');
+    const radios = () => [...list.querySelectorAll('input')];
+    let run;
+    list.replaceChildren(...names.map(name => {
+        const row = document.createElement('label');
+        row.className = 'row';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'jd-device';
+        radio.value = name;
+        radio.checked = name === chosen;
+        radio.addEventListener('change', () => run());
+        const text = document.createElement('span');
+        text.className = 'row-label';
+        text.translate = false;
+        text.textContent = name;
+        row.append(radio, text);
+        return row;
+    }));
+    // what the server has now is what a failed choice goes back to
+    run = Groups.autosave(
+        () => (radios().find(radio => radio.checked) || {}).value || '',
+        device => {
+            const task = jdSaves.then(async () => {
+                if (current()) note('jd-save-status', '', 'Saving...');
+                const {ok, data} = await send('/api/jdownloader/save', {user: jdUser.value, pass: jdPass.value, device});
+                if (ok) $('jd-current-device').value = device;
+                return {ok, message: failure(data, 'Could not save')};
+            });
+            jdSaves = task.catch(() => {});
+            return task;
+        },
+        (confirmed, message) => {
+            if (!current()) return;
+            radios().forEach(radio => { radio.checked = radio.value === confirmed; });
+            note('jd-save-status', 'error', message);
+        },
+        () => {
+            if (!current()) return;
+            connectLabel($('verifyJDCredentials'), true);
+            saved('jd-save-status');
+            refreshPageStatus();
+        },
+        $('jd-current-device').value
+    );
+    $('jd-device-section').hidden = false;
+    return run;
+}
+
+// When JDownloader is connected the devices are listed at once with the current one checked;
+// choosing another one saves it with the stored account, no Connect needed.
+async function listJDDevices() {
+    const user = jdUser.value;
+    const pass = jdPass.value;
+    // a list Connect showed meanwhile is newer than this one
+    const generation = jdList;
+    try {
+        const {data} = await send('/api/jdownloader/verify', {user, pass});
+        if (generation !== jdList || !data.success || jdUser.value !== user || jdPass.value !== pass) return;
+        showDevices(data.devices, $('jd-current-device').value);
+    } catch {
+        // Without the list the account group still works.
+    }
+}
 
 async function verifyJDCredentials() {
     const user = jdUser.value;
     const pass = jdPass.value;
-    const button = document.getElementById('verifyJDCredentials');
+    const button = $('verifyJDCredentials');
     button.disabled = true;
     resetVerification();
-    setStatus('jd-status', 'Verifying...');
+    note('jd-status', '', 'Verifying...');
     try {
-        const response = await quasarrApiFetch('/api/jdownloader/verify', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({user, pass})
-        });
-        const data = await response.json();
+        const {data} = await send('/api/jdownloader/verify', {user, pass});
         if (jdUser.value !== user || jdPass.value !== pass) return;
         if (!data.success) {
-            setStatus('jd-status', data.message || 'Verification failed', 'error');
+            note('jd-status', 'error', data.message || 'Verification failed');
             return;
         }
-        const current = document.getElementById('jd-current-device').value;
-        const select = document.getElementById('jd-device-select');
-        select.replaceChildren(...data.devices.map(name => new Option(name, name, false, name === current)));
-        deviceSection.hidden = false;
-        setStatus('jd-status', 'Credentials verified', 'success');
+        // the device saves still on their way, and any queued meanwhile, decide what the server has now
+        for (let seen; seen !== jdSaves;) { seen = jdSaves; await seen; }
+        if (jdUser.value !== user || jdPass.value !== pass) return;
+        const current = $('jd-current-device').value;
+        const chosen = data.devices.includes(current) ? current : data.devices.length === 1 ? data.devices[0] : '';
+        const save = showDevices(data.devices, chosen);
+        note('jd-status', 'success', 'Credentials verified');
+        // The credentials are good: keep them, and the device when there is no choice to make.
+        if (chosen) await save();
+        else {
+            // the choice is the next step: say so, and put the keyboard on the devices
+            $('page-status').dataset.pending = 'device';
+            showPageStatus('warn', 'Choose a device');
+            const first = $('jd-devices').querySelector('input');
+            if (first) first.focus();
+        }
     } catch (error) {
-        if (jdUser.value === user && jdPass.value === pass) setStatus('jd-status', error.message, 'error');
+        if (jdUser.value === user && jdPass.value === pass) note('jd-status', 'error', error.message);
     } finally {
         button.disabled = false;
     }
 }
 
-async function saveJDSettings() {
-    const button = document.getElementById('saveJDSettings');
-    const device = document.getElementById('jd-device-select').value;
-    button.disabled = true;
-    setStatus('jd-save-status', 'Saving...');
-    try {
-        const response = await quasarrApiFetch('/api/jdownloader/save', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({user: jdUser.value, pass: jdPass.value, device})
-        });
-        const data = await response.json();
-        setStatus('jd-save-status', data.message, data.success ? 'success' : 'error');
-        if (data.success) {
-            setTimeout(() => window.location.reload(), 1500);
+// --- Radarr and Sonarr -----------------------------------------------------------------
+// Connect checks the connection and saves it; Disconnect clears it and can be undone.
+function setupArr(name) {
+    const lower = name.toLowerCase();
+    const url = $(lower + 'Url');
+    const key = $(lower + 'ApiKey');
+    const status = lower + '-save-status';
+    const connect = $(lower + 'SaveBtn');
+    const clear = $(lower + 'ClearBtn');
+    let kept = {url: url.value, api_key: key.value};
+    const sync = () => connectLabel(connect, Boolean(kept.url) && url.value === kept.url && key.value === kept.api_key);
+    url.addEventListener('input', sync);
+    key.addEventListener('input', sync);
+
+    async function apply(values) {
+        const {ok, data} = await send('/api/' + lower + '/settings', values);
+        return {ok, data};
+    }
+    connect.addEventListener('click', async () => {
+        if (!url.value.trim() && !key.value.trim()) {
+            note(status, 'error', 'Enter the URL and API key');
             return;
         }
-    } catch (error) {
-        setStatus('jd-save-status', error.message, 'error');
-    }
-    button.disabled = false;
+        connect.disabled = true;
+        note(status, '', 'Connecting...');
+        try {
+            const {ok, data} = await apply({url: url.value, api_key: key.value});
+            if (!ok) {
+                note(status, 'error', failure(data, 'Could not connect to {name}'), {name});
+                return;
+            }
+            kept = {url: url.value, api_key: key.value};
+            sync();
+            showDisconnect(clear, Boolean(kept.url));
+            saved(status);
+            refreshSiteIssues();
+            refreshPageStatus();
+        } catch (error) {
+            note(status, 'error', error.message);
+        } finally {
+            connect.disabled = false;
+        }
+    });
+    clear.addEventListener('click', async event => {
+        const before = kept;
+        const keyboard = Groups.byKeyboard(event);
+        const {ok, data} = await apply({url: '', api_key: ''});
+        if (!ok) {
+            note(status, 'error', failure(data, 'Could not disconnect {name}'), {name});
+            return;
+        }
+        url.value = key.value = '';
+        kept = {url: '', api_key: ''};
+        sync();
+        showDisconnect(clear, false);
+        note(status, '', '');
+        refreshSiteIssues();
+        refreshPageStatus();
+        Groups.toast('{name} disconnected', {name}, async () => {
+            const back = await apply(before);
+            if (!back.ok) {
+                note(status, 'error', failure(back.data, 'Could not connect to {name}'), {name});
+                return {error: failure(back.data, uiText('Could not connect to {name}', {name}))};
+            }
+            url.value = before.url;
+            key.value = before.api_key;
+            kept = before;
+            sync();
+            showDisconnect(clear, Boolean(before.url));
+            refreshSiteIssues();
+            refreshPageStatus();
+        }, {focus: keyboard, returnFocus: url});
+    });
 }
 
-var notificationCases = settingsConfig.notification_cases;
-var timeoutSlowModeKeys = settingsConfig.timeout_slow_mode_keys;
-var timeoutSlowModeDefinitions = settingsConfig.timeout_slow_mode_definitions;
+// --- FlareSolverr ------------------------------------------------------------------------
+function setupFlareSolverr() {
+    const url = $('fsUrl');
+    const connect = $('fsSubmitBtn');
+    const clear = $('fsClearBtn');
+    let kept = url.value;
+    const sync = () => connectLabel(connect, Boolean(kept) && url.value.trim() === kept);
+    url.addEventListener('input', sync);
 
-function collectNotificationPayload() {
-    var payload = {
-        discord_webhook: document.getElementById('notification-discord-webhook').value.trim(),
-        telegram_bot_token: document.getElementById('notification-telegram-token').value.trim(),
-        telegram_chat_id: document.getElementById('notification-telegram-chat-id').value.trim(),
-        pushover_api_token: document.getElementById('notification-pushover-token').value.trim(),
-        pushover_user_key: document.getElementById('notification-pushover-user-key').value.trim(),
-        toggles: {},
-        silent: {}
+    // The server saves the address only when it can reach FlareSolverr there.
+    async function apply(address) {
+        const reply = await quasarrApiFetch('/api/flaresolverr', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: new URLSearchParams({url: address})
+        });
+        if (!reply.ok) return false;
+        const status = await (await quasarrApiFetch('/api/flaresolverr/status', {cache: 'no-store'})).json();
+        return address ? Boolean(status.working) : Boolean(status.skipped);
+    }
+    connect.addEventListener('click', async () => {
+        const address = url.value.trim();
+        if (!address) {
+            note('fs-status', 'error', 'Enter the address of FlareSolverr');
+            return;
+        }
+        if (!/\/v\d+$/.test(address)) {
+            note('fs-status', 'error', 'The address must end with /v1 (or another version)');
+            return;
+        }
+        connect.disabled = true;
+        note('fs-status', '', 'Connecting...');
+        try {
+            if (!await apply(address)) {
+                note('fs-status', 'error', 'Could not reach FlareSolverr');
+                return;
+            }
+            kept = (await (await quasarrApiFetch('/api/flaresolverr/status', {cache: 'no-store'})).json()).url || address;
+            url.value = kept;
+            sync();
+            showDisconnect(clear, true);
+            saved('fs-status');
+            refreshSiteIssues();
+            refreshPageStatus();
+        } catch (error) {
+            note('fs-status', 'error', error.message);
+        } finally {
+            connect.disabled = false;
+        }
+    });
+    clear.addEventListener('click', async event => {
+        const before = kept;
+        const keyboard = Groups.byKeyboard(event);
+        if (!await apply('')) {
+            note('fs-status', 'error', 'Could not disconnect FlareSolverr');
+            return;
+        }
+        url.value = kept = '';
+        sync();
+        showDisconnect(clear, false);
+        note('fs-status', '', '');
+        refreshSiteIssues();
+        refreshPageStatus();
+        Groups.toast('FlareSolverr disconnected', {}, async () => {
+            if (!await apply(before)) {
+                note('fs-status', 'error', 'Could not reach FlareSolverr');
+                return {error: uiText('Could not reach FlareSolverr')};
+            }
+            url.value = kept = before;
+            sync();
+            showDisconnect(clear, true);
+            refreshSiteIssues();
+            refreshPageStatus();
+        }, {focus: keyboard, returnFocus: url});
+    });
+}
+
+// --- link protection services ------------------------------------------------------------
+// Switches save together; the newest answer wins and a failure puts every switch back to what
+// the server last confirmed.
+function setupCrypters() {
+    const keys = settingsConfig.link_protection_keys;
+    const boxes = keys.map(key => $('crypter-enabled-' + key));
+    const run = Groups.autosave(
+        () => Object.fromEntries(keys.map((key, index) => [key, boxes[index].checked])),
+        async enabled => {
+            const {ok, data} = await send('/api/crypters/settings', {enabled});
+            return {ok, message: failure(data, 'Could not save')};
+        },
+        (confirmed, message) => {
+            keys.forEach((key, index) => Groups.setSwitch(boxes[index], confirmed[key]));
+            note('crypter-status', 'error', message);
+        },
+        () => {
+            saved('crypter-status');
+            refreshPageStatus();
+        }
+    );
+    for (const box of boxes) box.addEventListener('change', run);
+}
+
+// --- slow sites --------------------------------------------------------------------------
+function setupTimeouts() {
+    const keys = settingsConfig.timeout_slow_mode_keys;
+    const boxes = keys.map(key => $('timeout-slow-' + key));
+    const run = Groups.autosave(
+        () => Object.fromEntries(keys.map((key, index) => [key, boxes[index].checked])),
+        async settings => {
+            const {ok, data} = await send('/api/timeouts/settings', {settings});
+            return {ok, message: failure(data, 'Could not save')};
+        },
+        (confirmed, message) => {
+            keys.forEach((key, index) => Groups.setSwitch(boxes[index], confirmed[key]));
+            note('timeout-slow-mode-status', 'error', message);
+        },
+        () => {
+            saved('timeout-slow-mode-status');
+            refreshPageStatus();
+        }
+    );
+    for (const box of boxes) box.addEventListener('change', run);
+}
+
+// --- notifications -----------------------------------------------------------------------
+function setupNotifications() {
+    const fields = {
+        discord: {discord_webhook: 'notification-discord-webhook'},
+        telegram: {telegram_bot_token: 'notification-telegram-token', telegram_chat_id: 'notification-telegram-chat-id'},
+        pushover: {pushover_api_token: 'notification-pushover-token', pushover_user_key: 'notification-pushover-user-key'}
+    };
+    const names = {discord: 'Discord', telegram: 'Telegram', pushover: 'Pushover'};
+    const cases = settingsConfig.notification_cases;
+    const providers = settingsConfig.notification_providers;
+    // What the server holds. Typing changes a field; only Test and Remove change this.
+    let stored = {};
+    for (const provider of providers) {
+        for (const [name, id] of Object.entries(fields[provider])) stored[name] = $(id).value.trim();
+    }
+    const typed = provider => Object.fromEntries(Object.entries(fields[provider]).map(([name, id]) => [name, $(id).value.trim()]));
+    const complete = (provider, values) => Object.keys(fields[provider]).every(name => values[name]);
+    const unsaved = provider => Object.entries(typed(provider)).some(([name, value]) => value !== (stored[name] || ''));
+
+    // Every save of notifications goes through this line, one after the other. Each one reads the
+    // stored channels and the switches when its turn comes, so none can undo what another did.
+    let line = Promise.resolve();
+    const exclusive = task => {
+        const run = line.then(task);
+        line = run.catch(() => {});
+        return run;
     };
 
-    settingsConfig.notification_providers.forEach(function(provider) {
-        payload.toggles[provider] = {};
-        payload.silent[provider] = {};
-        notificationCases.forEach(function(notificationCase) {
-            var input = document.getElementById('notif-' + provider + '-' + notificationCase);
-            var silentInput = document.getElementById('notif-' + provider + '-' + notificationCase + '-silent');
-            payload.toggles[provider][notificationCase] = !!(input && input.checked);
-            payload.silent[provider][notificationCase] = !!(silentInput && silentInput.checked);
+    function payload(values) {
+        const body = {...values, toggles: {}, silent: {}};
+        for (const provider of providers) {
+            body.toggles[provider] = {};
+            body.silent[provider] = {};
+            for (const kind of cases) {
+                body.toggles[provider][kind] = $('notif-' + provider + '-' + kind).checked;
+                body.silent[provider][kind] = $('notif-' + provider + '-' + kind + '-silent').checked;
+            }
+        }
+        return body;
+    }
+    const post = values => send('/api/notifications/settings', payload(values));
+
+    function show(provider) {
+        const on = complete(provider, stored);
+        const row = $('channel-' + provider);
+        setMessage(row.querySelector('.channel-state'), on ? 'On' : 'Off');
+        row.querySelector('.status-light').className = 'status-light ' + (on ? 'ok' : 'none');
+        $('events-' + provider).hidden = !on;
+        $('silent-' + provider).hidden = !on || !cases.some(kind => $('notif-' + provider + '-' + kind).checked);
+        $('clear-' + provider).hidden = !on;
+        setMessage($('test-' + provider), on ? 'Test and save' : 'Test and turn on');
+    }
+    function fill(provider, values) {
+        for (const [name, id] of Object.entries(fields[provider])) $(id).value = values[name] || '';
+    }
+    // A channel's fields that were typed and not saved say so.
+    function mark(provider) {
+        const status = 'notification-' + provider + '-status';
+        if (unsaved(provider)) note(status, '', 'Not saved. Press Test to save it.');
+        else note(status, '', '');
+    }
+
+    for (const button of document.querySelectorAll('[data-provider]')) {
+        button.addEventListener('click', () => {
+            const panel = $(button.getAttribute('aria-controls'));
+            const open = button.getAttribute('aria-expanded') !== 'true';
+            button.setAttribute('aria-expanded', String(open));
+            panel.hidden = !open;
         });
-    });
-
-    return payload;
-}
-
-async function persistNotificationSettings(showSuccessMessage) {
-    var saveButton = document.getElementById('notificationSaveBtn');
-    setStatus('notification-save-status', 'Saving notification settings...');
-
-    if (saveButton) {
-        saveButton.disabled = true;
-        saveButton.textContent = 'Saving...';
+    }
+    for (const provider of providers) {
+        for (const id of Object.values(fields[provider])) $(id).addEventListener('input', () => mark(provider));
     }
 
-    try {
-        var response = await quasarrApiFetch('/api/notifications/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(collectNotificationPayload())
-        });
-        var data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to save notification settings');
+    // The event switches save with the channels as they are stored, not as they are being typed.
+    const switches = providers.flatMap(provider => cases.flatMap(kind => {
+        const base = 'notif-' + provider + '-' + kind;
+        return [$(base), $(base + '-silent')];
+    }));
+    // Silent delivery lists the events that are on; with none on the list has nothing to show.
+    const showSilent = box => {
+        if (box.id.endsWith('-silent')) return;
+        const [, provider, kind] = box.id.match(/^notif-(\w+?)-(.+)$/);
+        $('silent-row-' + provider + '-' + kind).hidden = !box.checked;
+        $('silent-' + provider).hidden = !complete(provider, stored) || !cases.some(other => $('notif-' + provider + '-' + other).checked);
+    };
+    const run = Groups.autosave(
+        () => Object.fromEntries(switches.map(box => [box.id, box.checked])),
+        () => exclusive(async () => {
+            const {ok, data} = await post(stored);
+            return {ok, message: failure(data, 'Failed to save notification settings')};
+        }),
+        (confirmed, message) => {
+            for (const box of switches) {
+                Groups.setSwitch(box, confirmed[box.id]);
+                showSilent(box);
+            }
+            note('notification-save-status', 'error', message);
+        },
+        () => {
+            // A saved switch is not a saved channel: while a channel has changes that are not saved, say so
+            if (providers.some(unsaved)) note('notification-save-status', '', 'Saved. Changes to a channel are not saved yet.');
+            else saved('notification-save-status');
+            refreshPageStatus();
         }
-
-        if (showSuccessMessage) {
-            setStatus('notification-save-status', data.message, 'success');
-        } else {
-            setStatus('notification-save-status', '');
-        }
-
-        return { success: true, data: data };
-    } catch (error) {
-        setStatus('notification-save-status', error.message, 'error');
-        return { success: false, error: error.message };
-    } finally {
-        if (saveButton) {
-            saveButton.disabled = false;
-            saveButton.textContent = 'Save Notification Settings';
-        }
-    }
-}
-
-async function saveNotificationSettings() {
-    await persistNotificationSettings(true);
-}
-
-async function sendNotificationTest(provider) {
-    var statusId = 'notification-' + provider + '-status';
-
-    setStatus(statusId, 'Saving settings before test...');
-
-    var saveResult = await persistNotificationSettings(false);
-    if (!saveResult.success) {
-        setStatus(statusId, 'Save failed. Fix settings and retry.', 'error');
-        return;
-    }
-
-    setStatus(statusId, 'Sending test message...');
-
-    try {
-        var response = await quasarrApiFetch('/api/notifications/test', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider: provider })
-        });
-        var data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to send test message');
-        }
-
-        setStatus(statusId, data.message, 'success');
-    } catch (error) {
-        setStatus(statusId, error.message, 'error');
-    }
-}
-
-async function saveRadarrSettings() {
-    var saveButton = document.getElementById('radarrSaveBtn');
-    var urlInput = document.getElementById('radarrUrl');
-    var apiKeyInput = document.getElementById('radarrApiKey');
-    setStatus('radarr-save-status', 'Saving Radarr settings...');
-
-    if (saveButton) {
-        saveButton.disabled = true;
-        saveButton.textContent = 'Saving...';
-    }
-
-    try {
-        var response = await quasarrApiFetch('/api/radarr/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                url: urlInput ? urlInput.value : '',
-                api_key: apiKeyInput ? apiKeyInput.value : ''
-            })
-        });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to save Radarr settings');
-        }
-        setStatus('radarr-save-status', data.message, 'success');
-        refreshSiteHealth();
-    } catch (error) {
-        setStatus('radarr-save-status', error.message, 'error');
-    } finally {
-        if (saveButton) {
-            saveButton.disabled = false;
-            saveButton.textContent = 'Save Radarr Settings';
-        }
-    }
-}
-
-function confirmClearRadarrSettings() {
-    showModal(
-        'Clear Radarr Settings?',
-        'This removes the saved Radarr URL and API key. Sites that require Radarr will stop working until you configure it again.',
-        [modalButton('Cancel'), modalButton('Clear', () => { closeModal(); clearRadarrSettings(); }, 'primary')]
     );
-}
-
-async function clearRadarrSettings() {
-    var clearButton = document.getElementById('radarrClearBtn');
-    var saveButton = document.getElementById('radarrSaveBtn');
-    var urlInput = document.getElementById('radarrUrl');
-    var apiKeyInput = document.getElementById('radarrApiKey');
-    setStatus('radarr-save-status', 'Clearing Radarr settings...');
-
-    if (clearButton) {
-        clearButton.disabled = true;
-        clearButton.textContent = 'Clearing...';
-    }
-    if (saveButton) { saveButton.disabled = true; }
-
-    try {
-        var response = await quasarrApiFetch('/api/radarr/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: '', api_key: '' })
+    for (const box of switches) {
+        box.addEventListener('change', () => {
+            showSilent(box);
+            run();
         });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to clear Radarr settings');
-        }
-        if (urlInput) { urlInput.value = ''; }
-        if (apiKeyInput) { apiKeyInput.value = ''; }
-        setStatus('radarr-save-status', 'Radarr settings cleared', 'success');
-        refreshSiteHealth();
-    } catch (error) {
-        setStatus('radarr-save-status', error.message, 'error');
-    } finally {
-        if (clearButton) {
-            clearButton.disabled = false;
-            clearButton.textContent = 'Clear';
-        }
-        if (saveButton) { saveButton.disabled = false; }
     }
-}
+    const lockSwitches = on => switches.forEach(box => { box.disabled = on; });
 
-async function saveSonarrSettings() {
-    var saveButton = document.getElementById('sonarrSaveBtn');
-    var urlInput = document.getElementById('sonarrUrl');
-    var apiKeyInput = document.getElementById('sonarrApiKey');
-    setStatus('sonarr-save-status', 'Saving Sonarr settings...');
-
-    if (saveButton) {
-        saveButton.disabled = true;
-        saveButton.textContent = 'Saving...';
-    }
-
-    try {
-        var response = await quasarrApiFetch('/api/sonarr/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                url: urlInput ? urlInput.value : '',
-                api_key: apiKeyInput ? apiKeyInput.value : ''
-            })
-        });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to save Sonarr settings');
-        }
-        setStatus('sonarr-save-status', data.message, 'success');
-        refreshSiteHealth();
-    } catch (error) {
-        setStatus('sonarr-save-status', error.message, 'error');
-    } finally {
-        if (saveButton) {
-            saveButton.disabled = false;
-            saveButton.textContent = 'Save Sonarr Settings';
-        }
-    }
-}
-
-function confirmClearSonarrSettings() {
-    showModal(
-        'Clear Sonarr Settings?',
-        'This removes the saved Sonarr URL and API key. Sites that require Sonarr will stop working until you configure it again.',
-        [modalButton('Cancel'), modalButton('Clear', () => { closeModal(); clearSonarrSettings(); }, 'primary')]
-    );
-}
-
-async function clearSonarrSettings() {
-    var clearButton = document.getElementById('sonarrClearBtn');
-    var saveButton = document.getElementById('sonarrSaveBtn');
-    var urlInput = document.getElementById('sonarrUrl');
-    var apiKeyInput = document.getElementById('sonarrApiKey');
-    setStatus('sonarr-save-status', 'Clearing Sonarr settings...');
-
-    if (clearButton) {
-        clearButton.disabled = true;
-        clearButton.textContent = 'Clearing...';
-    }
-    if (saveButton) { saveButton.disabled = true; }
-
-    try {
-        var response = await quasarrApiFetch('/api/sonarr/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: '', api_key: '' })
-        });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to clear Sonarr settings');
-        }
-        if (urlInput) { urlInput.value = ''; }
-        if (apiKeyInput) { apiKeyInput.value = ''; }
-        setStatus('sonarr-save-status', 'Sonarr settings cleared', 'success');
-        refreshSiteHealth();
-    } catch (error) {
-        setStatus('sonarr-save-status', error.message, 'error');
-    } finally {
-        if (clearButton) {
-            clearButton.disabled = false;
-            clearButton.textContent = 'Clear';
-        }
-        if (saveButton) { saveButton.disabled = false; }
-    }
-}
-
-function collectTimeoutSlowModePayload() {
-    var settings = {};
-    timeoutSlowModeKeys.forEach(function(timeoutKey) {
-        var checkbox = document.getElementById('timeout-slow-' + timeoutKey);
-        settings[timeoutKey] = !!(checkbox && checkbox.checked);
-    });
-    return { settings: settings };
-}
-
-function renderTimeoutSlowModeValue(timeoutKey) {
-    var meta = timeoutSlowModeDefinitions[timeoutKey];
-    var checkbox = document.getElementById('timeout-slow-' + timeoutKey);
-    var valueElement = document.getElementById('timeout-slow-mode-value-' + timeoutKey);
-    if (!meta || !checkbox || !valueElement) {
-        return;
-    }
-
-    var effectiveSeconds = checkbox.checked
-        ? meta.slow_seconds
-        : meta.base_seconds;
-    var modeLabel = checkbox.checked ? 'Slow Mode' : 'Normal';
-    setMessage(valueElement, 'Current: {seconds}s ({mode})', {seconds: effectiveSeconds, mode: modeLabel});
-}
-
-function bindTimeoutSlowModePreview() {
-    timeoutSlowModeKeys.forEach(function(timeoutKey) {
-        var checkbox = document.getElementById('timeout-slow-' + timeoutKey);
-        if (!checkbox) {
-            return;
-        }
-
-        renderTimeoutSlowModeValue(timeoutKey);
-        checkbox.addEventListener('change', function() {
-            renderTimeoutSlowModeValue(timeoutKey);
-        });
-    });
-}
-
-async function saveTimeoutSlowModeSettings() {
-    var saveButton = document.getElementById('timeoutSlowModeSaveBtn');
-    setStatus('timeout-slow-mode-status', 'Saving timeout settings...');
-
-    if (saveButton) {
-        saveButton.disabled = true;
-        saveButton.textContent = 'Saving...';
-    }
-
-    try {
-        var response = await quasarrApiFetch('/api/timeouts/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(collectTimeoutSlowModePayload())
-        });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Failed to save timeout settings');
-        }
-
-        if (data.settings && typeof data.settings === 'object') {
-            timeoutSlowModeKeys.forEach(function(timeoutKey) {
-                if (Object.prototype.hasOwnProperty.call(data.settings, timeoutKey)) {
-                    var checkbox = document.getElementById('timeout-slow-' + timeoutKey);
-                    if (checkbox) {
-                        checkbox.checked = !!data.settings[timeoutKey];
+    // Test sends a message with the values as typed and keeps them only when it arrives.
+    for (const button of document.querySelectorAll('[data-test-provider]')) {
+        const provider = button.dataset.testProvider;
+        const status = 'notification-' + provider + '-status';
+        button.addEventListener('click', async () => {
+            const values = typed(provider);
+            if (provider === 'pushover' && Object.values(values).some(value => value && value.length !== 30)) {
+                note(status, 'error', 'A Pushover token or key has 30 characters');
+                return;
+            }
+            button.disabled = true;
+            lockSwitches(true);
+            note(status, '', 'Saving settings before test...');
+            try {
+                await exclusive(async () => {
+                    const before = stored;
+                    const trial = {...stored, ...values};
+                    const result = await post(trial);
+                    if (!result.ok) {
+                        note(status, 'error', failure(result.data, 'Save failed. Fix settings and retry.'));
+                        return;
                     }
+                    note(status, '', 'Sending test message...');
+                    const test = await send('/api/notifications/test', {provider});
+                    if (!test.ok) {
+                        await post(before);
+                        note(status, 'error', failure(test.data, 'Failed to send test message'));
+                        return;
+                    }
+                    stored = trial;
+                    show(provider);
+                    note(status, 'success', test.data.message);
+                    refreshPageStatus();
+                });
+            } catch (error) {
+                note(status, 'error', error.message);
+            } finally {
+                button.disabled = false;
+                lockSwitches(false);
+            }
+        });
+        $('clear-' + provider).addEventListener('click', async event => {
+            const keyboard = Groups.byKeyboard(event);
+            // only this channel's fields: channels set up since must survive the undo
+            const mine = Object.keys(fields[provider]);
+            const removed = await exclusive(async () => {
+                const gone = Object.fromEntries(mine.map(name => [name, stored[name] || '']));
+                const cleared = {...stored, ...Object.fromEntries(mine.map(name => [name, '']))};
+                const {ok, data} = await post(cleared);
+                if (!ok) {
+                    note(status, 'error', failure(data, 'Failed to save notification settings'));
+                    return null;
                 }
-                renderTimeoutSlowModeValue(timeoutKey);
+                stored = cleared;
+                return gone;
             });
-        }
-
-        setStatus('timeout-slow-mode-status', data.message, 'success');
-    } catch (error) {
-        setStatus('timeout-slow-mode-status', error.message, 'error');
-    } finally {
-        if (saveButton) {
-            saveButton.disabled = false;
-            saveButton.textContent = 'Save Timeout Settings';
-        }
-    }
-}
-
-async function saveCrypterSettings() {
-    var saveButton = document.getElementById('crypterSaveBtn');
-    var keys = settingsConfig.link_protection_keys;
-    var checkboxes = keys.map(function(key) {
-        return document.getElementById('crypter-enabled-' + key);
-    });
-    setStatus('crypter-status', 'Saving...');
-
-    if (saveButton) {
-        saveButton.disabled = true;
-        saveButton.textContent = 'Saving...';
-    }
-    checkboxes.forEach(function(checkbox) {
-        if (checkbox) checkbox.disabled = true;
-    });
-
-    try {
-        var enabled = {};
-        keys.forEach(function(key, index) {
-            enabled[key] = !!(checkboxes[index] && checkboxes[index].checked);
-        });
-        var response = await quasarrApiFetch('/api/crypters/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: enabled })
-        });
-        var data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || 'Could not save kill switches');
-        }
-
-        keys.forEach(function(key, index) {
-            if (checkboxes[index]) checkboxes[index].checked = !!data.enabled[key];
-        });
-        setStatus('crypter-status', data.message, 'success');
-    } catch (error) {
-        setStatus('crypter-status', error.message, 'error');
-    } finally {
-        if (saveButton) {
-            saveButton.disabled = false;
-            saveButton.textContent = 'Save Kill Switches';
-        }
-        checkboxes.forEach(function(checkbox) {
-            if (checkbox) checkbox.disabled = false;
+            if (!removed) return;
+            fill(provider, stored);
+            show(provider);
+            note(status, '', '');
+            refreshPageStatus();
+            Groups.toast('{name} removed', {name: names[provider]}, () => exclusive(async () => {
+                const restored = {...stored, ...removed};
+                const back = await post(restored);
+                if (!back.ok) {
+                    note(status, 'error', failure(back.data, 'Failed to save notification settings'));
+                    return {error: failure(back.data, uiText('Failed to save notification settings'))};
+                }
+                stored = restored;
+                fill(provider, removed);
+                show(provider);
+                refreshPageStatus();
+            }), {focus: keyboard, returnFocus: $('channel-' + provider)});
         });
     }
 }
 
-bindTimeoutSlowModePreview();
-
-document.getElementById('confirmRegenerateApiKey').addEventListener('click', () => confirmRegenerateApiKey());
-document.getElementById('timeoutSlowModeSaveBtn').addEventListener('click', () => saveTimeoutSlowModeSettings());
-document.getElementById('verifyJDCredentials').addEventListener('click', () => verifyJDCredentials());
-document.getElementById('saveJDSettings').addEventListener('click', () => saveJDSettings());
-document.getElementById('radarrSaveBtn').addEventListener('click', () => saveRadarrSettings());
-document.getElementById('radarrClearBtn').addEventListener('click', () => confirmClearRadarrSettings());
-document.getElementById('sonarrSaveBtn').addEventListener('click', () => saveSonarrSettings());
-document.getElementById('sonarrClearBtn').addEventListener('click', () => confirmClearSonarrSettings());
-document.getElementById('crypterSaveBtn').addEventListener('click', () => saveCrypterSettings());
-document.getElementById('notificationSaveBtn').addEventListener('click', () => saveNotificationSettings());
-for (const button of document.querySelectorAll('[data-test-provider]')) {
-    button.addEventListener('click', () => sendNotificationTest(button.dataset.testProvider));
+// --- start ----------------------------------------------------------------------------------
+function onClick(id, handler) {
+    const element = $(id);
+    if (element) element.addEventListener('click', handler);
 }
+onClick('confirmRegenerateApiKey', () => confirmRegenerateApiKey());
+onClick('verifyJDCredentials', () => verifyJDCredentials());
+if (jdUser) {
+    jdUser.addEventListener('input', resetVerification);
+    jdPass.addEventListener('input', resetVerification);
+    if (settingsConfig.jd_connected && jdUser.value) listJDDevices();
+}
+// Enter in a field of a credential group does what its Connect or Test row does.
+for (const form of document.querySelectorAll('form')) form.addEventListener('submit', event => event.preventDefault());
+switch (settingsPage.dataset.slug) {
+    case 'radarr': setupArr('Radarr'); break;
+    case 'sonarr': setupArr('Sonarr'); break;
+    case 'flaresolverr': setupFlareSolverr(); break;
+    case 'crypters': setupCrypters(); break;
+    case 'timeouts': setupTimeouts(); break;
+    case 'notifications': setupNotifications(); break;
+}
+
+// A link to one field (a missing service, an old bookmark) lands on that field.
+function revealSetting() {
+    const target = $(decodeURIComponent(location.hash.slice(1)));
+    if (!target) return;
+    target.scrollIntoView({block: 'center'});
+    if (target.matches('input, select, button')) target.focus({preventScroll: true});
+}
+window.addEventListener('hashchange', revealSetting);
+revealSetting();

@@ -1575,12 +1575,27 @@ class _TrialState:
         self.values[key] = value
 
 
-def trial_feed_rows(shared_state, key, hostname):
-    """Releases a built-in site's real feed reads on a pasted hostname."""
-    from quasarr.providers.hostname_issues import quiet_hostname_issues
+def trial_feed_rows(shared_state, key, hostname, changes=None):
+    """Releases a built-in site's real feed reads on a pasted hostname.
+
+    ``changes`` are the user's saved edits to the site's template."""
     from quasarr.search.sources.templates import build_template
 
-    source = build_template(key, hostname=hostname)
+    source = build_template(key, changes, hostname=hostname)
+    return _feed_rows(shared_state, source, key, hostname)
+
+
+def trial_custom_rows(shared_state, definition):
+    """Releases the real feed of a custom site reads on its saved address."""
+    from quasarr.search.sources.helpers.custom_source import CustomSource
+
+    source = CustomSource(definition)
+    return _feed_rows(shared_state, source, definition.get("key"), source.hostname)
+
+
+def _feed_rows(shared_state, source, key, hostname):
+    from quasarr.providers.hostname_issues import quiet_hostname_issues
+
     trial = _TrialState(shared_state, key, hostname)
     # The site's own code reading releases there is strong evidence on its own;
     # selectors alone may read a similar site, so they need a few releases.
