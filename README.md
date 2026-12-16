@@ -366,8 +366,11 @@ We do not spend time on features that slow future development down. Most feature
 QuasarrCompanion is one Docker image that solves CAPTCHAs and decrypts links for Quasarr and includes the embedded
 FlareSolverr-compatible browser API. The browser API needs no sponsorship; automated CAPTCHA solving and link
 decryption require a valid [active monthly GitHub sponsor](https://github.com/users/rix1337/sponsorship) check at
-runtime. Crypters change their CAPTCHAs all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly
-sponsorship pays for that upkeep, which is why the check looks for an active one rather than a one-time payment.
+runtime. Contributors get free access: everyone with merged work on the
+[Quasarr repository](https://github.com/rix1337/Quasarr) main branch gets one year of complimentary
+QuasarrCompanion access from their most recent contribution — no sponsorship needed. Crypters change their CAPTCHAs
+all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly sponsorship pays for that upkeep, which
+is why the check looks for an active one rather than a one-time payment.
 
 [![Github Sponsorship](https://img.shields.io/badge/support-me-red.svg)](https://github.com/users/rix1337/sponsorship)
 
