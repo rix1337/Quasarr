@@ -2,7 +2,9 @@
 
 HEAD = """
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/groups.css">
 <script src="/static/i18n.js"></script>
+<script src="/static/groups.js"></script>
 <script defer src="/static/app.js"></script>
 """
 
@@ -51,6 +53,7 @@ _ICONS = {
     "notifications": "M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20q2 2 4 0M12 2v2",
     "warning": "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1",
     "captcha": "M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6",
+    "settings": "M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6",
 }
 
 
@@ -62,17 +65,20 @@ def header(path=None):
     if path is None:
         return _app_bar()
     if path.startswith(("/sites/", "/sources/")):
-        path = "/hostnames"
+        path = "/sites"
     if path.startswith("/captcha/"):
         path = "/captcha"
+    if path.startswith("/settings/"):
+        path = "/settings"
     nav = []
     for address, name, label in [
         ("/", "home", "Overview"),
         ("/packages", "packages", "Packages"),
         ("/captcha", "captcha", "CAPTCHAs"),
         ("/statistics", "statistics", "Statistics"),
-        ("/hostnames", "sites", "Sites"),
+        ("/sites", "sites", "Sites"),
         ("/categories", "categories", "Categories"),
+        ("/settings", "settings", "Settings"),
     ]:
         active = ' aria-current="page"' if path == address else ""
         badge = ""
@@ -82,7 +88,7 @@ def header(path=None):
             f'<a href="{address}"{active}>{icon(name)}<span data-ui>{label}</span>{badge}</a>'
         )
     return _app_bar(f"""
-        <a href="/hostnames" class="nav-shortcut sites-shortcut" title="Sites needing attention" hidden>
+        <a href="/sites" class="nav-shortcut sites-shortcut" title="Sites needing attention" hidden>
             {icon("warning")}<span class="sr-only" data-ui>Sites needing attention</span>
             <span class="nav-count" aria-live="polite"></span>
         </a>

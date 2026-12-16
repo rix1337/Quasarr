@@ -4,7 +4,6 @@
 
 from html import escape
 
-import quasarr.providers.html_images as images
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.web.layout import json_for_script
 
@@ -75,9 +74,9 @@ def render_history_charts(history):
     )
     return f"""
     <link rel="stylesheet" href="/static/history.css">
-    <h3>📦 Downloads</h3>{downloads}
-    <h3>🧩 CAPTCHAs</h3>{captchas}
-    <h3>🌐 Sites</h3>{issues}
+    <h3>Downloads</h3>{downloads}
+    <h3>CAPTCHAs</h3>{captchas}
+    <h3>Sites</h3>{issues}
     <script src="/static/history.js"></script>
     """
 
@@ -88,14 +87,12 @@ def render_statistics(history, has_errors):
         report_button = '<a href="/statistics/report-site-errors" target="_blank" rel="noopener">Report site errors</a>'
 
     stats_html = f"""
-    <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
     <h2>Statistics</h2>
     <div class="stats-container">
         {render_history_charts(history)}
     </div>
 
     <p>
-        <a href="/">Back</a>
         {report_button}
     </p>
 
@@ -108,8 +105,7 @@ def render_statistics(history, has_errors):
 def no_site_errors(version):
     return render_centered_html(
         f"""
-    <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
+    <nav class="crumbs" aria-label="Statistics"><a href="/statistics" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Statistics</span></a></nav>
     <p>No site errors logged by v{escape(version)}.</p>
-    <p><a href="/statistics">Back</a></p>
     """
     )

@@ -163,12 +163,17 @@ def import_hostnames_from_url():
             if domain:
                 valid_hostnames[shorthand] = domain
             else:
-                invalid_hostnames[shorthand] = domain_check.get("message", "Invalid")
+                invalid_hostnames[shorthand] = {
+                    "hostname": hostname,
+                    "error": domain_check.get("error") or "Not a valid address",
+                    "error_args": domain_check.get("error_args") or {},
+                }
 
         if not valid_hostnames:
             return {
                 "success": False,
                 "error": "No valid hostnames found in the provided URL",
+                "errors": invalid_hostnames,
             }
 
         return {

@@ -8,6 +8,9 @@ from urllib.parse import quote
 import quasarr.providers.html_images as images
 from quasarr.web import HEAD, header, icon
 
+RELEASES_URL = "https://github.com/rix1337/Quasarr/releases/tag/"
+SPONSORS_URL = "https://github.com/sponsors/rix1337"
+
 
 def json_for_script(value):
     """JSON that cannot close or break out of the script element holding it."""
@@ -54,8 +57,8 @@ def render_layout(
     # Build footer content
     footer_list = [
         footer_content,
-        f"Quasarr v{escape(version)}",
-        f'<a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper" target="_blank" rel="noopener" title="{helper_status}" aria-label="{helper_status}" class="{helper_class}">{icon("heart")}</a>',
+        f'<a href="{RELEASES_URL}v.{quote(version, safe=".")}" target="_blank" rel="noopener" translate="no">Quasarr v{escape(version)}</a>',
+        f'<a href="{SPONSORS_URL}" target="_blank" rel="noopener" title="{helper_status}" aria-label="{helper_status}" class="{helper_class}">{icon("heart")}</a>',
     ]
     footer_html = " · ".join(filter(None, footer_list))
 

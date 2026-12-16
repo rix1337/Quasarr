@@ -603,7 +603,7 @@
     const status = el('section', {className: 'setup-alert', 'aria-live': 'polite'});
     status.hidden = true;
     container.appendChild(status);
-    const data = await request('/api/sites', undefined, 'GET');
+    const data = await request('/api/sites?view=list', undefined, 'GET');
     if (data.success) showSiteIssues(data.issue_count);
     if (!status.isConnected) return;
     const site = data.success && data.sites.find(entry => entry.key === key.toUpperCase());
@@ -623,7 +623,7 @@
     api('/api/sites/' + encodeURIComponent(key.toLowerCase()), {hostname: host()}, 'PUT').then(function(data) {
       done();
       clear('site-matches');
-      if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use template {id}.', {id: key}), ' ', uiMessage(data.error)]); return; }
+      if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use template {id}.', {id: key}), ' ', uiMessage(data.error, data.error_args)]); return; }
       // A matched built-in needs no further template editing.
       document.querySelectorAll('.wizard-step').forEach(function(section) { section.hidden = true; });
       $('wizard-steps').hidden = true;
@@ -661,7 +661,7 @@
         request('/api/sites/' + encodeURIComponent(match.key.toLowerCase()) + '/template', undefined, 'GET').then(function(info) {
           done();
           if (!button.isConnected || host() !== address) return;
-          if (!info.success) { note('site-notes', 'error', info.error); return; }
+          if (!info.success) { note('site-notes', 'error', uiMessage(info.error, info.error_args)); return; }
           if (!info.hostname) { useTemplate(match.key, button); return; }
           button.textContent = 'Replace address';
           button.onclick = function() { useTemplate(match.key, button); };
@@ -706,6 +706,16 @@
     });
   };
 
+  // a shared reader pasted on the Sites board arrives in the import dialog
+  try {
+    var pastedImport = sessionStorage.getItem('quasarr-import-text');
+    sessionStorage.removeItem('quasarr-import-text');
+    if (pastedImport && $('import-open')) {
+      $('import-open').onclick();
+      $('w-import').value = pastedImport;
+    }
+  } catch (e) { /* storage is blocked: the dialog opens empty by hand */ }
+
   $('site-next').onclick = function() {
     clear('site-notes');
     // a built-in site is already set up: its hostname is changed under Address on your sites
@@ -747,7 +757,7 @@
           const message = config.sites_url === '/'
             ? [uiMessage('This site needs FlareSolverr. Return to Sites and continue setup first.')]
             : [uiMessage('This site needs FlareSolverr. Open settings in a new tab, save the URL, then try again here.'), ' ',
-               el('a', {href: '/#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up FlareSolverr'})];
+               el('a', {href: '/settings/flaresolverr#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up FlareSolverr'})];
           note('site-notes', 'error', message);
           return;
         }
@@ -2224,7 +2234,7 @@
   function builtinChanges(current) {
     var key = builtin.key.toLowerCase();
     api('/api/sites/' + key + '/template/changes', {template: current}).then(function(data) {
-      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error))); return; }
+      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error), data.error_args)); return; }
       note('save-notes', data.changed.length ? 'warn' : 'ok', data.changed.length
         ? uiMessage('Changes to the original template: {parts}', {parts: data.changed.join(', ')})
         : 'No changes to the original template.');
@@ -2268,7 +2278,7 @@
     var done = busyButton($('reset'), 'Resetting…');
     api('/api/sites/' + builtin.key.toLowerCase() + '/template', undefined, 'DELETE').then(function(data) {
       done();
-      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error))); return; }
+      if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error), data.error_args)); return; }
       window.location.reload();
     });
   };
@@ -2278,7 +2288,7 @@
       var saving = busyButton($('save'), 'Saving…');
       api('/api/sites/' + builtin.key.toLowerCase() + '/template', {template: definition()}, 'PUT').then(function(data) {
         saving();
-        if (!data.success) { note('save-notes', 'error', [uiMessage('Could not save:'), ' ', uiMessage(plain(data.error))]); return; }
+        if (!data.success) { note('save-notes', 'error', [uiMessage('Could not save:'), ' ', uiMessage(plain(data.error), data.error_args)]); return; }
         builtin.modified = data.modified;
         $('reset').hidden = !data.modified;
         var box = note('save-notes', 'ok', data.modified

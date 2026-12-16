@@ -30,6 +30,22 @@ class TrialStateTests(unittest.TestCase):
         # any other section only reads the saved settings, as a saved login
         self.assertEqual("other.invalid", self.trial.values["config"]("XX").get("xx"))
 
+    def test_the_trial_reads_with_the_users_changes_laid_over_the_template(self):
+        source = SimpleNamespace(
+            hooks={},
+            supported_categories=[2000],
+            feed=lambda *_: [{"details": {"title": "Synthetic.Release"}}] * 3,
+        )
+        changes = {"feeds": [{"category": 2000, "url": "https://{host}/new/"}]}
+        with patch(
+            "quasarr.search.sources.templates.build_template", return_value=source
+        ) as build:
+            rows = custom_suggest.trial_feed_rows(
+                self.real, "xx", "site.invalid", changes
+            )
+        self.assertEqual(3, rows)
+        build.assert_called_once_with("xx", changes, hostname="site.invalid")
+
     def test_a_failed_trial_login_never_changes_the_saved_one(self):
         login = self.trial.values["config"]("XX")
         login.save("user", "")

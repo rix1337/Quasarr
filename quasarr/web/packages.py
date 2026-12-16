@@ -6,7 +6,6 @@ import json
 from html import escape
 from urllib.parse import quote
 
-import quasarr.providers.html_images as images
 from quasarr.constants import DOWNLOAD_CATEGORIES
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.web import icon
@@ -343,10 +342,7 @@ def render_packages(downloads, deleted):
 
     packages_content = render_packages_content(downloads)
 
-    back_btn = '<a href="/">Back</a>'
-
-    packages_html = f'''
-        <h1><img src="{images.logo}" type="image/webp" alt="Quasarr logo" class="logo"/>Quasarr</h1>
+    packages_html = f"""
         <div class="section-tools"><h2>Packages</h2>
             <input type="search" id="package-filter" aria-label="Filter packages" placeholder="Filter packages">
         </div>
@@ -360,12 +356,10 @@ def render_packages(downloads, deleted):
             {packages_content}
         </div>
 
-        <p>{back_btn}</p>
-
         <link rel="stylesheet" href="/static/packages.css">
 
 
     <script src="/static/packages.js"></script>
-    '''
+    """
 
     return render_centered_html(packages_html)

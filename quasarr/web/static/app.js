@@ -48,57 +48,6 @@ function showCountdown(label, seconds, complete) {
     window.matchMedia('(max-width: 920px)').addEventListener('change', () => setOpen(false));
 })();
 
-// Keep the original forms mounted as the viewport changes, including unsaved edits.
-(() => {
-    const menu = document.getElementById('settings-menu');
-    if (!menu) return;
-    const workspace = menu.closest('.settings-workspace');
-    const sections = [...workspace.querySelectorAll('.settings-panels > .section > details')];
-    const wide = matchMedia('(min-width: 1020px)');
-    let selected = sections[0];
-    const buttons = sections.map(section => {
-        const label = section.querySelector('summary');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.setAttribute('aria-controls', section.id);
-        for (const child of label.children) button.append(child.cloneNode(true));
-        button.onclick = () => { selected = section; render(); };
-        section.addEventListener('toggle', () => { if (!wide.matches && section.open) selected = section; });
-        menu.append(button);
-        return button;
-    });
-    function render() {
-        workspace.classList.toggle('split', wide.matches);
-        menu.hidden = !wide.matches;
-        sections.forEach((section, index) => {
-            const label = section.querySelector('summary');
-            if (wide.matches) {
-                section.open = section === selected;
-                label.tabIndex = -1;
-            } else label.removeAttribute('tabindex');
-            buttons[index].setAttribute('aria-pressed', String(section === selected));
-        });
-    }
-    function revealSetting() {
-        const target = document.getElementById(location.hash.slice(1));
-        const section = target?.closest('details');
-        if (!sections.includes(section)) return;
-        selected = section;
-        section.open = true;
-        render();
-        const focus = target === section ? section.querySelector('input') : target;
-        focus.focus({preventScroll: true});
-        (target.closest('.notification-provider-card') || section).scrollIntoView({block: 'start'});
-    }
-    wide.addEventListener('change', render);
-    window.addEventListener('hashchange', revealSetting);
-    document.getElementById('site-requirements').addEventListener('click', event => {
-        if (event.target.closest('a')?.hash === location.hash) revealSetting();
-    });
-    render();
-    revealSetting();
-})();
-
 (() => {
     const group = document.getElementById('category-switch');
     if (!group) return;
@@ -135,20 +84,19 @@ function showCountdown(label, seconds, complete) {
 (() => {
     const badge = document.getElementById('captcha-badge');
     if (!badge) return;
-    const action = document.getElementById('captcha-action');
     const empty = document.getElementById('queue-empty');
     let timer, pending = false;
     function display(count) {
         if (!Number.isSafeInteger(count) || count < 0) return;
-        const text = String(count);
         showNavCount('captcha', count);
         if (empty) {
             empty.hidden = count > 0;
             document.getElementById('queue-arrived').hidden = count === 0;
         }
-        if (action) {
-            action.querySelector('.captcha-count').textContent = text;
-            action.hidden = count === 0;
+        const tile = document.querySelector('.captcha-status');
+        if (tile) {
+            setMessage(tile, count ? '{count} waiting' : 'Nothing waiting', {count});
+            tile.closest('.tile').querySelector('.status-light').className = 'status-light ' + (count ? 'warn' : 'ok');
         }
     }
     async function refresh() {
@@ -172,8 +120,5 @@ function showCountdown(label, seconds, complete) {
     }
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-    if (action) {
-        display(Number(action.querySelector('.captcha-count').textContent));
-        if (browserKey) timer = setTimeout(refresh, 30000);
-    } else refresh();
+    refresh();
 })();

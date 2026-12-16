@@ -271,8 +271,6 @@ def render_categories(
     {search_add_form_html}
     </section>
 
-    <p><a href="/">Back</a></p>
-
     <script type="application/json" id="categories-config">{json_for_script(dict(ALL_HOSTERS=SHARE_HOSTERS, TIER1_HOSTERS=RECOMMENDED_HOSTERS, HOSTNAMES=hostnames, SUPPORTED_CATEGORIES_PER_SOURCE=supported_categories_per_source))}</script>
     <script src="/static/categories.js"></script>
     """

@@ -1,10 +1,10 @@
 // Only Sites has login forms. During onboarding the settings pages are unavailable.
 function renderSiteRequirements(target, sites, onboarding) {
     const groups = [
-        ['FlareSolverr', 'Set up FlareSolverr', 'fsUrl'],
-        ['Radarr', 'Set up Radarr for movies', 'radarrUrl'],
-        ['Sonarr', 'Set up Sonarr for TV shows', 'sonarrUrl'],
-        ['Radarr or Sonarr', 'Set up either Radarr or Sonarr', 'arrDetails'],
+        ['FlareSolverr', 'Set up FlareSolverr', '/settings/flaresolverr#fsUrl'],
+        ['Radarr', 'Set up Radarr for movies', '/settings/radarr#radarrUrl'],
+        ['Sonarr', 'Set up Sonarr for TV shows', '/settings/sonarr#sonarrUrl'],
+        ['Radarr or Sonarr', 'Set up either Radarr or Sonarr', '/settings/radarr#radarrUrl'],
         ['Login', 'Sign in to this site', '']
     ];
     const list = uiNode('ul');
@@ -26,9 +26,9 @@ function renderSiteRequirements(target, sites, onboarding) {
             list.append(row);
         };
         if (field) {
-            add(affected.map(site => site.name), onboarding ? '' : '/#' + field);
+            add(affected.map(site => site.name), onboarding ? '' : field);
         } else {
-            for (const site of affected) add([site.name], (onboarding ? '/' : '/hostnames') + '#login-' + encodeURIComponent(site.key));
+            for (const site of affected) add([site.name], onboarding ? '/#login-' + encodeURIComponent(site.key) : '/sites/' + encodeURIComponent(site.key.toLowerCase()) + '#login');
         }
     }
     target.hidden = !list.childElementCount;

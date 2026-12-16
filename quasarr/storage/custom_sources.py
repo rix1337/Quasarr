@@ -119,8 +119,11 @@ def get_custom_sources():
         return sources
 
 
-def save_definition(definition):
-    """Validate, encrypt and store a definition; assigns a key to new ones."""
+def save_definition(definition, restore=False):
+    """Validate, encrypt and store a definition; assigns a key to new ones.
+
+    restore brings back a removed definition under its old key (the undo of a removal).
+    """
     from quasarr.search.sources.helpers.custom_source import known_definition
     from quasarr.storage.config import encrypt_secret
 
@@ -131,7 +134,7 @@ def save_definition(definition):
         definition["key"] = _key_for_index(index)
         # Keys are never reused: grabbed payloads carry them.
         db.update_store(_NEXT_INDEX_KEY, str(index + 1))
-    elif db.retrieve(str(definition["key"]).lower()) is None:
+    elif not restore and db.retrieve(str(definition["key"]).lower()) is None:
         raise ValueError(f"Unknown custom source {definition['key']}")
 
     definition["key"] = str(definition["key"]).lower()

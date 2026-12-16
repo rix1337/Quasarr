@@ -1,0 +1,143 @@
+/* Inset grouped lists, shared by Settings and Sites: a page is a header and groups.
+   A group is an optional small title, a rounded list of rows separated by hairlines and
+   an optional footer. Colours come from the app tokens; meaning is the same everywhere:
+   green works, amber needs you, red is broken, hollow is off or not used. */
+html:root { --ok-color: var(--success-color); --warn-color: #8f5600; }
+@media (prefers-color-scheme: dark) { html:root { --warn-color: #f0b04a; } }
+
+/* One page column for every list page, Sites and Settings alike: same width, same left edge. */
+body:has(.primary-nav) .inner:is(:has(.sites), :has(.settings-page), :has(#settings-board), :has(#packages-content), :has(.category-list)) { max-width: 760px; width: 100%; margin-inline: auto; }
+body .inner:has(.sites) { max-width: 760px; }
+
+/* the one status light: green works, amber needs you, red is broken, hollow is off or not used */
+.status-light { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok-color); box-sizing: border-box; }
+.status-light.warn { background: var(--warn-color); }
+.status-light.error { background: var(--error-color); }
+.status-light.none { background: transparent; border: 1.5px solid var(--text-muted); }
+
+.groups { text-align: left; }
+.group { margin: 0 0 26px; }
+.group :is(*, *::before, *::after) { margin-bottom: 0; }
+.group-title { margin: 0 0 6px 16px; font-size: .78rem; font-weight: 650; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--text-muted); text-align: left; }
+.group-list { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; overflow: hidden; }
+.group-list > * + *, .group .group-list > button.row + *, .group .group-list > * + button.row { border-top: 1px solid var(--divider-color); }
+.group-foot, .group-note { margin: 8px 16px 0; font-size: .86rem; line-height: 1.5; color: var(--text-muted); text-align: left; }
+.group-foot a { color: var(--link-color); }
+.group-note:empty { display: none; }
+.group-note[data-state=error] { color: var(--error-color); }
+.group-note[data-state=success] { color: var(--success-color); }
+
+.row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 16px; box-sizing: border-box;
+  color: var(--fg-color); text-decoration: none; font: inherit; text-align: left; }
+.row-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.row-sub-text { color: var(--text-muted); font-size: .88rem; white-space: nowrap; }
+.group form { margin: 0; }
+/* labels break at word edges (and at hyphens of the language), values stay whole and move below when they do not fit */
+.row-label { flex: 1 1 8rem; overflow-wrap: normal; word-break: normal; hyphens: auto; }
+#settings-board .row-value { white-space: nowrap; overflow-wrap: normal; flex: 0 1 auto; }
+/* on a narrow page the status moves under the name, the chevron stays at the end */
+@container dash (max-width: 479px) {
+  #settings-board a.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon label go" ". value go";
+    column-gap: 12px; row-gap: 2px; align-items: center; }
+  #settings-board .row-icon { grid-area: icon; }
+  #settings-board .row-label { grid-area: label; }
+  #settings-board .row-value { grid-area: value; justify-self: start; margin: 0; }
+  #settings-board .row-go { grid-area: go; }
+}
+.row-icon { display: inline-flex; color: var(--text-muted); }
+.row-label { flex: 1 1 auto; min-width: 0; font-weight: 520; }
+.row-value { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0;
+  color: var(--text-muted); text-align: right; overflow-wrap: anywhere; }
+.row-go { color: var(--text-muted); font-size: 1.4rem; line-height: 1; }
+a.row:hover, .group button.row:hover { background: var(--surface-hover); text-decoration: none; }
+.group-list > label.row { cursor: pointer; }
+.row-field { flex-wrap: wrap; }
+.row-field > .row-label { flex: 0 0 7rem; }
+.row-field input, .row-field select { flex: 1 1 12rem; width: auto; min-width: 0; min-height: 40px; margin: 0; padding: 8px 12px;
+  border: 1px solid var(--btn-subtle-border); border-radius: 8px; background: var(--card-bg); color: var(--fg-color);
+  font: inherit; font-size: 1rem; }
+.row-field input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92rem; }
+.row-field input[readonly] { background: var(--code-bg); }
+.row-field .row-button { flex: 0 0 auto; }
+.group button.row, .group button.row-button { margin: 0; font: inherit; cursor: pointer; }
+.group button.row { width: 100%; border: 0; border-radius: 0; background: none; color: var(--link-color); font-weight: 620; }
+.group button.row.row-danger { color: var(--error-color); }
+.group button.row:disabled { opacity: .5; cursor: not-allowed; }
+.group button.row-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--btn-subtle-border); border-radius: 8px;
+  background: var(--btn-subtle-bg); color: var(--fg-color); font-weight: 600; }
+.group button.row-button:hover { background: var(--surface-hover); }
+.group button.row[aria-expanded] { color: var(--fg-color); font-weight: 520; }
+.group button.row[aria-expanded] .row-go { transition: transform .15s; }
+.group button.row[aria-expanded=true] .row-go { transform: rotate(90deg); }
+.row-panel { background: color-mix(in srgb, var(--bg-color) 55%, var(--card-bg)); }
+.row-panel[hidden] { display: none; }
+.row-panel > * + * { border-top: 1px solid var(--divider-color); }
+.row[aria-checked] { cursor: pointer; }
+.row[aria-checked=true]::after { content: "✓"; margin-inline-start: auto; color: var(--link-color); font-weight: 700; }
+.row input[type=radio] { flex: none; appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; box-sizing: border-box;
+  border: 2px solid var(--text-muted); border-radius: 50%; background: transparent; }
+.row input[type=radio]:checked { border-color: var(--link-color); background: radial-gradient(circle, var(--link-color) 0 4px, transparent 5px); }
+.row input[type=radio]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#jd-devices > * + * { border-top: 1px solid var(--divider-color); }
+.row-field input.masked { -webkit-text-security: disc; }
+.field-example { flex: 1 0 100%; padding-inline-start: calc(7rem + 12px); color: var(--text-muted); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
+.steps { counter-reset: step; }
+.steps .row::before { counter-increment: step; content: counter(step); flex: none; display: inline-flex; align-items: center;
+  justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--surface-hover);
+  color: var(--link-color); font-weight: 700; font-size: .85rem; }
+.event-silent { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: .88rem; }
+.event-silent[hidden] { display: none; }
+.group [hidden] { display: none !important; }
+
+/* switch */
+.switch { position: relative; flex: 0 0 auto; display: inline-block; width: 40px; height: 24px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; z-index: 1; min-height: 0; }
+.switch-slider { position: absolute; inset: 0; border-radius: 999px; background: var(--btn-subtle-border); transition: background-color .2s ease; }
+.switch-slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .35); transition: transform .2s ease; }
+.switch input:checked + .switch-slider { background: var(--primary); }
+.switch input:checked + .switch-slider::before { transform: translateX(16px); }
+.switch input:focus-visible + .switch-slider { outline: 3px solid var(--focus); outline-offset: 2px; }
+.switch input:disabled { cursor: default; }
+
+/* press feedback on pointer-down */
+.group :is(a.row, button.row, button.row-button, .switch), .pager a { transition: transform .1s ease, background-color .15s ease; }
+.group :is(a.row, button.row, button.row-button):active, .pager a:active { transform: scale(.98); }
+.group :focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.group .switch input:focus-visible + .switch-slider { outline-offset: 2px; }
+
+/* undo toast */
+.undo-toast { position: fixed; inset-inline: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; max-width: 480px; margin: 0 auto; display: flex; align-items: center;
+  gap: 14px; padding: 12px 16px; border-radius: 12px; background: var(--fg-color); color: var(--bg-color); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.undo-toast[hidden] { display: none; }
+/* beside the navigation rail the toast centres on the content, not on the window */
+@media (min-width: 921px) { body:has(.primary-nav) .undo-toast { inset-inline-start: calc(222px + 16px); } }
+.undo-toast span { flex: 1 1 auto; }
+.undo-toast button[hidden] { display: none; }
+.undo-toast button { margin: 0; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--bg-color); font: inherit;
+  font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+@media (prefers-contrast: more) {
+  .group-list, .row-field input { border-color: var(--fg-color); }
+  .group-list > * + *, .row-panel > * + * { border-top-color: var(--fg-color); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .group :is(a.row, button.row, button.row-button, .switch), .pager a, .switch-slider, .switch-slider::before { transition: none; }
+  .group :is(a.row, button.row, button.row-button):active, .pager a:active { transform: none; }
+}
+@media (max-width: 600px) {
+  .row { min-height: 48px; }
+  .row-field > .row-label { flex-basis: 100%; }
+  .field-example { padding-inline-start: 0; }
+  .group button.row-button, .pager a { min-height: 44px; }
+  .group .row-field input, .group .row-field select { min-height: 44px; font-size: 16px; }
+  /* every action is 44px on a phone: the buttons of Sites, the fix links of a site and of the overview banner */
+  body .sites button:is(.btn-primary, .btn-secondary, .btn-subtle), body .sites :is(a.btn-primary, a.btn-secondary), body .site-status .btn-secondary { min-height: 44px; }
+  .fix-text a, .setup-alert a, .tile a.tile-detail { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* a row that opens in place points down, and up when open; one that opens a page points right */
+.row[aria-expanded] .row-go { display: inline-block; transform: rotate(90deg); transition: transform .15s ease; }
+.row[aria-expanded=true] .row-go { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .row[aria-expanded] .row-go { transition: none; } }
