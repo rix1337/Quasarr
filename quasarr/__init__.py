@@ -112,7 +112,7 @@ def run():
         print(
             translate(
                 '👉 Automated CAPTCHA solutions: "{url}" 👈',
-                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#sponsorshelper",
+                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion",
             )
         )
 

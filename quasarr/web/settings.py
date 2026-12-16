@@ -23,7 +23,7 @@ from quasarr.web.layout import json_for_script
 SECTIONS = (
     ("arr-connection", "api", "Add Quasarr to your apps"),
     ("jdownloader", "jd", "JDownloader"),
-    ("flaresolverr", "flaresolverr", "FlareSolverr"),
+    ("flaresolverr", "flaresolverr", "QuasarrCompanion"),
     ("radarr", "arr", "Radarr"),
     ("sonarr", "arr", "Sonarr"),
     ("crypters", "crypter", "Link protection services"),
@@ -526,7 +526,7 @@ def _flaresolverr(ctx):
     needed = _needed(ctx["requirements"], "FlareSolverr")
     dependents = _dependents(ctx, "FlareSolverr")
     foot = (
-        '<a href="https://github.com/rix1337/flaresolverr-next" target="_blank" rel="noopener noreferrer">flaresolverr-next</a> '
+        '<a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer">QuasarrCompanion</a> '
         "<span data-ui>must be running and reachable to Quasarr for some sites to work.</span>"
     )
     if needed:
@@ -554,7 +554,7 @@ def _flaresolverr(ctx):
         "fs-form",
     )
     return connection + _disconnect(
-        "fsClearBtn", bool(ctx["flaresolverr_url"]), dependents, "FlareSolverr"
+        "fsClearBtn", bool(ctx["flaresolverr_url"]), dependents, "QuasarrCompanion"
     )
 
 

@@ -372,8 +372,8 @@ function setupArr(name) {
     });
 }
 
-// --- FlareSolverr ------------------------------------------------------------------------
-function setupFlareSolverr() {
+// --- QuasarrCompanion ------------------------------------------------------------------------
+function setupQuasarrCompanion() {
     const url = $('fsUrl');
     const connect = $('fsSubmitBtn');
     const clear = $('fsClearBtn');
@@ -381,7 +381,7 @@ function setupFlareSolverr() {
     const sync = () => connectLabel(connect, Boolean(kept) && url.value.trim() === kept);
     url.addEventListener('input', sync);
 
-    // The server saves the address only when it can reach FlareSolverr there.
+    // The server saves the address only when it can reach QuasarrCompanion there.
     async function apply(address) {
         const reply = await quasarrApiFetch('/api/flaresolverr', {
             method: 'POST',
@@ -395,7 +395,7 @@ function setupFlareSolverr() {
     connect.addEventListener('click', async () => {
         const address = url.value.trim();
         if (!address) {
-            note('fs-status', 'error', 'Enter the address of FlareSolverr');
+            note('fs-status', 'error', 'Enter the address of QuasarrCompanion');
             return;
         }
         if (!/\/v\d+$/.test(address)) {
@@ -406,7 +406,7 @@ function setupFlareSolverr() {
         note('fs-status', '', 'Connecting...');
         try {
             if (!await apply(address)) {
-                note('fs-status', 'error', 'Could not reach FlareSolverr');
+                note('fs-status', 'error', 'Could not reach QuasarrCompanion');
                 return;
             }
             kept = (await (await quasarrApiFetch('/api/flaresolverr/status', {cache: 'no-store'})).json()).url || address;
@@ -426,7 +426,7 @@ function setupFlareSolverr() {
         const before = kept;
         const keyboard = Groups.byKeyboard(event);
         if (!await apply('')) {
-            note('fs-status', 'error', 'Could not disconnect FlareSolverr');
+            note('fs-status', 'error', 'Could not disconnect QuasarrCompanion');
             return;
         }
         url.value = kept = '';
@@ -435,10 +435,10 @@ function setupFlareSolverr() {
         note('fs-status', '', '');
         refreshSiteIssues();
         refreshPageStatus();
-        Groups.toast('FlareSolverr disconnected', {}, async () => {
+        Groups.toast('QuasarrCompanion disconnected', {}, async () => {
             if (!await apply(before)) {
-                note('fs-status', 'error', 'Could not reach FlareSolverr');
-                return {error: uiText('Could not reach FlareSolverr')};
+                note('fs-status', 'error', 'Could not reach QuasarrCompanion');
+                return {error: uiText('Could not reach QuasarrCompanion')};
             }
             url.value = kept = before;
             sync();
@@ -703,7 +703,7 @@ for (const form of document.querySelectorAll('form')) form.addEventListener('sub
 switch (settingsPage.dataset.slug) {
     case 'radarr': setupArr('Radarr'); break;
     case 'sonarr': setupArr('Sonarr'); break;
-    case 'flaresolverr': setupFlareSolverr(); break;
+    case 'flaresolverr': setupQuasarrCompanion(); break;
     case 'crypters': setupCrypters(); break;
     case 'timeouts': setupTimeouts(); break;
     case 'notifications': setupNotifications(); break;

@@ -332,7 +332,7 @@ class LazyFlareSolverrSession:
         # caller's HTTP budget for the initial request, but never give an
         # actual FlareSolverr solve less than the existing session budget.
         solver_timeout = max(timeout, SESSION_REQUEST_TIMEOUT_SECONDS)
-        # Only forward the flaresolverr-next JS extras when a caller asked for them,
+        # Only forward the QuasarrCompanion JS extras when a caller asked for them,
         # so existing call sites (and their test doubles) keep the original signature.
         extra_js = {}
         if document_start_js:
@@ -525,7 +525,7 @@ class FlareSolverrResponse:
         self.headers = headers or {}
         self.text = text or ""
         self.content = self.text.encode("utf-8")
-        # flaresolverr-next: result string of an optional executeJs snippet, or None
+        # QuasarrCompanion: result string of an optional executeJs snippet, or None
         # when none was requested / the FlareSolverr build does not support it.
         self.execute_js_result = execute_js_result
 
@@ -562,7 +562,7 @@ def flaresolverr_get(
     Core function for performing a GET request via FlareSolverr only.
     Used internally by FlareSolverrSession.get()
 
-    ``document_start_js`` / ``execute_js`` are flaresolverr-next extras: JS run at
+    ``document_start_js`` / ``execute_js`` are QuasarrCompanion extras: JS run at
     document start on every (redirect) document, and JS run once on the solved page
     whose string result is returned as ``FlareSolverrResponse.execute_js_result``.
     FlareSolverr builds without support simply ignore them.

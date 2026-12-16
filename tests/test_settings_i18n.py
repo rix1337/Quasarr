@@ -18,7 +18,15 @@ from quasarr.web.settings import SECTIONS, settings_status
 
 SETTINGS_JS = ("settings", "overview", "settings-status")
 # Names of services and products: shown as they are in every language.
-NAMES = {"JDownloader", "FlareSolverr", "Radarr", "Sonarr", "Quasarr", "Discord"}
+NAMES = {
+    "JDownloader",
+    "FlareSolverr",
+    "QuasarrCompanion",
+    "Radarr",
+    "Sonarr",
+    "Quasarr",
+    "Discord",
+}
 # Event names, element ids and CSS states that the scripts build or compare.
 CODE_WORDS = {
     "-silent", "-status", "-save-status", "ApiKey", "ClearBtn", "SaveBtn", "Url", "center",

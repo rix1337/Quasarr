@@ -378,7 +378,7 @@ def is_filecrypt_ban_page(url):
     )
 
 
-# flaresolverr-next: recorded at document start on every (redirect) document the
+# QuasarrCompanion: recorded at document start on every (redirect) document the
 # solver browser renders, appending each URL to window.name (which survives
 # cross-origin navigation). This lets a caller read the full chain the browser
 # walked instead of only its final URL - so when a source's link-protection

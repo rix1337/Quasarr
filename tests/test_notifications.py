@@ -45,14 +45,14 @@ class NotificationMessageBuilderTests(unittest.TestCase):
             self.shared_state,
             "Example.Release",
             NotificationType.DISABLED,
-            details={"error": "SponsorsHelper hit its retry limit."},
+            details={"error": "QuasarrCompanion hit its retry limit."},
         )
 
         self.assertIsNotNone(message)
         self.assertEqual(1, len(message.entries))
         self.assertEqual("Reason", message.entries[0].title)
         self.assertEqual(
-            "SponsorsHelper hit its retry limit.",
+            "QuasarrCompanion hit its retry limit.",
             message.entries[0].value,
         )
 
