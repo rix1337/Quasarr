@@ -48,6 +48,7 @@ from quasarr.storage.setup import (
 )
 from quasarr.storage.setup.custom_sources import setup_custom_source_pages
 from quasarr.storage.setup.sites import setup_site_routes, sites_page
+from quasarr.web.help import render_help
 
 
 def setup_config(app, shared_state):
@@ -68,6 +69,7 @@ def setup_config(app, shared_state):
     def sites_ui():
         return sites_page(shared_state)
 
+    app.get("/help", callback=lambda: render_help())
     app.get("/settings", callback=settings_ui)
     app.get("/settings/<slug>", callback=settings_section)
 

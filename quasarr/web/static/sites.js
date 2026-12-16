@@ -579,11 +579,17 @@
   function setKey(key) {
     chosenKey = key;
     $('key-pick').hidden = !key;
-    if (key) $('key-pick-badge').textContent = key;
+    $('key-pick-badge').textContent = key || '';
     setMessage($('add-address-label'), key ? 'Address of {key}' : 'Address of the site', {key: key});
     setMessage($('add-address-go'), key ? 'Add {key}' : 'Check address', {key: key});
   }
-  $('key-pick-clear').onclick = function() { setKey(null); $('add-address').focus(); };
+  $('key-pick-clear').onclick = function() {
+    showSegment('address');
+    setKey(null);
+    $('add-address-go').disabled = !$('add-address').value.trim();
+    $('add-sheet').scrollTop = 0;
+    $('add-address').focus({preventScroll: true});
+  };
   function chooseKey(key) {
     showSegment('address');
     const field = $('add-address');
