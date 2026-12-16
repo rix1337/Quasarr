@@ -6,7 +6,7 @@ html:root { --ok-color: var(--success-color); --warn-color: #8f5600; }
 @media (prefers-color-scheme: dark) { html:root { --warn-color: #f0b04a; } }
 
 /* One page column for every list page, Sites and Settings alike: same width, same left edge. */
-body:has(.primary-nav) .inner:is(:has(.sites), :has(.settings-page), :has(#settings-board), :has(#packages-content), :has(.category-list)) { max-width: 760px; width: 100%; margin-inline: auto; }
+body:has(.primary-nav) .inner:is(:has(.sites), :has(.settings-page), :has(#settings-board), :has(#packages-content), :has(.category-list), :has(.help)) { max-width: 760px; width: 100%; margin-inline: auto; }
 body .inner:has(.sites) { max-width: 760px; }
 
 /* the one status light: green works, amber needs you, red is broken, hollow is off or not used */
