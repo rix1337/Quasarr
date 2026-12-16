@@ -120,9 +120,24 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
+        _tile(
+            "statistics",
+            "Statistics",
+            None,
+            line("Downloads, CAPTCHAs and sites"),
+            "/statistics",
+        ),
+        _tile(
+            "categories",
+            "Categories",
+            None,
+            line("Download and search categories"),
+            "/categories",
+        ),
         service("flaresolverr", "FlareSolverr"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
+        _tile("settings", "Settings", None, line("Configure Quasarr"), "/settings"),
     ]
     config = {
         "issue_count": needs,

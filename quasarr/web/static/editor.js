@@ -623,7 +623,7 @@
     api('/api/sites/' + encodeURIComponent(key.toLowerCase()), {hostname: host()}, 'PUT').then(function(data) {
       done();
       clear('site-matches');
-      if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use template {id}.', {id: key}), ' ', uiMessage(data.error, data.error_args)]); return; }
+      if (!data.success) { note('site-matches', 'error', [uiMessage('Could not use reader {id}.', {id: key}), ' ', uiMessage(data.error, data.error_args)]); return; }
       // A matched built-in needs no further template editing.
       document.querySelectorAll('.wizard-step').forEach(function(section) { section.hidden = true; });
       $('wizard-steps').hidden = true;
@@ -648,7 +648,7 @@
     if (!keys.length) return;
     var line = el('div', {className: 'match-list'}, [el('h3', {text: reason})]);
     keys.forEach(function(match) {
-      var label = match.same_hostname ? 'The ' + match.key + ' template already reads it' : 'Use the ' + match.key + ' template';
+      var label = match.same_hostname ? 'The ' + match.key + ' reader already reads it' : 'Use the ' + match.key + ' reader';
       var entry = el('div', {className: 'sample-row'});
       line.appendChild(entry);
       entry.appendChild(el('strong', {text: match.key}));
@@ -665,7 +665,7 @@
           if (!info.hostname) { useTemplate(match.key, button); return; }
           button.textContent = 'Replace address';
           button.onclick = function() { useTemplate(match.key, button); };
-          note('site-matches', 'warn', 'This template is already in use. Replacing its address affects all searches.');
+          note('site-matches', 'warn', 'This reader is already in use. Replacing its address affects all searches.');
         });
       };
       entry.appendChild(button);
@@ -677,7 +677,7 @@
       }
     });
     if (line.querySelector('.template-actions')) {
-      line.appendChild(el('p', {className: 'hint', text: 'Use the template to add the site with search already set up. Customize a copy to test and change it before saving.'}));
+      line.appendChild(el('p', {className: 'hint', text: 'Use the reader to add the site with search already set up. Customize a copy to test and change it before saving.'}));
     }
     $('site-matches').appendChild(line);
   }
@@ -685,7 +685,7 @@
   var importBox = $('import-box');
   var importButton = el('button', {type: 'button', className: 'btn-primary', id: 'import-apply', text: 'Import'});
   $('import-open').onclick = function() {
-    showModal('Import a template', '');
+    showModal('Import a reader', '');
     importBox.hidden = false;
     $('global-modal-content').appendChild(importBox);
     // Import sits next to Close, as the dialog's main action
@@ -700,7 +700,7 @@
     api('/api/custom-sources/import', {text: text}).then(function(data) {
       done();
       if (!data.success) { note('import-notes', 'error', [uiMessage('Could not import it:'), ' ', uiMessage(plain(data.error))]); return; }
-      if (config.definition && !config.imported && !confirm(uiText('Replace the setup of this site with the imported template?'))) return;
+      if (config.definition && !config.imported && !confirm(uiText('Replace the setup of this site with the imported reader?'))) return;
       var definition = Object.assign({}, data.definition, draft.key ? {key: draft.key} : {});
       openDraft(definition);
     });
@@ -745,7 +745,7 @@
           offerTemplates(data.templates.map(function(match) {
             match.same_hostname = (data.builtin || []).includes(match.key);
             return match;
-          }), 'Matching templates');
+          }), 'Matching readers');
         }
         // a browser check in front of the site: load it through FlareSolverr and try again
         if (data.suggest_flaresolverr && !$('w-flaresolverr').checked) {
@@ -777,7 +777,7 @@
         var matched = (data.builtin && data.builtin.length) || (data.templates && data.templates.length);
         if (matched && state.matchedHost !== host()) {
           state.matchedHost = host();
-          $('site-next').textContent = 'Build my own template';
+          $('site-next').textContent = 'Build my own reader';
           $('site-next').className = 'btn-secondary';
           return;
         }
@@ -2236,8 +2236,8 @@
     api('/api/sites/' + key + '/template/changes', {template: current}).then(function(data) {
       if (!data.success) { note('save-notes', 'error', uiMessage(plain(data.error), data.error_args)); return; }
       note('save-notes', data.changed.length ? 'warn' : 'ok', data.changed.length
-        ? uiMessage('Changes to the original template: {parts}', {parts: data.changed.join(', ')})
-        : 'No changes to the original template.');
+        ? uiMessage('Changes to the original reader: {parts}', {parts: data.changed.join(', ')})
+        : 'No changes to the original reader.');
     });
   }
   function editableParts(definition) {
@@ -2274,7 +2274,7 @@
     window.location.reload();
   };
   $('reset').onclick = function() {
-    if (!confirm(uiText('Reset {name} to the shipped version? Your changes to its template are deleted.', {name: builtin.key}))) return;
+    if (!confirm(uiText('Reset {name} to the shipped version? Your changes to its reader are deleted.', {name: builtin.key}))) return;
     var done = busyButton($('reset'), 'Resetting…');
     api('/api/sites/' + builtin.key.toLowerCase() + '/template', undefined, 'DELETE').then(function(data) {
       done();
@@ -2293,7 +2293,7 @@
         $('reset').hidden = !data.modified;
         var box = note('save-notes', 'ok', data.modified
           ? uiMessage('Changes saved for {id}.', {id: builtin.key})
-          : uiMessage('{id} is using the original template.', {id: builtin.key}));
+          : uiMessage('{id} is using the original reader.', {id: builtin.key}));
         box.appendChild(el('button', {type: 'button', className: 'btn-secondary chip-button', text: 'Back to your sites',
           onclick: function() { window.location.href = config.sites_url; }}));
         checkSavedSite(builtin.key, $('save-notes'));
@@ -2336,7 +2336,7 @@
     setMessage($('template-hint'), 'You can edit the settings for {id}. Its name, language and code stay the same.', {id: builtin.key});
     $('save').textContent = 'Save changes';
     $('reset').hidden = !builtin.modified;
-    note('builtin-notes', 'warn', uiMessage('You are editing {id}. To change its address, go to Sites. Restore the original template before reporting a problem.', {id: builtin.key}));
+    note('builtin-notes', 'warn', uiMessage('You are editing {id}. To change its address, go to Sites. Restore the original reader before reporting a problem.', {id: builtin.key}));
     builtin.code_steps.forEach(function(step) {
       var section = document.querySelector('.wizard-step[data-step="' + step + '"]');
       // some step parts set their own display, so hidden alone would not hide them
