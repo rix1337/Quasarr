@@ -20,6 +20,7 @@ from quasarr.providers.hostname_issues import (
     mark_hostname_issue,
 )
 from quasarr.providers.log import debug, info, trace
+from quasarr.providers.solver_transport import solver_request
 from quasarr.providers.utils import is_flaresolverr_available, is_site_usable
 from quasarr.providers.version import get_client_user_agent
 
@@ -76,7 +77,7 @@ def create_and_persist_session(shared_state):
         }
 
         try:
-            fs_resp = requests.post(
+            fs_resp = solver_request(
                 flaresolverr_url,
                 headers=fs_headers,
                 json=fs_payload,
@@ -337,7 +338,7 @@ def fetch_via_flaresolverr(
         "User-Agent": get_client_user_agent(),
     }
     try:
-        resp = requests.post(
+        resp = solver_request(
             flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
         )
     except requests.exceptions.RequestException as e:

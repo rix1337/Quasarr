@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, warn
+from quasarr.providers.solver_transport import solver_request
 from quasarr.providers.version import get_client_user_agent
 
 
@@ -135,9 +136,8 @@ class IMDbHTML:
             return None
 
         flaresolverr_url = _get_config("FlareSolverr").get("url")
-        flaresolverr_skipped = _get_db("skip_flaresolverr").retrieve("skipped")
 
-        if not flaresolverr_url or flaresolverr_skipped:
+        if not flaresolverr_url:
             return None
 
         try:
@@ -147,7 +147,7 @@ class IMDbHTML:
                 "maxTimeout": 60000,
             }
 
-            response = requests.post(
+            response = solver_request(
                 flaresolverr_url,
                 json=post_data,
                 headers={

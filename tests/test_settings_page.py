@@ -21,7 +21,6 @@ from quasarr.web.settings import SECTIONS, SLUGS, settings_status
 CONTROLS = {
     "arr-connection": "apiKeyInput",
     "jdownloader": "verifyJDCredentials",
-    "flaresolverr": "fsUrl",
     "radarr": "radarrSaveBtn",
     "sonarr": "sonarrSaveBtn",
     "crypters": "crypter-enabled-" + next(iter(LINK_PROTECTION_NAMES)),
@@ -83,9 +82,24 @@ class SettingsPageTests(unittest.TestCase):
         self.assertEqual(200, headers["status"])
         cards = re.findall(r'<a class="row" id="card-([\w-]+)" href="([^"]+)"', body)
         self.assertEqual([(slug, f"/settings/{slug}") for slug in SLUGS], cards)
-        self.assertEqual(8, len(SECTIONS))
+        self.assertEqual(7, len(SECTIONS))
         self.assertIn('id="card-jdownloader"', body)
         self.assertEqual(len(SLUGS), body.count('class="card-status"'))
+
+    def test_generic_editor_excludes_github_and_provider_credentials(self):
+        account = Config("SponsorsHelper")
+        secrets = {
+            "github_token": "fixture-github-secret",
+            "twocaptcha": "fixture-provider-secret",
+            "deathbycaptcha": "fixture-provider-two-secret",
+        }
+        for key, value in secrets.items():
+            account.save(key, value)
+        headers, page = self.call("/sources/custom")
+        self.assertEqual(200, headers["status"])
+        for key, value in secrets.items():
+            self.assertNotIn(key, page)
+            self.assertNotIn(value, page)
 
     def test_every_section_page_keeps_its_controls_and_leads_back_to_the_board(self):
         for slug, control in CONTROLS.items():
@@ -117,7 +131,6 @@ class SettingsPageTests(unittest.TestCase):
             ("jdownloader", "jd-form", "verifyJDCredentials"),
             ("radarr", "radarr-form", "radarrSaveBtn"),
             ("sonarr", "sonarr-form", "sonarrSaveBtn"),
-            ("flaresolverr", "fs-form", "fsSubmitBtn"),
         ):
             with self.subTest(slug=slug):
                 _, body = self.call(f"/settings/{slug}")
@@ -330,7 +343,7 @@ class SettingsPageTests(unittest.TestCase):
         self.assertIn("This lets Quasarr look up titles.", radarr)
         self.assertNotIn("movie metadata", radarr)
         # a fresh install has nothing to set up for them: optional, hollow
-        for slug in ("radarr", "sonarr", "flaresolverr"):
+        for slug in ("radarr", "sonarr"):
             row = re.search(rf'id="card-{slug}".*?</a>', body, re.S)[0]
             self.assertIn("Not needed", row)
             self.assertIn("status-light none", row)
@@ -448,7 +461,7 @@ class SettingsPageTests(unittest.TestCase):
             ("sites", "/sites"),
             ("captchas", "/captcha"),
             ("packages", "/packages"),
-            ("flaresolverr", "/settings/flaresolverr"),
+            ("flaresolverr", "/help#browser-checks"),
             ("radarr", "/settings/radarr"),
             ("sonarr", "/settings/sonarr"),
         ):
@@ -474,15 +487,15 @@ class SettingsPageTests(unittest.TestCase):
             return json.loads(body)["status"]
 
         before = status()
-        self.assertEqual(set(SLUGS), set(before))
+        self.assertEqual(set(SLUGS) | {"flaresolverr"}, set(before))
         self.assertEqual(
             ("none", "Not needed"), (before["radarr"]["state"], before["radarr"]["key"])
         )
         self.assertEqual("Off", before["notifications"]["key"])
         self.values["timeout_slow_mode"] = {"search": True, "feed": True}
         self.values["crypters_enabled"] = {next(iter(LINK_PROTECTION_NAMES)): False}
-        Config("FlareSolverr").save("url", "http://fs.invalid:8191/v1")
-        after = status()
+        with patch.dict("os.environ", {"QUASARR_BROWSER_SOCKET": "/tmp/browser.sock"}):
+            after = status()
         self.assertEqual(
             {
                 "state": None,

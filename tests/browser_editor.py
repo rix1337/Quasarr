@@ -605,7 +605,7 @@ class EditorBrowserTests(unittest.TestCase):
         crumb = self.page.locator(".crumb-up")
         expect(crumb).to_be_visible()
         expect(crumb).to_have_attribute("href", "/sites")
-        expect(self.page.locator("#w-flaresolverr")).to_be_hidden()
+        expect(self.page.locator("#w-flaresolverr")).to_have_count(0)
 
     def test_editor_explains_when_a_browser_check_needs_setup(self):
         self.pending = 0

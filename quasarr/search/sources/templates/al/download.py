@@ -31,7 +31,7 @@ class Source(AbstractDownloadSource):
 
     def get_download_links(self, shared_state, url, mirrors, title, password):
         """
-        Return the AL release page as a protected package for QuasarrCompanion or
+        Return the AL release page as a protected package for SponsorsHelper or
         the browser userscript.
 
         The 'password' parameter carries the AL release ID from the search result.

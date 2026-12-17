@@ -1,50 +1,10 @@
 services:
   quasarr:
-    container_name: 'Quasarr'
-    image: 'ghcr.io/rix1337/quasarr:latest'
+    image: ghcr.io/rix1337/quasarr:latest
     ports:
-      - '8080:8080'
+      - "8080:8080"
     volumes:
-      - '/path/to/config/:/config:rw'
-    environment:
-      - 'INTERNAL_ADDRESS=http://192.168.1.1:8080'
-      - 'EXTERNAL_ADDRESS=https://foo.bar/'
-      - 'USER=admin'
-      - 'PASS=change-me'
-      - 'AUTH=form'
-      - 'TZ=Europe/Berlin'
-      # - 'QUASARR_LANGUAGE=auto'  # CLI and logs follow TZ. Override with en, de, fr or es.
+      - quasarr-config:/config
 
-  # Optional (sponsor-only helper loop): CAPTCHA solving, decryption and embedded FlareSolverr API
-  quasarrcompanion:
-    container_name: 'QuasarrCompanion'
-    image: 'ghcr.io/rix1337/quasarr-companion:latest'
-    restart: unless-stopped
-    depends_on:
-      - quasarr
-    ports:
-      - '8191:8191'
-    volumes:
-      - '/path/to/quasarr-companion-config:/config'
-    environment:
-      - 'QUASARR_URL=http://192.168.0.1:8080'
-      - 'QUASARR_API_KEY=your_quasarr_api_key_here'
-      - 'APIKEY_2CAPTCHA=your_2captcha_api_key_here'
-      - 'TZ=Europe/Berlin'
-
-  magazarr:
-    container_name: 'Magazarr'
-    image: 'ghcr.io/rix1337/magazarr:latest'
-    restart: unless-stopped
-    depends_on:
-      - quasarr
-    ports:
-      - '8090:8090'
-    volumes:
-      - '/path/to/magazarr-config:/config:rw'
-      - '/path/to/magazine-library:/library:rw'
-      - '/path/to/jdownloader-output:/downloads:rw'
-    environment:
-      - 'TZ=Europe/Berlin'
-      - 'PORT=8090'
-      - 'LISTEN=0.0.0.0'
+volumes:
+  quasarr-config:

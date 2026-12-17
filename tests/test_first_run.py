@@ -1,5 +1,6 @@
 """Exercise the real startup path through the first site setup without a listener."""
 
+import base64
 import io
 import json
 import os
@@ -17,6 +18,7 @@ from bs4 import BeautifulSoup
 import quasarr
 from quasarr.providers import auth, shared_state
 from quasarr.storage import config
+from quasarr.storage.setup.address import configure_advertised_address
 from quasarr.storage.setup.hostnames import hostname_credentials_config
 from quasarr.storage.setup.jdownloader import jdownloader_config
 
@@ -81,6 +83,85 @@ class FirstRunTests(unittest.TestCase):
             app(env, lambda status, *_: statuses.append(int(status.split()[0])))
         )
         return statuses[0], body
+
+    def test_container_admin_protects_and_persists_advertised_address(self):
+        self.start()
+        folder = Path.cwd()
+        with patch.multiple(
+            auth, _AUTH_USER="", _AUTH_PASS="", _AUTH_TYPE="basic", _SECRET_KEY=b""
+        ):
+            auth.initialize_container_admin(folder)
+            password_file = folder / "admin-password"
+            password = password_file.read_text().strip()
+            self.assertEqual(0o600, password_file.stat().st_mode & 0o777)
+            self.assertGreaterEqual(len(password), 32)
+            authorization = (
+                "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
+            )
+
+            def save(app):
+                self.assertEqual(401, self.request(app, "/")[0])
+                headers = {"HTTP_AUTHORIZATION": authorization}
+                status, body = self.request(app, "/", **headers)
+                self.assertEqual(200, status)
+                self.assertNotIn(password.encode(), body)
+                csrf = BeautifulSoup(body, "html.parser").select_one('[name="csrf"]')[
+                    "value"
+                ]
+                fields = {"address": "https://quasarr.invalid", "csrf": csrf}
+                self.assertEqual(
+                    403,
+                    self.request(
+                        app,
+                        "/",
+                        fields=fields,
+                        HTTP_AUTHORIZATION=authorization,
+                        HTTP_COOKIE="quasarr_session=another-session",
+                    )[0],
+                )
+                self.assertEqual(
+                    200, self.request(app, "/", fields=fields, **headers)[0]
+                )
+
+            self.serve.side_effect = save
+            settings = config.Config("Settings")
+            address = configure_advertised_address(settings)
+            self.assertEqual("https://quasarr.invalid:443", address)
+            auth.initialize_container_admin(folder)
+            self.assertEqual(password, auth._AUTH_PASS)
+            with patch.dict(os.environ, USER="operator", PASS="synthetic-override"):
+                auth.initialize_container_admin(folder)
+                self.assertEqual(
+                    ("operator", "synthetic-override"),
+                    (auth._AUTH_USER, auth._AUTH_PASS),
+                )
+            self.assertEqual(password, password_file.read_text().strip())
+
+    def test_legacy_solver_url_is_ignored_and_pruned_without_losing_state(self):
+        self.start()
+        ini = Path(shared_state.values["configfile"])
+        key = config.Config("API").get("key")
+        config.Config("SponsorsHelper").save("github_token", "synthetic-token")
+        with ini.open("a") as stream:
+            stream.write(
+                "\n[FlareSolverr]\nurl = http://legacy.invalid:8191/v1\ncustom = keep\n"
+            )
+        with patch.dict(os.environ, {"QUASARR_BROWSER_SOCKET": ""}):
+            self.assertIsNone(config.Config("FlareSolverr").get("url"))
+        self.assertEqual(
+            {"FlareSolverr": ["url"]}, config.Config.prune_unsupported_keys(ini)
+        )
+        self.assertEqual({}, config.Config.prune_unsupported_keys(ini))
+        self.assertIn("custom = keep", ini.read_text())
+        self.assertNotIn("legacy.invalid", ini.read_text())
+        self.assertEqual(key, config.Config("API").get("key"))
+        self.assertEqual(
+            "synthetic-token", config.Config("SponsorsHelper").get("github_token")
+        )
+        with patch.dict(os.environ, {"QUASARR_BROWSER_SOCKET": "/tmp/browser.sock"}):
+            self.assertTrue(
+                config.Config("FlareSolverr").get("url").startswith("unix+json://")
+            )
 
     def test_browser_login_accepts_unicode_credentials(self):
         with patch.multiple(
@@ -201,7 +282,6 @@ class FirstRunTests(unittest.TestCase):
             else:
                 fields = {
                     "/api/config": {"config_path": str(folder)},
-                    "/api/flaresolverr": {},
                     "/api/arr/client": {"client": "radarr"},
                     "/api/radarr/save": {
                         "url": "http://radarr.invalid",
@@ -220,7 +300,7 @@ class FirstRunTests(unittest.TestCase):
                 )
                 status, _ = self.request(
                     server,
-                    target + "/skip" if target == "/api/flaresolverr" else target,
+                    target,
                     fields=fields[target],
                 )
             steps.append(target)
@@ -245,7 +325,6 @@ class FirstRunTests(unittest.TestCase):
                 [
                     "/api/config",
                     "/api/sites/finish-setup",
-                    "/api/flaresolverr",
                     "/api/arr/client",
                     "/api/radarr/save",
                     "/api/store_jdownloader",

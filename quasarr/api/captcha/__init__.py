@@ -50,7 +50,7 @@ def check_package_exists(package_id):
     return stored
 
 
-# the QuasarrCompanion hint appears for users above these manual CAPTCHA counts
+# the SponsorsHelper hint appears for users above these manual CAPTCHA counts
 SPONSORS_HINT_DAY = 10
 SPONSORS_HINT_MONTH = 50
 SECONDS_PER_MANUAL_CAPTCHA = 30

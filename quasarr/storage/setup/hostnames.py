@@ -28,11 +28,7 @@ from quasarr.providers.html_templates import (
 from quasarr.providers.log import info
 from quasarr.providers.shared_state import extract_valid_hostname
 from quasarr.providers.utils import extract_allowed_keys, extract_kv_pairs
-from quasarr.search.sources.helpers import (
-    get_source_metadata,
-)
 from quasarr.storage.config import Config
-from quasarr.storage.setup.browser_check import save_flaresolverr_url
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
@@ -229,19 +225,9 @@ def hostname_credentials_config(shared_state, shorthand, domain):
 
     shorthand = shorthand.upper()
 
-    @app.post("/api/flaresolverr_inline")
-    def set_flaresolverr_inline():
-        return save_flaresolverr_url(shared_state, is_setup=False)
-
     @app.get("/")
     def credentials_form():
-        flaresolverr_url = Config("FlareSolverr").get("url")
-        source_meta = get_source_metadata().get(shorthand.lower(), {})
-        is_missing_flaresolverr = (
-            source_meta.get("requires_flaresolverr") and not flaresolverr_url
-        )
-
-        return credentials_page(shorthand, domain, is_missing_flaresolverr)
+        return credentials_page(shorthand, domain)
 
     @app.get("/skip-success")
     def skip_success():

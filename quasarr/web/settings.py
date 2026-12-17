@@ -23,7 +23,6 @@ from quasarr.web.layout import json_for_script
 SECTIONS = (
     ("arr-connection", "api", "Add Quasarr to your apps"),
     ("jdownloader", "jd", "JDownloader"),
-    ("flaresolverr", "flaresolverr", "QuasarrCompanion"),
     ("radarr", "arr", "Radarr"),
     ("sonarr", "arr", "Sonarr"),
     ("crypters", "crypter", "Link protection services"),
@@ -35,7 +34,7 @@ TITLES = {slug: title for slug, _, title in SECTIONS}
 # the overview groups its rows
 GROUPS = (
     ("Your apps", ("arr-connection",)),
-    ("Connections", ("jdownloader", "flaresolverr")),
+    ("Connections", ("jdownloader",)),
     ("Title lookup", ("radarr", "sonarr")),
     ("Downloads", ("crypters", "timeouts")),
     # a single row needs no heading
@@ -49,8 +48,6 @@ LEGACY_ANCHORS = {
     "apiKeyInput": "arr-connection",
     "jdDetails": "jdownloader",
     "jd-user": "jdownloader",
-    "flaresolverrDetails": "flaresolverr",
-    "fsUrl": "flaresolverr",
     "arrDetails": "radarr",
     "radarrUrl": "radarr",
     "radarrApiKey": "radarr",
@@ -141,9 +138,7 @@ def settings_status(ctx):
         )
 
     flaresolverr = (
-        ("ok", "Ready", None)
-        if ctx["flaresolverr_url"] and not ctx["is_flaresolverr_skipped"]
-        else unused("FlareSolverr")
+        ("ok", "Ready", None) if ctx["flaresolverr_url"] else unused("FlareSolverr")
     )
 
     def arr(name, configured):
@@ -348,6 +343,8 @@ def _action(button_id, label, danger=False, hidden=False, attributes="", submit=
 
 
 def render_settings(ctx):
+    from quasarr.api.config.sponsors import settings_available
+
     status = settings_status(ctx)
     groups = []
     for title, slugs in GROUPS:
@@ -379,6 +376,15 @@ def render_settings(ctx):
                     )
                 )
         groups.append(group(rows, title, foot=foot))
+    if settings_available():
+        groups.append(
+            group(
+                [
+                    '<a class="row" href="/settings/github"><span data-ui>GitHub account</span></a>'
+                ],
+                "CAPTCHAs",
+            )
+        )
     return render_centered_html(f"""
 <link rel="stylesheet" href="/static/dashboard.css">
 <div class="dash groups" id="settings-board">
@@ -519,42 +525,6 @@ def _locked(names, name):
     return message(
         "Remove {sites} first. They need {name}.",
         {"sites": ", ".join(names), "name": name},
-    )
-
-
-def _flaresolverr(ctx):
-    needed = _needed(ctx["requirements"], "FlareSolverr")
-    dependents = _dependents(ctx, "FlareSolverr")
-    foot = (
-        '<a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer">QuasarrCompanion</a> '
-        "<span data-ui>must be running and reachable to Quasarr for some sites to work.</span>"
-    )
-    if needed:
-        names = ", ".join(site["name"] for site in needed)
-        foot += f" {message('Needed by {sites}', {'sites': names})}"
-    connection = _form(
-        group(
-            [
-                _field(
-                    "fsUrl",
-                    "URL",
-                    ctx["flaresolverr_url"],
-                    placeholder="http://192.168.0.1:8191/v1",
-                    mono=True,
-                ),
-                _action(
-                    "fsSubmitBtn",
-                    _connect_label(bool(ctx["flaresolverr_url"])),
-                    submit=True,
-                ),
-            ],
-            note="fs-status",
-            foot=foot,
-        ),
-        "fs-form",
-    )
-    return connection + _disconnect(
-        "fsClearBtn", bool(ctx["flaresolverr_url"]), dependents, "QuasarrCompanion"
     )
 
 
@@ -831,7 +801,6 @@ def render_settings_page(slug, ctx):
     body = {
         "arr-connection": _arr_connection,
         "jdownloader": _jdownloader,
-        "flaresolverr": _flaresolverr,
         "radarr": lambda c: _arr(c, "Radarr"),
         "sonarr": lambda c: _arr(c, "Sonarr"),
         "crypters": _crypters,

@@ -28,7 +28,6 @@ from quasarr.storage.categories import (
 )
 from quasarr.storage.config import Config
 from quasarr.storage.setup.sites import site_issue_count, sites_overview
-from quasarr.storage.sqlite_database import DataBase
 from quasarr.web.categories import render_categories
 from quasarr.web.overview import render_overview
 from quasarr.web.settings import (
@@ -71,9 +70,6 @@ def settings_context():
             for site in sites
             if site.get("requires")
         ],
-        "is_flaresolverr_skipped": bool(
-            DataBase("skip_flaresolverr").retrieve("skipped")
-        ),
         "flaresolverr_url": flaresolverr_url,
         "radarr_url": radarr_config.get("url") or "",
         "radarr_api_key": radarr_config.get("api_key") or "",

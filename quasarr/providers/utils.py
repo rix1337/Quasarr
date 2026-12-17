@@ -43,6 +43,7 @@ from quasarr.constants import (
 from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import crit, debug, trace, warn
+from quasarr.providers.solver_transport import solver_request
 from quasarr.providers.version import get_client_user_agent
 from quasarr.search.sources.helpers import (
     get_login_required_hostnames,
@@ -134,6 +135,21 @@ def check_ip():
 
 
 def check_flaresolverr(shared_state, flaresolverr_url):
+    if flaresolverr_url.startswith("unix+json://"):
+        try:
+            response = solver_request(
+                flaresolverr_url.rsplit("/", 1)[0] + "/health",
+                method="get",
+                timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            health = response.json()
+            if health.get("userAgent"):
+                shared_state.update("user_agent", health["userAgent"])
+            return health.get("version")
+        except (requests.RequestException, ValueError):
+            return False
+
     # Ensure it ends with /v<digit+>
     if not re.search(r"/v\d+$", flaresolverr_url):
         warn(
@@ -152,7 +168,7 @@ def check_flaresolverr(shared_state, flaresolverr_url):
     data = {"cmd": "request.get", "url": "http://www.google.com/", "maxTimeout": 10000}
 
     try:
-        response = requests.post(
+        response = solver_request(
             flaresolverr_url,
             headers=headers,
             json=data,
@@ -215,22 +231,8 @@ def validate_address(address, name):
 
 
 def is_flaresolverr_available(shared_state):
-    """
-    Check if FlareSolverr is configured and available.
-
-    Returns:
-        bool: True if FlareSolverr URL is set and not skipped, False otherwise
-    """
-    # Check if FlareSolverr was skipped
-    if shared_state.values["database"]("skip_flaresolverr").retrieve("skipped"):
-        return False
-
-    # Check if FlareSolverr URL is configured
-    flaresolverr_url = shared_state.values["config"]("FlareSolverr").get("url")
-    if not flaresolverr_url:
-        return False
-
-    return True
+    """Report whether this installation has the embedded browser transport."""
+    return bool(shared_state.values["config"]("FlareSolverr").get("url"))
 
 
 def is_site_usable(shared_state, shorthand):
@@ -378,7 +380,7 @@ def is_filecrypt_ban_page(url):
     )
 
 
-# QuasarrCompanion: recorded at document start on every (redirect) document the
+# SponsorsHelper: recorded at document start on every (redirect) document the
 # solver browser renders, appending each URL to window.name (which survives
 # cross-origin navigation). This lets a caller read the full chain the browser
 # walked instead of only its final URL - so when a source's link-protection
