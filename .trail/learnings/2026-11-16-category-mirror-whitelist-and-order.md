@@ -9,7 +9,7 @@ touches:
   - quasarr/downloads/__init__.py
   - quasarr/downloads/mirror_filters.py
   - quasarr/api/captcha/__init__.py
-  - quasarr/api/sponsors_helper/__init__.py
+  - quasarr/api/companion/__init__.py
   - quasarr/search/sources/helpers/custom_source.py
   - quasarr/search/sources/templates/hs.py
   - quasarr/search/sources/templates/fx.py

@@ -3,8 +3,8 @@ title: Retain Filecrypt solver failures for manual CAPTCHA solving
 author: Quasarr
 date: 2026-10-31
 touches:
-  - quasarr/api/sponsors_helper/__init__.py
-  - tests/test_sponsors_helper_api.py
+  - quasarr/api/companion/__init__.py
+  - tests/test_companion_api.py
 ---
 
 ## Decided
