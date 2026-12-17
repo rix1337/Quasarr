@@ -372,86 +372,6 @@ function setupArr(name) {
     });
 }
 
-// --- QuasarrCompanion ------------------------------------------------------------------------
-function setupQuasarrCompanion() {
-    const url = $('fsUrl');
-    const connect = $('fsSubmitBtn');
-    const clear = $('fsClearBtn');
-    let kept = url.value;
-    const sync = () => connectLabel(connect, Boolean(kept) && url.value.trim() === kept);
-    url.addEventListener('input', sync);
-
-    // The server saves the address only when it can reach QuasarrCompanion there.
-    async function apply(address) {
-        const reply = await quasarrApiFetch('/api/flaresolverr', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: new URLSearchParams({url: address})
-        });
-        if (!reply.ok) return false;
-        const status = await (await quasarrApiFetch('/api/flaresolverr/status', {cache: 'no-store'})).json();
-        return address ? Boolean(status.working) : Boolean(status.skipped);
-    }
-    connect.addEventListener('click', async () => {
-        const address = url.value.trim();
-        if (!address) {
-            note('fs-status', 'error', 'Enter the address of QuasarrCompanion');
-            return;
-        }
-        if (!/\/v\d+$/.test(address)) {
-            note('fs-status', 'error', 'The address must end with /v1 (or another version)');
-            return;
-        }
-        connect.disabled = true;
-        note('fs-status', '', 'Connecting...');
-        try {
-            if (!await apply(address)) {
-                note('fs-status', 'error', 'Could not reach QuasarrCompanion');
-                return;
-            }
-            kept = (await (await quasarrApiFetch('/api/flaresolverr/status', {cache: 'no-store'})).json()).url || address;
-            url.value = kept;
-            sync();
-            showDisconnect(clear, true);
-            saved('fs-status');
-            refreshSiteIssues();
-            refreshPageStatus();
-        } catch (error) {
-            note('fs-status', 'error', error.message);
-        } finally {
-            connect.disabled = false;
-        }
-    });
-    clear.addEventListener('click', async event => {
-        const before = kept;
-        const keyboard = Groups.byKeyboard(event);
-        if (!await apply('')) {
-            note('fs-status', 'error', 'Could not disconnect QuasarrCompanion');
-            return;
-        }
-        url.value = kept = '';
-        sync();
-        showDisconnect(clear, false);
-        note('fs-status', '', '');
-        refreshSiteIssues();
-        refreshPageStatus();
-        Groups.toast('QuasarrCompanion disconnected', {}, async () => {
-            if (!await apply(before)) {
-                note('fs-status', 'error', 'Could not reach QuasarrCompanion');
-                return {error: uiText('Could not reach QuasarrCompanion')};
-            }
-            url.value = kept = before;
-            sync();
-            showDisconnect(clear, true);
-            refreshSiteIssues();
-            refreshPageStatus();
-        }, {focus: keyboard, returnFocus: url});
-    });
-}
-
-// --- link protection services ------------------------------------------------------------
-// Switches save together; the newest answer wins and a failure puts every switch back to what
-// the server last confirmed.
 function setupCrypters() {
     const keys = settingsConfig.link_protection_keys;
     const boxes = keys.map(key => $('crypter-enabled-' + key));
@@ -703,7 +623,6 @@ for (const form of document.querySelectorAll('form')) form.addEventListener('sub
 switch (settingsPage.dataset.slug) {
     case 'radarr': setupArr('Radarr'); break;
     case 'sonarr': setupArr('Sonarr'); break;
-    case 'flaresolverr': setupQuasarrCompanion(); break;
     case 'crypters': setupCrypters(); break;
     case 'timeouts': setupTimeouts(); break;
     case 'notifications': setupNotifications(); break;

@@ -6,8 +6,9 @@ import json
 import time
 from functools import wraps
 
-from bottle import HTTPResponse, abort, request
+from bottle import HTTPResponse, abort, request, response
 
+from quasarr.api.config.sponsors import runtime_settings
 from quasarr.constants import PROTECTED_PATTERNS
 from quasarr.downloads import fail, submit_final_download_urls
 from quasarr.downloads.linkcrypters.hide import (
@@ -37,7 +38,7 @@ def require_helper_active(func):
             if last_seen > 0 and time.time() - last_seen > 300:
                 warn(
                     translate(
-                        "QuasarrCompanion last seen more than 5 minutes ago. Deactivating..."
+                        "Automatic CAPTCHA solving has been inactive for five minutes."
                     )
                 )
                 shared_state.update("helper_active", False)
@@ -171,7 +172,43 @@ def select_helper_package(
     return None
 
 
-def setup_companion_routes(app):
+def setup_companion_routes(app, *, private=False, local_ipc=False):
+    active_revision = None
+
+    if private:
+
+        @app.get("/sponsors_helper/api/runtime/")
+        def runtime_api():
+            if not local_ipc:
+                response.set_header("Cache-Control", "no-store")
+            return runtime_settings()
+
+    def authorize(handler):
+        if not private:
+            return require_api_key(handler)
+
+        @wraps(handler)
+        def local(*args, **kwargs):
+            revision = (
+                kwargs.pop("revision", None)
+                if local_ipc
+                else request.headers.get("X-Helper-Revision")
+            )
+            if handler.__name__ != "ping_api":
+                settings = runtime_settings()
+                if not settings["github_token"] or revision != settings["revision"]:
+                    abort(402, "Authorization required")
+                if (
+                    handler.__name__ != "set_sponsor_status_api"
+                    and revision != active_revision
+                ):
+                    abort(402, "Entitlement required")
+            if handler.__name__ == "set_sponsor_status_api":
+                kwargs["revision"] = revision
+            return handler(*args, **kwargs)
+
+        return local
+
     def get_protected_release(package_id):
         try:
             raw_data = shared_state.get_db("protected").retrieve(package_id)
@@ -272,13 +309,13 @@ def setup_companion_routes(app):
         }
 
     @app.get("/sponsors_helper/api/ping/")
-    @require_api_key
+    @authorize
     def ping_api():
-        """Health check endpoint for QuasarrCompanion to verify connectivity."""
+        """Health check endpoint for SponsorsHelper to verify connectivity."""
         return "pong"
 
     @app.get("/sponsors_helper/api/credentials/<hostname>/")
-    @require_api_key
+    @authorize
     @require_helper_active
     def credentials_api(hostname):
         section = hostname.upper()
@@ -295,7 +332,7 @@ def setup_companion_routes(app):
         return {"user": user, "pass": password}
 
     @app.get("/sponsors_helper/api/mirrors/<package_id>/")
-    @require_api_key
+    @authorize
     @require_helper_active
     def mirrors_api(package_id):
         category = get_download_category_from_package_id(package_id)
@@ -303,8 +340,8 @@ def setup_companion_routes(app):
         return {"mirrors": mirrors}
 
     @app.post("/sponsors_helper/api/to_decrypt/")
-    @require_api_key
-    def to_decrypt_api():
+    @authorize
+    def to_decrypt_api(payload=None):
         shared_state.update("helper_active", True)
         shared_state.update("helper_last_seen", int(time.time()))
         try:
@@ -312,7 +349,7 @@ def setup_companion_routes(app):
             if not protected:
                 return abort(404, "No encrypted packages found")
 
-            payload = request.json
+            payload = payload if local_ipc else request.json
             if not isinstance(payload, dict) or "supported_urls" not in payload:
                 return abort(400, "Missing supported_urls")
 
@@ -325,7 +362,7 @@ def setup_companion_routes(app):
                 payload.get("supported_mirrors")
             )
 
-            # Issue #350: only hand QuasarrCompanion packages where at least one URL
+            # Issue #350: only hand SponsorsHelper packages where at least one URL
             # matches the helper's advertised support, and move that URL to the front.
             selected_package = select_helper_package(
                 protected, supported_url_patterns, supported_mirrors
@@ -362,11 +399,11 @@ def setup_companion_routes(app):
             return abort(500, str(e))
 
     @app.post("/sponsors_helper/api/download/")
-    @require_api_key
+    @authorize
     @require_helper_active
-    def download_api():
+    def download_api(payload=None):
         try:
-            data = request.json or {}
+            data = (payload if local_ipc else request.json) or {}
             if not isinstance(data, dict):
                 return abort(400, "Missing or invalid JSON object")
             title = data.get("name")
@@ -388,7 +425,7 @@ def setup_companion_routes(app):
                 return mark_helper_package_failed(
                     package_id,
                     title,
-                    "QuasarrCompanion returned an invalid download payload.",
+                    "Automatic CAPTCHA solving returned an invalid download payload.",
                     manual_fallback=True,
                 )
 
@@ -469,7 +506,7 @@ def setup_companion_routes(app):
                 return mark_helper_package_failed(
                     package_id,
                     title,
-                    "QuasarrCompanion returned no final download links.",
+                    "Automatic CAPTCHA solving returned no download links.",
                     manual_fallback=True,
                 )
 
@@ -482,11 +519,11 @@ def setup_companion_routes(app):
         return abort(500, "Failed")
 
     @app.post("/sponsors_helper/api/disable/")
-    @require_api_key
+    @authorize
     @require_helper_active
-    def disable_api():
+    def disable_api(payload=None):
         try:
-            data = request.json or {}
+            data = (payload if local_ipc else request.json) or {}
             if not isinstance(data, dict):
                 return {"error": "Missing or invalid JSON object"}, 400
             package_id = data.get("package_id")
@@ -530,17 +567,17 @@ def setup_companion_routes(app):
             return {"error": str(e)}, 500
 
     @app.delete("/sponsors_helper/api/fail/")
-    @require_api_key
+    @authorize
     @require_helper_active
-    def fail_api():
+    def fail_api(payload=None):
         try:
-            data = request.json or {}
+            data = (payload if local_ipc else request.json) or {}
             package_id = data.get("package_id")
-            # QuasarrCompanion might send 'name' or 'title'
+            # SponsorsHelper might send 'name' or 'title'
             title = data.get("name") or data.get("title")
             reason = extract_failure_reason(
                 data,
-                default_reason="Too many failed attempts by QuasarrCompanion",
+                default_reason="Too many failed attempts by SponsorsHelper",
             )
 
             # 1. Try to find package in Protected DB if ID is missing but Title exists
@@ -641,12 +678,15 @@ def setup_companion_routes(app):
         return abort(500, "Failed")
 
     @app.put("/sponsors_helper/api/set_sponsor_status/")
-    @require_api_key
-    def set_sponsor_status_api():
+    @authorize
+    def set_sponsor_status_api(payload=None, revision=None):
+        nonlocal active_revision
         try:
-            data = request.body.read().decode("utf-8")
-            payload = json.loads(data)
+            if not local_ipc:
+                payload = json.loads(request.body.read().decode("utf-8"))
             if payload["activate"]:
+                if private:
+                    active_revision = revision
                 shared_state.update("helper_active", True)
                 shared_state.update("helper_last_seen", int(time.time()))
                 info(translate("Sponsor status activated successfully"))

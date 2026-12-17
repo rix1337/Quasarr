@@ -1,0 +1,183 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from threading import RLock
+from unittest.mock import patch
+from urllib.parse import urlencode
+from wsgiref.util import setup_testing_defaults
+
+from bottle import Bottle
+
+from quasarr.api import create_helper_dispatch
+from quasarr.api.companion import setup_companion_routes
+from quasarr.api.config.sponsors import setup_sponsors_settings
+from quasarr.providers import auth, shared_state
+from quasarr.storage.config import Config
+
+
+class SponsorsSettingsTests(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.ini = directory / "Quasarr.ini"
+        self.enterContext(
+            patch.object(
+                shared_state,
+                "values",
+                {
+                    "configfile": str(self.ini),
+                    "dbfile": str(directory / "Quasarr.db"),
+                },
+            )
+        )
+        self.enterContext(patch.object(shared_state, "lock", RLock()))
+        self.enterContext(patch.dict("os.environ", {"QUASARR_HELPER_SOCKET": "local"}))
+        self.enabled = self.enterContext(
+            patch.object(auth, "is_auth_enabled", return_value=True)
+        )
+        self.enterContext(
+            patch("quasarr.api.config.sponsors.is_auth_enabled", self.enabled)
+        )
+        self.enterContext(patch.object(auth, "is_form_auth", return_value=False))
+        self.enterContext(patch.object(auth, "_AUTH_USER", "admin"))
+        self.enterContext(patch.object(auth, "_AUTH_PASS", "synthetic-password"))
+        self.app = Bottle()
+        self.app.catchall = False
+        auth.add_auth_hook(self.app)
+        setup_sponsors_settings(self.app)
+
+    def call(
+        self,
+        fields=None,
+        *,
+        authenticated=True,
+        path="/settings/github",
+        app=None,
+        revision=None,
+    ):
+        environ = {}
+        setup_testing_defaults(environ)
+        environ["PATH_INFO"] = path
+        if authenticated:
+            environ["HTTP_AUTHORIZATION"] = "Basic YWRtaW46c3ludGhldGljLXBhc3N3b3Jk"
+        if revision is not None:
+            environ["HTTP_X_HELPER_REVISION"] = revision
+        if fields is not None:
+            data = urlencode(fields).encode()
+            environ.update(
+                REQUEST_METHOD="POST",
+                CONTENT_TYPE="application/x-www-form-urlencoded",
+                CONTENT_LENGTH=str(len(data)),
+                **{"wsgi.input": io.BytesIO(data)},
+            )
+        status = []
+        result = (app or self.app)(environ, lambda code, *_: status.append(code))
+        return int(status[0].split()[0]), b"".join(result).decode()
+
+    def test_device_flow_enforces_interval_and_encrypts_secrets(self):
+        _, page = self.call()
+        csrf = page.split('name="csrf" value="')[1].split('"')[0]
+
+        def action(name, **fields):
+            return self.call({"action": name, "csrf": csrf, **fields})
+
+        with (
+            patch("quasarr.api.config.sponsors.DeviceFlow._post") as post,
+            patch(
+                "quasarr.api.config.sponsors.time.monotonic", return_value=100
+            ) as clock,
+        ):
+            post.side_effect = [
+                {
+                    "device_code": "private-device",
+                    "user_code": "ABCD-1234",
+                    "interval": 5,
+                    "expires_in": 90,
+                },
+                {"error": "authorization_pending"},
+                {"error": "slow_down"},
+                {"access_token": "private-token"},
+            ]
+            self.assertIn("ABCD-1234", action("connect")[1])
+            self.assertNotIn("private-device", action("check")[1])
+            self.assertEqual(post.call_count, 1)
+            clock.return_value = 105
+            action("check")
+            clock.return_value = 110
+            action("check")
+            clock.return_value = 115
+            action("check")
+            self.assertEqual(post.call_count, 3)
+            clock.return_value = 120
+            self.assertIn("GitHub connected.", action("check")[1])
+
+        _, page = action("twocaptcha", credential="private-provider")
+        for secret in ("private-token", "private-provider"):
+            self.assertNotIn(secret, page)
+            self.assertNotIn(secret, self.ini.read_text())
+        self.assertEqual(Config("SponsorsHelper").get("github_token"), "private-token")
+        self.assertEqual(Config("SponsorsHelper").get("twocaptcha"), "private-provider")
+        action("disconnect")
+        self.assertFalse(Config("SponsorsHelper").get("github_token"))
+        self.assertFalse(shared_state.values["helper_active"])
+
+    def test_requires_admin_auth_and_csrf(self):
+        self.assertEqual(self.call(authenticated=False)[0], 401)
+        self.assertEqual(self.call({"action": "connect", "csrf": "forged"})[0], 403)
+        self.enabled.return_value = False
+        self.assertEqual(self.call()[0], 404)
+
+    def test_runtime_secret_route_and_revision_are_private(self):
+        config = Config("SponsorsHelper")
+        config.save("github_token", "private-token")
+        runtime = "/sponsors_helper/api/runtime/"
+        self.assertEqual(self.call(path=runtime)[0], 404)
+        private = Bottle()
+        setup_companion_routes(private, private=True)
+        status, page = self.call(path=runtime, app=private)
+        self.assertEqual(status, 200)
+        self.assertIn("private-token", page)
+        credentials = "/sponsors_helper/api/credentials/AL/"
+        self.assertEqual(
+            self.call(path=credentials, app=private, revision="stale")[0], 402
+        )
+
+    def test_local_dispatch_requires_current_revision_and_activation(self):
+        Config("SponsorsHelper").save("github_token", "private-token")
+        dispatch = create_helper_dispatch()
+
+        def call(operation, *, method="get", revision=None, payload=None):
+            return dispatch(
+                {
+                    "method": method,
+                    "path": f"/sponsors_helper/api/{operation}/",
+                    "revision": revision,
+                    "payload": payload,
+                }
+            )
+
+        status, settings = call("runtime")
+        self.assertEqual(status, 200)
+        revision = settings["revision"]
+        self.assertEqual(call("credentials/AL", revision=revision)[0], 402)
+        self.assertEqual(
+            call(
+                "set_sponsor_status",
+                method="put",
+                revision="stale",
+                payload={"activate": True},
+            )[0],
+            402,
+        )
+        self.assertEqual(
+            call(
+                "set_sponsor_status",
+                method="put",
+                revision=revision,
+                payload={"activate": True},
+            )[0],
+            200,
+        )
+        self.assertEqual(call("credentials/AL", revision=revision)[0], 404)
+        Config("SponsorsHelper").save("github_token", "rotated-token")
+        self.assertEqual(call("credentials/AL", revision=revision)[0], 402)

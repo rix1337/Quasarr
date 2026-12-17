@@ -33,7 +33,19 @@ CONFIG_VOLUMES=/path/to/config docker-compose -f docker/dev-services-compose.yml
 Replace `/path/to/config` with your desired configuration location.
 The `CONFIG_VOLUMES` environment variable is **mandatory**.
 
-By default, only JDownloader and QuasarrCompanion are enabled. See next step how to emulate supported *arr services.
+The default profile starts JDownloader and Watchtower. Run the combined profile
+to test Quasarr with the embedded workers. From the Quasarr root, with the
+SponsorsHelper checkout next to it:
+
+```bash
+docker build --target runtime -t quasarr-runtime:local ../SponsorsHelper
+uv build --wheel --out-dir docker/dist
+CONFIG_VOLUMES=/path/to/config docker compose -f docker/dev-services-compose.yml --profile combined up --build
+```
+
+Keep one wheel in `docker/dist` before building the image. The combined profile
+mounts the local `quasarr/` package read-only. Restart the Quasarr service to load
+source edits. Rebuild the runtime image after editing SponsorsHelper.
 
 **4. Validate your changes**
 

@@ -6,6 +6,7 @@ from unittest import mock
 
 from bottle import Bottle, HTTPError
 
+from quasarr.api import create_app
 from quasarr.api.companion import (
     normalize_helper_supported_urls,
     select_helper_package,
@@ -14,6 +15,20 @@ from quasarr.api.companion import (
 
 
 class QuasarrCompanionApiTests(unittest.TestCase):
+    def test_helper_callbacks_are_private(self):
+        public = create_app()
+        self.assertFalse(
+            any(
+                route.rule.startswith("/sponsors_helper/api/")
+                for route in public.routes
+            )
+        )
+
+        private = Bottle()
+        setup_companion_routes(private, private=True)
+        ping = next(route for route in private.routes if route.rule.endswith("/ping/"))
+        self.assertEqual(ping.callback(), "pong")
+
     @staticmethod
     def _filecrypt_package():
         return {
@@ -337,9 +352,9 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                     result = route.callback()
 
                 reason = (
-                    "QuasarrCompanion returned no final download links."
+                    "Automatic CAPTCHA solving returned no download links."
                     if isinstance(urls, list)
-                    else "QuasarrCompanion returned an invalid download payload."
+                    else "Automatic CAPTCHA solving returned an invalid download payload."
                 )
                 self.assertEqual(
                     {

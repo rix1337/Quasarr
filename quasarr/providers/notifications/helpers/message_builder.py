@@ -2,7 +2,7 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
-from quasarr.constants import QUASARR_AVATAR, SPONSORS_HELPER_URL
+from quasarr.constants import QUASARR_AVATAR
 from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.providers.notifications.helpers.common import (
@@ -94,14 +94,13 @@ def build_notification_message(
         if isinstance(details, dict) and details.get("method") == "manual":
             description = "CAPTCHA solved manually!"
         else:
-            description = "CAPTCHA solved by QuasarrCompanion!"
+            description = "CAPTCHA solved automatically!"
             entries.extend(_build_solved_entries(details))
     elif notification_type == NotificationType.FAILED:
         description = "Package marked as failed."
     elif notification_type == NotificationType.DISABLED:
         description = (
-            "QuasarrCompanion failed to solve the CAPTCHA! "
-            "Please solve it manually to proceed."
+            "Automatic CAPTCHA solving failed. Please solve it manually to proceed."
         )
     elif notification_type == NotificationType.CAPTCHA:
         description = "Download will proceed, once the CAPTCHA has been solved."
@@ -114,14 +113,6 @@ def build_notification_message(
                 url=captcha_url,
             )
         )
-        if not shared_state.values.get("helper_active"):
-            entries.append(
-                NotificationLinkEntry(
-                    title="QuasarrCompanion",
-                    text="Sponsors get automated CAPTCHA solutions!",
-                    url=SPONSORS_HELPER_URL,
-                )
-            )
     elif notification_type == NotificationType.QUASARR_UPDATE:
         version = "latest"
         link = ""

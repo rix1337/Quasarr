@@ -17,18 +17,23 @@ services:
         max-file: "1"
     restart: unless-stopped
 
-  quasarrcompanion:
-    image: ghcr.io/rix1337/quasarr-companion:latest
-    container_name: quasarrcompanion
-    environment:
-      - TZ=Europe/Berlin
-      - QUASARR_URL=http://192.168.0.1:8080
-      - QUASARR_API_KEY=your_quasarr_api_key_here
+  quasarr:
+    profiles: [combined]
+    build:
+      context: .
+      args:
+        RUNTIME_IMAGE: ${QUASARR_RUNTIME_IMAGE:-quasarr-runtime:local}
     ports:
-      - "8989:8191"
+      - "8080:8080"
     volumes:
-      - ${CONFIG_VOLUMES}/quasarrcompanion:/config
-    restart: unless-stopped
+      - ${CONFIG_VOLUMES}/quasarr:/config
+      - ../quasarr:/workspace/quasarr:ro
+    environment:
+      PYTHONPATH: /workspace:/
+      TZ: Europe/Berlin
+      INTERNAL_ADDRESS: ${INTERNAL_ADDRESS:-http://127.0.0.1:8080}
+      APIKEY_2CAPTCHA: ${APIKEY_2CAPTCHA:-}
+      DEATHBYCAPTCHA_TOKEN: ${DEATHBYCAPTCHA_TOKEN:-}
 
   watchtower:
     image: containrrr/watchtower
@@ -43,18 +48,6 @@ services:
 
 
 # Only enable these if you can't use the cli_tester.py or want to expand a feature that needs the real services:
-#  quasarrcompanion:
-#    image: ghcr.io/rix1337/quasarr-companion:latest
-#    container_name: quasarrcompanion
-#    environment:
-#      - TZ=Europe/Berlin
-#      - QUASARR_URL=http://192.168.0.1:8080
-#      - QUASARR_API_KEY=your_quasarr_api_key_here
-#      - APIKEY_2CAPTCHA=your_2captcha_api_key_here
-#    volumes:
-#      - ${CONFIG_VOLUMES}/quasarrcompanion:/config
-#    restart: unless-stopped
-#
 #  radarr:
 #    image: lscr.io/linuxserver/radarr:latest
 #    container_name: radarr

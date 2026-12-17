@@ -46,7 +46,6 @@ from quasarr.search.sources.helpers import (
 from quasarr.storage.config import Config, get_clean_hostnames
 from quasarr.storage.custom_sources import get_custom_sources
 from quasarr.storage.setup import (
-    flaresolverr_config,
     hostname_credentials_config,
     hostnames_config,
     initialize_crypter_settings,
@@ -66,6 +65,7 @@ from quasarr.storage.setup import (
     sonarr_config,
     split_arr_required_sites,
 )
+from quasarr.storage.setup.address import configure_advertised_address
 from quasarr.storage.sqlite_database import DataBase
 
 load_dotenv(override=True)
@@ -112,7 +112,7 @@ def run():
         print(
             translate(
                 '👉 Automated CAPTCHA solutions: "{url}" 👈',
-                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion",
+                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving",
             )
         )
 
@@ -120,23 +120,8 @@ def run():
         internal_address_env = os.environ.get("INTERNAL_ADDRESS")
         external_address_env = os.environ.get("EXTERNAL_ADDRESS")
 
-        config_path = ""
-        if os.environ.get("DOCKER"):
-            config_path = "/config"
-            if not internal_address_env:
-                error(
-                    translate(
-                        "You must set the INTERNAL_ADDRESS variable to a locally reachable URL, e.g. {url} The local URL will be used by Radarr/Sonarr to connect to Quasarr Stopping Quasarr...",
-                        url="http://192.168.1.1:8080",
-                    )
-                )
-                sys.exit(1)
-            internal_address = internal_address_env
-        else:
-            if internal_address_env:
-                internal_address = internal_address_env
-            else:
-                internal_address = f"http://{check_ip()}:{port}"
+        config_path = "/config" if os.environ.get("DOCKER") else ""
+        internal_address = internal_address_env or f"http://{check_ip()}:{port}"
 
         if external_address_env:
             external_address = external_address_env
@@ -184,6 +169,16 @@ def run():
         shared_state.update("config", Config)
         shared_state.update("database", DataBase)
         auth.initialize_browser_actions()
+        if os.environ.get("DOCKER"):
+            auth.initialize_container_admin(config_path)
+            if not internal_address_env:
+                settings = Config("Settings")
+                internal_address = settings.get(
+                    "internal_address"
+                ) or configure_advertised_address(settings)
+                shared_state.set_connection_info(
+                    internal_address, external_address_env or internal_address, port
+                )
         # The first Sites page already uses the authenticated API.
         api = Config("API")
         if not api.has_stored_value("key"):
@@ -248,14 +243,6 @@ def run():
                         hostname_credentials_config(
                             shared_state, site.upper(), hostname
                         )
-
-        # Check FlareSolverr configuration
-        skip_flaresolverr_db = DataBase("skip_flaresolverr")
-        flaresolverr_skipped = skip_flaresolverr_db.retrieve("skipped")
-        flaresolverr_url = Config("FlareSolverr").get("url")
-
-        if not flaresolverr_url and not flaresolverr_skipped:
-            flaresolverr_config(shared_state)
 
         # Configure one *arr client if configured hostnames need movie or TV search.
         initialize_radarr_client(shared_state)
@@ -457,71 +444,13 @@ def flaresolverr_checker(shared_state_dict, shared_state_lock):
         shared_state.set_state(shared_state_dict, shared_state_lock)
         configure_error_log(os.path.dirname(shared_state.values["configfile"]))
 
-        # Check if FlareSolverr was previously skipped
-        skip_flaresolverr_db = DataBase("skip_flaresolverr")
-        flaresolverr_skipped = skip_flaresolverr_db.retrieve("skipped")
-
-        flaresolverr_url = Config("FlareSolverr").get("url")
-
-        # If FlareSolverr is not configured and not skipped, it means it's the first run
-        # and the user needs to be prompted via the WebUI.
-        # This background process should NOT block or prompt the user.
-        # It should only check and log the status.
-        if not flaresolverr_url and not flaresolverr_skipped:
-            info(
-                translate(
-                    "FlareSolverr URL not configured. Please configure it via the WebUI."
-                )
-            )
-            info(translate("Some sites (AL) will not work without FlareSolverr."))
-            return  # Exit the checker, it will be re-checked if user configures it later
-
-        if flaresolverr_skipped:
-            info(translate("FlareSolverr setup skipped by user preference"))
-            info(
-                translate(
-                    "Some sites (AL) will not work without FlareSolverr. Configure it later in the web UI."
-                )
-            )
-        elif flaresolverr_url:
-            debug(
-                translate(
-                    "Checking FlareSolverr at URL: <blue>{flaresolverr_url}</blue>",
-                    flaresolverr_url=flaresolverr_url,
-                )
-            )
-            flaresolverr_version_checked = check_flaresolverr(
-                shared_state, flaresolverr_url
-            )
-            if flaresolverr_version_checked:
-                info(
-                    translate(
-                        "FlareSolverr connection successful: <g>v.{flaresolverr_version_checked}</g>",
-                        flaresolverr_version_checked=flaresolverr_version_checked,
-                    )
-                )
-                debug(
-                    translate(
-                        "Using Flaresolverr's User-Agent: <g>{user_agent}</g>",
-                        user_agent=shared_state.values["user_agent"],
-                    )
-                )
-            else:
-                warn(translate("FlareSolverr check failed - using fallback user agent"))
-                # Fallback user agent is already set in main process, but we log it
-                info(
-                    translate(
-                        'User Agent (fallback): "{fallback_user_agent}"',
-                        fallback_user_agent=FALLBACK_USER_AGENT,
-                    )
-                )
-
+        url = Config("FlareSolverr").get("url")
+        if url and not check_flaresolverr(shared_state, url):
+            warn(translate("Embedded browser unavailable."))
     except KeyboardInterrupt:
         pass
     except Exception as e:
-        error(
-            translate("An unexpected error occurred in FlareSolverr checker: {e}", e=e)
-        )
+        error(translate("Embedded browser check failed: {e}", e=e))
 
 
 def update_checker(shared_state_dict, shared_state_lock):

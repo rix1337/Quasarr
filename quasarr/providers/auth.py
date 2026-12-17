@@ -10,6 +10,8 @@ import os
 import secrets
 import time
 from functools import wraps
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from bottle import abort, redirect, request, response
@@ -38,6 +40,31 @@ _AUTH_MODE_API_KEY = "api_key"
 
 # The folder chooser runs before there is a database.
 _BROWSER_ACTION_SECRET = secrets.token_bytes(32)
+
+
+def initialize_container_admin(config_path):
+    """Provision a password accessible only to the operator of the Docker volume."""
+    global _AUTH_USER, _AUTH_PASS, _SECRET_KEY
+    user = os.environ.get("USER") or "admin"
+    password = os.environ.get("PASS")
+    if not password:
+        path = Path(config_path) / "admin-password"
+        if not path.exists():
+            with NamedTemporaryFile(mode="w", dir=config_path) as candidate:
+                candidate.write(secrets.token_urlsafe(32) + "\n")
+                candidate.flush()
+                try:
+                    os.link(candidate.name, path)
+                except FileExistsError:
+                    pass
+        password = path.read_text().strip()
+        if not password:
+            raise RuntimeError(
+                "The admin-password file is empty. Set PASS to restore access."
+            )
+    _AUTH_USER = user
+    _AUTH_PASS = password
+    _SECRET_KEY = hashlib.sha256(password.encode("utf-8")).digest()
 
 
 def initialize_browser_actions():
@@ -214,7 +241,14 @@ def _normalize_next_url(next_url):
 def _render_login_page(error=None):
     """Render login form page using Quasarr styling."""
     next_url = _normalize_next_url(request.query.get("next", "/"))
-    return render_login(next_url, error, get_version())
+    return render_login(
+        next_url,
+        error,
+        get_version(),
+        generated_password=bool(
+            os.environ.get("DOCKER") and not os.environ.get("PASS")
+        ),
+    )
 
 
 def _handle_login_post():

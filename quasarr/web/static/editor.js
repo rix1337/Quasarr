@@ -594,7 +594,7 @@
   nameTyped = !!draft.name;
   if (!nameTyped && $('w-hostname').value) $('w-hostname').dispatchEvent(new Event('input'));
   $('w-language').value = draft.language || 'en';
-  $('w-flaresolverr').checked = !!draft.flaresolverr;
+  state.requiresBrowser = !!draft.flaresolverr;
   var matchBox = el('div', {className: 'wizard-notes', id: 'site-matches', 'aria-live': 'polite'});
   $('site-notes').parentNode.insertBefore(matchBox, $('site-notes'));
 
@@ -731,7 +731,7 @@
     var done = busyButton($('site-next'), 'Checking the site…');
     var waiting = note('site-notes', 'busy', 'Quasarr opens the site and looks through its menu for release pages. On a slow connection this takes a moment.');
     api('/api/custom-sources/page', {hostname: host(), url: '/', language: $('w-language').value,
-      flaresolverr: $('w-flaresolverr').checked})
+      flaresolverr: state.requiresBrowser})
       .then(function(data) {
         done();
         waiting.remove();
@@ -747,18 +747,14 @@
             return match;
           }), 'Matching readers');
         }
-        // a browser check in front of the site: load it through QuasarrCompanion and try again
-        if (data.suggest_flaresolverr && !$('w-flaresolverr').checked) {
-          $('w-flaresolverr').checked = true;
+        // a browser check in front of the site: load it through the embedded browser and try again
+        if (data.suggest_flaresolverr && !state.requiresBrowser) {
+          state.requiresBrowser = true;
           $('site-next').click();
           return;
         }
         if (!data.success && data.missing_flaresolverr) {
-          const message = config.sites_url === '/'
-            ? [uiMessage('This site needs QuasarrCompanion. Return to Sites and continue setup first.')]
-            : [uiMessage('This site needs QuasarrCompanion. Open settings in a new tab, save the URL, then try again here.'), ' ',
-               el('a', {href: '/settings/flaresolverr#fsUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Set up QuasarrCompanion'})];
-          note('site-notes', 'error', message);
+          note('site-notes', 'error', [uiMessage('This site requires the embedded browser. Run the Quasarr Docker image to use it.')]);
           return;
         }
         if (!data.success) { note('site-notes', 'error', [uiMessage('Could not open the site:'), ' ', uiMessage(data.error)]); return; }
@@ -865,8 +861,8 @@
   };
   function loadFeedDefaults() {
     clear('feed-info');
-    if ($('w-flaresolverr').checked) {
-      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through QuasarrCompanion.');
+    if (state.requiresBrowser) {
+      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through the embedded browser.');
     }
     if (!selectedCategories().length) {
       // A menu link alone is weak evidence. Leave additional categories available
@@ -927,7 +923,7 @@
     clear('feed-notes');
     $('feed-page').disabled = true;
     var waiting = note('feed-notes', 'busy', uiMessage('Loading {path} and looking for its release list…', {path: url}));
-    api('/api/custom-sources/page', {hostname: host(), url: url, flaresolverr: $('w-flaresolverr').checked})
+    api('/api/custom-sources/page', {hostname: host(), url: url, flaresolverr: state.requiresBrowser})
       .then(function(data) {
         $('feed-page').disabled = false;
         waiting.remove();
@@ -1058,7 +1054,7 @@
       name: $('w-name').value.trim(),
       hostname: host(),
       language: $('w-language').value,
-      flaresolverr: $('w-flaresolverr').checked,
+      flaresolverr: state.requiresBrowser,
       // a kind's other feed options (a POST body) stay, and kinds the wizard does not offer pass through
       feeds: selectedCategories().map(function(category) {
         var saved = (draft.feeds || []).filter(function(feed) { return feed.category === category.id; })[0];
@@ -1568,7 +1564,7 @@
     $('search-page').disabled = true;
     var done = function() { $('search-page').disabled = false; };
     return api('/api/custom-sources/page', {hostname: host(), url: '/', search: settings, query: query, purpose: 'search',
-      flaresolverr: $('w-flaresolverr').checked}).then(function(data) {
+      flaresolverr: state.requiresBrowser}).then(function(data) {
       done();
       if (!data.success) { note('search-results', 'error', [uiMessage('Could not load the results:'), ' ', uiMessage(data.error)]); return; }
       searchPicker.load(data);
@@ -2033,7 +2029,7 @@
     var url = $('download-release').value;
     if (!url) return;
     var waiting = note('download-notes', 'busy', 'Opening the release page and looking for its download links…');
-    api('/api/custom-sources/page', {hostname: host(), url: url, purpose: 'download', flaresolverr: $('w-flaresolverr').checked})
+    api('/api/custom-sources/page', {hostname: host(), url: url, purpose: 'download', flaresolverr: state.requiresBrowser})
       .then(function(data) {
         waiting.remove();
         if (loadId !== state.loadId) return;

@@ -73,37 +73,17 @@ def device_page():
     return render_form("Sign in to My JDownloader", verify_form_html)
 
 
-def credentials_page(shorthand, domain, is_missing_flaresolverr):
-    flaresolverr_section = ""
-    if is_missing_flaresolverr:
-        flaresolverr_section = """
-         <div class="setup-notice">
-            <h4>QuasarrCompanion Required</h4>
-            <p>
-                Enter the QuasarrCompanion URL before you sign in to this site.
-            </p>
-            <form action="/api/flaresolverr_inline" method="post" data-setup>
-                <div>
-                    <input type="text" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1">
-                    <button type="submit" class="btn-secondary" id="fsSubmitBtn">Save URL</button>
-                </div>
-            </form>
-         </div>
-         """
-
-    disabled_attr = "disabled" if is_missing_flaresolverr else ""
-
+def credentials_page(shorthand, domain):
     credentials_inputs = f"""
     <span data-ui>Create an account at <a href="https://{escape(domain)}">{escape(domain)}</a></span><br><br>
     <label for="user">Login</label>
-    <input type="text" id="user" name="user" placeholder="User" autocorrect="off" {disabled_attr}><br>
+    <input type="text" id="user" name="user" placeholder="User" autocorrect="off"><br>
 
     <label for="password">Password</label>
-    <input type="password" id="password" name="password" placeholder="Password" autocomplete="new-password" {disabled_attr}><br>
+    <input type="password" id="password" name="password" placeholder="Password" autocomplete="new-password"><br>
     """
 
     form_html = f"""
-    {flaresolverr_section}
     <form id="credentialsForm" action="/api/credentials/{escape(shorthand)}" method="post" autocomplete="off" data-setup>
         {credentials_inputs}
         <div class="button-row">
@@ -117,45 +97,6 @@ def credentials_page(shorthand, domain, is_missing_flaresolverr):
     """
 
     return render_form(shorthand, form_html)
-
-
-def flaresolverr_form(current_url, is_skipped, is_setup):
-    skip_indicator = ""
-    if is_skipped and not is_setup:
-        skip_indicator = """
-        <div class="skip-indicator">
-            <span data-ui>QuasarrCompanion setup was skipped</span>
-            <p>
-                Some sites require QuasarrCompanion.
-            </p>
-        </div>
-        """
-
-    form_content = f'''
-    {skip_indicator}
-    <span data-ui><a href="https://github.com/rix1337/QuasarrCompanion" target="_blank">QuasarrCompanion</a>
-    must be running and reachable to Quasarr for some sites to work.</span><br><br>
-    <label for="url">QuasarrCompanion URL</label>
-    <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" value="{escape(str(current_url))}"><br>
-    '''
-
-    buttons = render_button("Save", "primary", {"type": "submit", "id": "submitBtn"})
-    if is_setup:
-        buttons += ' <button type="button" class="btn-secondary" id="skipBtn" data-skip="Failed to skip QuasarrCompanion setup">Skip for now</button>'
-
-    form_html = f"""
-    <form action="/api/flaresolverr" method="post" data-setup>
-        {form_content}
-        <div class="button-row">
-            {buttons}
-        </div>
-    </form>
-    """
-
-    if not is_setup:
-        form_html += '<p><a href="/">Back</a></p>'
-
-    return form_html
 
 
 def render_reconnect_success(message, *, detail=""):

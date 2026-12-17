@@ -5,8 +5,14 @@ from quasarr.web import HEAD, header
 from quasarr.web.layout import versioned_static
 
 
-def render_login(next_url, error, version):
+def render_login(next_url, error, version, *, generated_password=False):
     error_html = f'<p role="alert"><b>{escape(str(error))}</b></p>' if error else ""
+    password_hint = (
+        "<p data-ui>Find the generated password in the Docker config volume.</p>"
+        "<p><code>/config/admin-password</code></p>"
+        if generated_password
+        else ""
+    )
     page = f'''<!doctype html><html lang="en">
     <head>
         <meta charset="utf-8">
@@ -23,6 +29,7 @@ def render_login(next_url, error, version):
                 <h1><img src="{images.logo}" class="logo" alt="Quasarr"/>Quasarr</h1>
                 <h2>Sign in</h2>
                 {error_html}
+                {password_hint}
                 <form method="post" action="/login">
                     <input type="hidden" name="next" value="{escape(next_url)}">
                     <label for="username">Username</label>

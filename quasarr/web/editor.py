@@ -68,7 +68,6 @@ _WIZARD_HTML = """
       <div id="w-urls"></div>
     </div>
     <!-- set when the site shows a browser check, never by hand -->
-    <input type="checkbox" id="w-flaresolverr" hidden>
     <div class="button-row left">
       <button type="button" class="btn-secondary" id="import-open">Import a reader someone shared</button>
     </div>

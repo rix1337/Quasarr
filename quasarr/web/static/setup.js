@@ -1,5 +1,8 @@
 // Only the active setup step is mounted. A normal POST advances the server to the next step.
 (() => {
+    const address = document.getElementById('advertised-address');
+    if (address && !address.value) address.value = window.location.origin;
+
     const next = document.getElementById('nextButton');
     if (next) {
         showCountdown(next, Number(next.dataset.seconds), () => {
@@ -60,11 +63,6 @@
         const save = form.querySelector('button[type=submit]');
         const skip = form.querySelector('[data-skip]');
         form.onsubmit = event => {
-            if (form.id === 'credentialsForm' && document.getElementById('fsSubmitBtn')) {
-                event.preventDefault();
-                showModal('QuasarrCompanion Required', 'You must configure QuasarrCompanion below or skip login for this site.');
-                return;
-            }
             if (save.disabled) return event.preventDefault();
             busyButton(save, 'Saving...');
             if (skip) skip.disabled = true;

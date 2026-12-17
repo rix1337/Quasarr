@@ -267,7 +267,7 @@ jobs:
     needs: [ quality-check, version, build-wheel ]
     if: needs.quality-check.outputs.changes_pushed != 'true' && ((github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) || ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
@@ -280,6 +280,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build smoke image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./docker
+          platforms: linux/amd64
+          load: true
+          tags: quasarr-combined:smoke
+      - name: Smoke test combined image without network
+        run: sh docker/smoke.sh quasarr-combined:smoke
       - name: Build and Push
         uses: docker/build-push-action@v7
         with:
@@ -300,7 +309,7 @@ jobs:
     needs: [ quality-check, version, build-wheel ]
     if: needs.quality-check.outputs.changes_pushed != 'true' && ((github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) || ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev'))
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
@@ -313,6 +322,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build smoke image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./docker
+          platforms: linux/arm64
+          load: true
+          tags: quasarr-combined:smoke
+      - name: Smoke test combined image without network
+        run: sh docker/smoke.sh quasarr-combined:smoke
       - name: Build and Push
         uses: docker/build-push-action@v7
         with:
