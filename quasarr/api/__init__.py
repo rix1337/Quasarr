@@ -7,10 +7,10 @@ from bottle import Bottle, redirect
 
 from quasarr.api.arr import setup_arr_routes
 from quasarr.api.captcha import setup_captcha_routes
+from quasarr.api.companion import setup_companion_routes
 from quasarr.api.config import setup_config
 from quasarr.api.config.pages import overview
 from quasarr.api.packages import setup_packages_routes
-from quasarr.api.sponsors_helper import setup_sponsors_helper_routes
 from quasarr.api.statistics import setup_statistics
 from quasarr.providers import shared_state, web_server
 from quasarr.providers.auth import (
@@ -40,7 +40,7 @@ def create_app():
     setup_captcha_routes(app)
     setup_config(app, shared_state)
     setup_statistics(app, shared_state)
-    setup_sponsors_helper_routes(app)
+    setup_companion_routes(app)
     setup_packages_routes(app)
     app.get("/", name="index", callback=overview)
 

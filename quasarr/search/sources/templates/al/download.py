@@ -2,17 +2,9 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
-import base64
-import json
 import re
-import time
 from typing import List, Optional
-from urllib.parse import urlparse
 
-from bs4 import BeautifulSoup
-
-from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
-from quasarr.downloads.linkcrypters.al import decrypt_content, solve_captcha
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.downloads.sources.helpers.anime_title import (
     ReleaseInfo,
@@ -29,23 +21,9 @@ from quasarr.downloads.sources.helpers.anime_title import (
 from quasarr.downloads.sources.helpers.anime_title import (
     subtitle_tokens as _shared_subtitle_tokens,
 )
-from quasarr.i18n import LogMessage, translate
-from quasarr.providers.cloudflare import (
-    flaresolverr_create_session,
-    flaresolverr_destroy_session,
-)
-from quasarr.providers.hostname_issues import mark_hostname_issue
-from quasarr.providers.log import debug, info, trace
-from quasarr.providers.sessions.al import (
-    fetch_via_flaresolverr,
-    fetch_via_requests_session,
-    invalidate_session,
-    retrieve_and_validate_session,
-    unwrap_flaresolverr_body,
-)
-from quasarr.providers.statistics import StatsHelper
+from quasarr.i18n import translate
+from quasarr.providers.log import info, trace
 from quasarr.providers.utils import is_flaresolverr_available
-from quasarr.search.sources.templates import site_url
 
 
 class Source(AbstractDownloadSource):
@@ -53,13 +31,11 @@ class Source(AbstractDownloadSource):
 
     def get_download_links(self, shared_state, url, mirrors, title, password):
         """
-        AL source handler. Returns plain download links automatically by solving CAPTCHA.
+        Return the AL release page as a protected package for QuasarrCompanion or
+        the browser userscript.
 
-        Note: The 'password' parameter is intentionally repurposed as release_id
-        to ensure we download the correct release from the search results.
-        This is set by the search module, not a user password.
+        The 'password' parameter carries the AL release ID from the search result.
         """
-        # Check if FlareSolverr is available - AL requires it
         if not is_flaresolverr_available(shared_state):
             info(
                 translate(
@@ -69,314 +45,26 @@ class Source(AbstractDownloadSource):
             return {}
 
         release_id = _normalize_release_id(password)
-
-        al = shared_state.values["config"]("Hostnames").get(Source.initials)
-
-        sess = retrieve_and_validate_session(shared_state)
-        if not sess:
-            info(translate("Could not retrieve valid session for {al}", al=al))
-            mark_hostname_issue(
-                Source.initials, "download", LogMessage("Session error")
-            )
-            return {}
-
-        browser_session_id = flaresolverr_create_session(shared_state)
-        links = []
-        try:
-            details_page = fetch_via_flaresolverr(
-                shared_state,
-                "GET",
-                url,
-                timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
-                session_id=browser_session_id,
-            )
-            details_html = details_page.get("text", "")
-            if not details_html:
-                info(
-                    translate(
-                        "Failed to load details page for {title} at {url}",
-                        title=title,
-                        url=url,
-                    )
-                )
-                return {}
-
-            episode_in_title = _extract_episode(title)
-
-            title, release_id = _check_release(
-                shared_state, details_html, release_id, title, episode_in_title
-            )
-            if release_id == 0:
-                info(
-                    translate(
-                        "No valid release ID found for {title} - Download failed!",
-                        title=title,
-                    )
-                )
-                return {}
-
-            if episode_in_title:
-                selection = _resolve_episode_selection(
-                    details_html, release_id, episode_in_title
-                )
-            else:
-                selection = "cnl"
-
-            anime_identifier = url.rstrip("/").split("/")[-1]
-
+        if release_id == 0:
             info(
                 translate(
-                    'Selected "Release {release_id}" from {url}',
-                    release_id=release_id,
-                    url=url,
+                    "Feed download detected, hard-coding release_id to 1 to achieve successful download"
                 )
             )
+            release_id = 1
 
-            raw_request = json.dumps(
-                ["media", anime_identifier, "downloads", release_id, selection]
-            )
-            b64 = base64.b64encode(raw_request.encode("ascii")).decode("ascii")
-
-            post_url = site_url(shared_state, Source.initials, "captcha")
-            ajax_headers = _build_ajax_headers()
-            captcha_headers = _build_captcha_headers(al, url)
-            payload = {"enc": b64, "response": "nocaptcha"}
-
-            result = fetch_via_flaresolverr(
-                shared_state,
-                method="POST",
-                target_url=post_url,
-                post_data=payload,
-                timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
-                session_id=browser_session_id,
-                request_headers=ajax_headers,
-            )
-
-            status = result.get("status_code")
-            if not status == 200:
-                info(
-                    translate(
-                        "FlareSolverr returned HTTP {status} for captcha request",
-                        status=status,
-                    )
-                )
-                StatsHelper(shared_state).increment_failed_decryptions_automatic()
-                return {}
-            else:
-                text = result.get("text", "")
-                try:
-                    response_json = result["json"]
-                except ValueError:
-                    info(
-                        translate(
-                            "Unexpected response when initiating captcha: {text}",
-                            text=text,
-                        )
-                    )
-                    StatsHelper(shared_state).increment_failed_decryptions_automatic()
-                    return {}
-
-                code = response_json.get("code", "")
-                message = response_json.get("message", "")
-                content_items = response_json.get("content", [])
-
-                tries = 0
-                if code == "success" and content_items:
-                    info(translate("CAPTCHA not required"))
-                elif message == "cnl_login":
-                    info(translate("Login expired, re-creating session..."))
-                    invalidate_session(shared_state)
-                else:
-                    tries = 0
-                    while tries < 3:
-                        try:
-                            tries += 1
-                            info(
-                                translate(
-                                    "Starting attempt {tries} to solve CAPTCHA for {target}",
-                                    tries=tries,
-                                    target=translate(
-                                        "episode {number}", number=episode_in_title
-                                    )
-                                    if selection and selection != "cnl"
-                                    else translate("all links"),
-                                )
-                            )
-                            attempt = solve_captcha(
-                                Source.initials,
-                                shared_state,
-                                fetch_via_flaresolverr,
-                                fetch_via_requests_session,
-                                session_id=browser_session_id,
-                                request_headers=captcha_headers,
-                            )
-
-                            solved = (
-                                unwrap_flaresolverr_body(attempt.get("response")) == "1"
-                            )
-                            captcha_id = attempt.get("captcha_id", None)
-
-                            if solved and captcha_id:
-                                payload = {
-                                    "enc": b64,
-                                    "response": "captcha",
-                                    "captcha-idhf": 0,
-                                    "captcha-hf": captcha_id,
-                                }
-                                # Validate through the same requests.Session that
-                                # solved the CAPTCHA (rT:1/images/rT:2). AL binds the
-                                # solved CAPTCHA to the solving client; validating via
-                                # the FlareSolverr browser hits a different cookie jar
-                                # and AL rejects it with "The captcha ID was invalid".
-                                check_solution = fetch_via_requests_session(
-                                    shared_state,
-                                    method="POST",
-                                    target_url=post_url,
-                                    post_data=payload,
-                                    timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
-                                    request_headers=ajax_headers,
-                                )
-                                try:
-                                    response_json = check_solution.json()
-                                except ValueError as e:
-                                    raise RuntimeError(
-                                        f"Unexpected /ajax/captcha response: {check_solution.text}"
-                                    ) from e
-
-                                code = response_json.get("code", "")
-                                message = response_json.get("message", "")
-                                content_items = response_json.get("content", [])
-
-                                if code == "success":
-                                    if content_items:
-                                        info(
-                                            translate(
-                                                "CAPTCHA solved successfully on attempt {}."
-                                            ).format(tries)
-                                        )
-                                        break
-                                    else:
-                                        info(
-                                            translate(
-                                                "CAPTCHA was solved, but no links are available for the selection!"
-                                            )
-                                        )
-                                        StatsHelper(
-                                            shared_state
-                                        ).increment_failed_decryptions_automatic()
-                                        return {}
-                                elif message == "cnl_login":
-                                    info(
-                                        translate(
-                                            "Login expired, re-creating session..."
-                                        )
-                                    )
-                                    invalidate_session(shared_state)
-                                else:
-                                    info(
-                                        translate(
-                                            "CAPTCHA POST returned code={code}, message={message}. Retrying... (attempt {tries})",
-                                            code=code,
-                                            message=message,
-                                            tries=tries,
-                                        )
-                                    )
-
-                                    if "slowndown" in str(message).lower():
-                                        wait_period = 30
-                                        info(
-                                            translate(
-                                                "CAPTCHAs solved too quickly. Waiting {wait_period} seconds before next attempt...",
-                                                wait_period=wait_period,
-                                            )
-                                        )
-                                        time.sleep(wait_period)
-                            else:
-                                info(
-                                    translate(
-                                        "CAPTCHA solver returned invalid solution, retrying... (attempt {tries})",
-                                        tries=tries,
-                                    )
-                                )
-
-                        except RuntimeError as e:
-                            info(translate("Error solving CAPTCHA: {e}", e=e))
-                            mark_hostname_issue(
-                                Source.initials,
-                                "download",
-                                e,
-                            )
-                        else:
-                            info(
-                                translate(
-                                    "CAPTCHA solver returned invalid solution, retrying... (attempt {tries})",
-                                    tries=tries,
-                                )
-                            )
-
-                if code != "success":
-                    info(
-                        translate(
-                            "CAPTCHA solution failed after {tries} attempts. Your IP is likely banned - Code: {code}, Message: {message}",
-                            tries=tries,
-                            code=code,
-                            message=message,
-                        )
-                    )
-                    invalidate_session(shared_state)
-                    StatsHelper(shared_state).increment_failed_decryptions_automatic()
-                    return {}
-
-                try:
-                    links = decrypt_content(content_items, mirrors)
-                    debug(translate("Decrypted URLs: {links}", links=links))
-                except Exception as e:
-                    info(translate("Error during decryption: {e}", e=e))
-                    mark_hostname_issue(
-                        Source.initials,
-                        "download",
-                        e,
-                    )
-        except Exception as e:
-            info(translate("Error loading download: {e}", e=e))
-            mark_hostname_issue(
-                Source.initials,
-                "download",
-                e,
-            )
-            invalidate_session(shared_state)
-        finally:
-            if browser_session_id:
-                flaresolverr_destroy_session(shared_state, browser_session_id)
-
-        success = bool(links)
-        if success:
-            StatsHelper(shared_state).increment_captcha_decryptions_automatic()
-        else:
-            StatsHelper(shared_state).increment_failed_decryptions_automatic()
-
-        links_with_mirrors = [[url, _derive_mirror(url)] for url in links]
-
-        return {"links": links_with_mirrors, "password": f"www.{al}", "title": title}
-
-
-def _build_ajax_headers():
-    return {
-        "Accept": "application/json, text/javascript, */*; q=0.01",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "X-Requested-With": "XMLHttpRequest",
-    }
-
-
-def _build_captcha_headers(al, referer):
-    headers = _build_ajax_headers()
-    headers.update(
-        {
-            "Origin": f"https://www.{al}",
-            "Referer": referer,
+        al = shared_state.values["config"]("Hostnames").get(Source.initials)
+        return {
+            "links": [[url, Source.initials]],
+            "protected": True,
+            "password": f"www.{al}",
+            "title": title,
+            "source_data": {
+                "hostname": al,
+                "release_id": release_id,
+                "episode": _extract_episode(title),
+            },
         }
-    )
-    return headers
 
 
 def _roman_to_int(r: str) -> int:
@@ -404,17 +92,6 @@ def _normalize_release_id(raw_release_id) -> int:
         return int(str(raw_release_id).strip())
     except (TypeError, ValueError):
         return 0
-
-
-def _derive_mirror(url):
-    try:
-        hostname = urlparse(url).netloc.lower()
-        if hostname.startswith("www."):
-            hostname = hostname[4:]
-        parts = hostname.split(".")
-        return parts[-2] if len(parts) >= 2 else hostname
-    except:
-        return "unknown"
 
 
 def _extract_season_from_synonyms(soup):
@@ -896,134 +573,6 @@ def _parse_info_from_download_item(
 
 def _guess_title(page_title, release_info: ReleaseInfo) -> str:
     return _shared_guess_release_title(page_title, release_info)
-
-
-def _check_release(shared_state, details_html, release_id, title, episode_in_title):
-    soup = BeautifulSoup(details_html, "html.parser")
-    release_id = _normalize_release_id(release_id)
-
-    if release_id == 0:
-        info(
-            translate(
-                "Feed download detected, hard-coding release_id to 1 to achieve successful download"
-            )
-        )
-        release_id = 1
-        # The following logic works, but the highest release ID sometimes does not have the desired episode
-        #
-        # If download was started from the feed, the highest download id is typically the best option
-        # panes = soup.find_all("div", class_="tab-pane")
-        # max_id = None
-        # for pane in panes:
-        #     pane_id = pane.get("id", "")
-        #     match = re.match(r"download_(\d+)$", pane_id)
-        #     if match:
-        #         num = int(match.group(1))
-        #         if max_id is None or num > max_id:
-        #             max_id = num
-        # if max_id:
-        #     release_id = max_id
-
-    tab = soup.find("div", class_="tab-pane", id=f"download_{release_id}")
-    if tab:
-        try:
-            # We re-guess the title from the details page
-            # This ensures, that downloads initiated by the feed (which has limited/incomplete data) yield
-            # the best possible title for the download (including resolution, audio, video, etc.)
-            page_title_info = soup.find("title").text.strip().rpartition(" (")
-            page_title = page_title_info[0].strip()
-            release_type_info = page_title_info[2].strip()
-            if "serie" in release_type_info.lower():
-                release_type = "series"
-            else:
-                release_type = "movie"
-
-            release_info = _parse_info_from_download_item(
-                tab,
-                soup,
-                page_title=page_title,
-                release_type=release_type,
-                requested_season=True if release_type == "series" else False,
-                requested_episode=episode_in_title,
-            )
-            real_title = release_info.release_title
-            if real_title:
-                if real_title.lower() != title.lower():
-                    info(
-                        translate(
-                            'Identified true release title "{real_title}" on details page',
-                            real_title=real_title,
-                        )
-                    )
-                    return real_title, release_id
-            else:
-                # Overwrite values so guessing the title only applies the requested episode
-                if episode_in_title:
-                    release_info.episode_min = int(episode_in_title)
-                    release_info.episode_max = int(episode_in_title)
-
-                guessed_title = _guess_title(page_title, release_info)
-                if guessed_title and guessed_title.lower() != title.lower():
-                    info(
-                        translate(
-                            'Adjusted guessed release title to "{guessed_title}" from details page',
-                            guessed_title=guessed_title,
-                        )
-                    )
-                    return guessed_title, release_id
-        except Exception as e:
-            info(translate("Error guessing release title from release: {e}", e=e))
-            mark_hostname_issue(
-                Source.initials,
-                "download",
-                e,
-            )
-
-    return title, release_id
-
-
-def _resolve_episode_selection(details_html, release_id, episode: int) -> int:
-    """
-    Map a requested episode number to the zero-based row index (data-loop) of a release.
-
-    Rows are labeled like "Episode 003" or "Episode 001-002" (merged double episodes),
-    so the row position does not always equal episode - 1. Falls back to that position
-    when no row label covers the requested episode.
-    """
-    fallback = episode - 1
-    soup = BeautifulSoup(details_html, "html.parser")
-    tab = soup.find("div", class_="tab-pane", id=f"download_{release_id}")
-    episodes_div = tab.find("div", class_="episodes") if tab else None
-    if not episodes_div:
-        return fallback
-
-    for row in episodes_div.find_all("a", attrs={"data-loop": re.compile(r"^\d+$")}):
-        # Label directly follows the row number, e.g. "003 Episode 001-002: Title".
-        # Anchored so episode titles like "Chikara - Episode 1" are not mistaken for it.
-        match = re.match(
-            r"\d+\s+Episode\s+(\d+)(?:\s*-\s*(\d+))?(?=\s*:|\s*$)",
-            row.get_text(" ", strip=True),
-        )
-        if not match:
-            continue
-        first = int(match.group(1))
-        last = int(match.group(2)) if match.group(2) else first
-        if first <= episode <= last:
-            selection = int(row["data-loop"])
-            if selection != fallback:
-                info(
-                    translate(
-                        'Episode {episode} is row {value} of release {release_id} ("{group}"), not row {episode_2}',
-                        episode=episode,
-                        value=selection + 1,
-                        release_id=release_id,
-                        group=match.group(0),
-                        episode_2=episode,
-                    )
-                )
-            return selection
-
-    return fallback
 
 
 def _extract_episode(title: str) -> int | None:

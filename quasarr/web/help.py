@@ -72,6 +72,7 @@ def render_help():
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
   <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to QuasarrCompanion to do so automatically.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
+  <p data-ui>You get 365 days of QuasarrCompanion access from your latest contribution merged into Quasarr’s main branch.</p>
   <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 

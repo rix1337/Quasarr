@@ -6,10 +6,10 @@ from unittest import mock
 
 from bottle import Bottle, HTTPError
 
-from quasarr.api.sponsors_helper import (
+from quasarr.api.companion import (
     normalize_helper_supported_urls,
     select_helper_package,
-    setup_sponsors_helper_routes,
+    setup_companion_routes,
 )
 
 
@@ -25,7 +25,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_filecrypt_fail_callback_disables_package_by_id(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
         )
@@ -41,18 +41,18 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.fail") as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
         ):
             result = route.callback()
@@ -80,7 +80,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_filecrypt_fail_callback_with_offline_reason_marks_package_failed(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
         )
@@ -97,18 +97,18 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.fail") as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
         ):
             result = route.callback()
@@ -124,7 +124,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_stale_fail_callback_does_not_recreate_failed_package(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
         )
@@ -137,18 +137,18 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.fail") as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
             self.assertRaises(HTTPError) as context,
         ):
@@ -162,7 +162,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_stale_download_failure_does_not_recreate_failed_package(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -182,22 +182,20 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.fail") as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
-            mock.patch(
-                "quasarr.api.sponsors_helper.submit_final_download_urls"
-            ) as submit,
+            mock.patch("quasarr.api.companion.submit_final_download_urls") as submit,
             self.assertRaises(HTTPError) as context,
         ):
             route.callback()
@@ -211,7 +209,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_stale_disable_callback_does_not_touch_package(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -225,17 +223,17 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
         ):
             result = route.callback()
@@ -249,7 +247,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_filecrypt_fail_callback_resolves_package_by_title(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
         )
@@ -263,23 +261,23 @@ class QuasarrCompanionApiTests(unittest.TestCase):
         stats = mock.Mock()
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.request",
+                "quasarr.api.companion.request",
                 mock.Mock(
                     json={"title": package_data["title"], "reason": "Synthetic failure"}
                 ),
             ),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.fail") as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
         ):
             route.callback()
@@ -295,7 +293,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_filecrypt_download_without_usable_urls_disables_package(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -317,25 +315,23 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                 stats = mock.Mock()
                 with (
                     mock.patch(
-                        "quasarr.api.sponsors_helper.shared_state.values",
+                        "quasarr.api.companion.shared_state.values",
                         {"helper_active": True, "helper_last_seen": 0},
                     ),
                     mock.patch(
-                        "quasarr.api.sponsors_helper.shared_state.get_db",
+                        "quasarr.api.companion.shared_state.get_db",
                         return_value=protected_db,
                     ),
                     mock.patch(
-                        "quasarr.api.sponsors_helper.request", mock.Mock(json=payload)
+                        "quasarr.api.companion.request", mock.Mock(json=payload)
                     ),
+                    mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+                    mock.patch("quasarr.api.companion.fail") as fail,
                     mock.patch(
-                        "quasarr.api.sponsors_helper.StatsHelper", return_value=stats
-                    ),
-                    mock.patch("quasarr.api.sponsors_helper.fail") as fail,
-                    mock.patch(
-                        "quasarr.api.sponsors_helper.update_release_notification"
+                        "quasarr.api.companion.update_release_notification"
                     ) as notification,
                     mock.patch(
-                        "quasarr.api.sponsors_helper.submit_final_download_urls"
+                        "quasarr.api.companion.submit_final_download_urls"
                     ) as submit,
                 ):
                     result = route.callback()
@@ -393,7 +389,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_nonfilecrypt_fail_callback_keeps_legacy_failure_behavior(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route for route in app.routes if route.rule == "/sponsors_helper/api/fail/"
         )
@@ -408,25 +404,25 @@ class QuasarrCompanionApiTests(unittest.TestCase):
         stats = mock.Mock()
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.request",
+                "quasarr.api.companion.request",
                 mock.Mock(
                     json={"package_id": package_id, "reason": "Synthetic failure"}
                 ),
             ),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch(
-                "quasarr.api.sponsors_helper.fail", return_value={"success": True}
+                "quasarr.api.companion.fail", return_value={"success": True}
             ) as fail,
             mock.patch(
-                "quasarr.api.sponsors_helper.update_release_notification"
+                "quasarr.api.companion.update_release_notification"
             ) as notification,
         ):
             result = route.callback()
@@ -441,7 +437,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_to_decrypt_route_accepts_only_post(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
 
         methods = {
             route.method
@@ -453,7 +449,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_to_decrypt_route_preserves_invalid_payload_status(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -463,13 +459,13 @@ class QuasarrCompanionApiTests(unittest.TestCase):
         protected_db.retrieve_all_titles.return_value = [("pkg-1", "{}")]
 
         with (
-            mock.patch("quasarr.api.sponsors_helper.shared_state.update"),
+            mock.patch("quasarr.api.companion.shared_state.update"),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.request",
+                "quasarr.api.companion.request",
                 mock.Mock(json={}),
             ),
             self.assertRaises(HTTPError) as context,
@@ -480,7 +476,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_to_decrypt_route_forwards_stored_source(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -496,27 +492,32 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                         "links": [["https://al.invalid/container/abc", "al"]],
                         "password": "",
                         "source": "al",
+                        "source_data": {
+                            "hostname": "al.invalid",
+                            "release_id": 4,
+                            "episode": 2,
+                        },
                     }
                 ),
             )
         ]
 
         with (
-            mock.patch("quasarr.api.sponsors_helper.shared_state.update"),
+            mock.patch("quasarr.api.companion.shared_state.update"),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.request",
+                "quasarr.api.companion.request",
                 mock.Mock(json={"supported_urls": ["al."]}),
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_from_package_id",
+                "quasarr.api.companion.get_download_category_from_package_id",
                 return_value="movies",
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_mirrors",
+                "quasarr.api.companion.get_download_category_mirrors",
                 return_value=[],
             ),
         ):
@@ -524,6 +525,10 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         self.assertEqual("al", result["to_decrypt"]["source"])
         self.assertEqual("Synthetic.AL.Release", result["to_decrypt"]["name"])
+        self.assertEqual(
+            {"hostname": "al.invalid", "release_id": 4, "episode": 2},
+            result["to_decrypt"]["source_data"],
+        )
 
     def test_normalize_helper_supported_urls_deduplicates_and_lowercases(self):
         self.assertEqual(
@@ -652,11 +657,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_from_package_id",
+                "quasarr.api.companion.get_download_category_from_package_id",
                 return_value="movies",
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_mirrors",
+                "quasarr.api.companion.get_download_category_mirrors",
                 return_value=["turbobit", "rapidgator"],
             ),
         ):
@@ -687,11 +692,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_from_package_id",
+                "quasarr.api.companion.get_download_category_from_package_id",
                 return_value="movies",
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.get_download_category_mirrors",
+                "quasarr.api.companion.get_download_category_mirrors",
                 return_value=[],
             ),
         ):
@@ -705,7 +710,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_download_rejects_missing_or_invalid_protected_row(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -738,27 +743,27 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                 stats = mock.Mock()
                 with (
                     mock.patch(
-                        "quasarr.api.sponsors_helper.shared_state.values",
+                        "quasarr.api.companion.shared_state.values",
                         {"helper_active": True, "helper_last_seen": 0},
                     ),
                     mock.patch(
-                        "quasarr.api.sponsors_helper.shared_state.get_db",
+                        "quasarr.api.companion.shared_state.get_db",
                         return_value=protected_db,
                     ),
                     mock.patch(
-                        "quasarr.api.sponsors_helper.request",
+                        "quasarr.api.companion.request",
                         mock.Mock(json=payload),
                     ),
                     mock.patch(
-                        "quasarr.api.sponsors_helper.StatsHelper",
+                        "quasarr.api.companion.StatsHelper",
                         return_value=stats,
                     ) as stats_helper,
-                    mock.patch("quasarr.api.sponsors_helper.fail") as fail,
+                    mock.patch("quasarr.api.companion.fail") as fail,
                     mock.patch(
-                        "quasarr.api.sponsors_helper.update_release_notification"
+                        "quasarr.api.companion.update_release_notification"
                     ) as update_notification,
                     mock.patch(
-                        "quasarr.api.sponsors_helper.submit_final_download_urls"
+                        "quasarr.api.companion.submit_final_download_urls"
                     ) as submit,
                     self.assertRaises(HTTPError) as context,
                 ):
@@ -781,7 +786,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def _check_download_password(self, extra, expected):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -809,17 +814,17 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch(
-                "quasarr.api.sponsors_helper.submit_final_download_urls",
+                "quasarr.api.companion.submit_final_download_urls",
                 return_value=stats_result,
             ) as submit,
         ):
@@ -832,7 +837,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_download_rejects_selected_hide_without_episode_confirmation(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -862,20 +867,18 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.fail") as fail,
-            mock.patch("quasarr.api.sponsors_helper.update_release_notification"),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
-            mock.patch(
-                "quasarr.api.sponsors_helper.submit_final_download_urls"
-            ) as submit,
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.fail") as fail,
+            mock.patch("quasarr.api.companion.update_release_notification"),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.submit_final_download_urls") as submit,
         ):
             result = route.callback()
 
@@ -894,7 +897,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
     def test_download_accepts_matching_hide_episode_confirmation(self):
         app = Bottle()
-        setup_sponsors_helper_routes(app)
+        setup_companion_routes(app)
         route = next(
             route
             for route in app.routes
@@ -927,17 +930,17 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         with (
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.values",
+                "quasarr.api.companion.shared_state.values",
                 {"helper_active": True, "helper_last_seen": 0},
             ),
             mock.patch(
-                "quasarr.api.sponsors_helper.shared_state.get_db",
+                "quasarr.api.companion.shared_state.get_db",
                 return_value=protected_db,
             ),
-            mock.patch("quasarr.api.sponsors_helper.request", mock.Mock(json=payload)),
-            mock.patch("quasarr.api.sponsors_helper.StatsHelper", return_value=stats),
+            mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
+            mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch(
-                "quasarr.api.sponsors_helper.submit_final_download_urls",
+                "quasarr.api.companion.submit_final_download_urls",
                 return_value=stats_result,
             ) as submit,
         ):

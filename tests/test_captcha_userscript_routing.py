@@ -115,7 +115,9 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
             "device": object(),
             # Sections are plain dicts; only .get() is used by the routes under test
             "config": lambda section: (
-                {"he": "source.invalid"} if section == "Hostnames" else {}
+                {"al": "al.invalid", "he": "source.invalid"}
+                if section == "Hostnames"
+                else {}
             ),
         }
         stack = patch.multiple(
@@ -151,6 +153,46 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         self.assertTrue(status.startswith("30"))
         self.assertIn("/captcha/keeplinks?data=", headers["Location"])
+
+    def test_al_package_redirects_to_al_userscript_page(self):
+        package = (
+            "pkg-al",
+            json.dumps(
+                {
+                    "title": "Synthetic.AL.Release",
+                    "links": [["https://al.invalid/media/example", "al"]],
+                    "password": "www.al.invalid",
+                    "source_data": {"release_id": 4, "episode": 2},
+                }
+            ),
+        )
+        app = self._serve([package])
+
+        status, headers, _ = self._request(app, "/captcha")
+        self.assertTrue(status.startswith("30"))
+        self.assertIn("/captcha/al?data=", headers["Location"])
+
+        status, _, body = self._request(
+            app, "/captcha/al", f"data={encode_data_param(package)}"
+        )
+        self.assertEqual("200 OK", status)
+        page = BeautifulSoup(body, "html.parser")
+        button = page.select_one("#open-provider")
+        self.assertEqual(button.get_text(strip=True), "Open AL")
+        destination = button["data-destination"]
+        self.assertIn("quasarr_release_id=4", destination)
+        self.assertIn("quasarr_episode=2", destination)
+        self.assertIn("/captcha/al.user.js", body)
+
+    def test_al_userscript_uses_configured_hostname(self):
+        app = self._serve([])
+
+        status, headers, body = self._request(app, "/captcha/al.user.js")
+
+        self.assertEqual("200 OK", status)
+        self.assertEqual("application/javascript", headers["Content-Type"])
+        self.assertIn("*://al.invalid/*", body)
+        self.assertNotIn("{al}", body)
 
     def test_he_package_redirects_to_he_userscript_page(self):
         package = build_package(

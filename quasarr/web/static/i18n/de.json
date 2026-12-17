@@ -1307,5 +1307,7 @@
   "or import a shared reader.": "oder einen geteilten Reader importieren.",
   "Read-only": "Schreibgeschützt",
   "Read-only here. Change the address under Sites.": "Schreibgeschützt. Die Adresse änderst du unter „Seiten“.",
-  "Read-only for a built-in site.": "Schreibgeschützt für eine integrierte Seite."
+  "Read-only for a built-in site.": "Schreibgeschützt für eine integrierte Seite.",
+  "Open AL": "AL öffnen",
+  "You get 365 days of QuasarrCompanion access from your latest contribution merged into Quasarr’s main branch.": "Du hast ab deinem letzten Beitrag, der in den Hauptbranch von Quasarr übernommen wurde, 365 Tage lang Zugang zu QuasarrCompanion."
 }

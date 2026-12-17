@@ -363,6 +363,7 @@ def store_protected_links(
     notifications=None,
     archive_password=None,
     source=None,
+    source_data=None,
 ):
     """Store protected links for CAPTCHA UI."""
     blob_data = {
@@ -373,6 +374,8 @@ def store_protected_links(
     }
     if source:
         blob_data["source"] = source
+    if source_data:
+        blob_data["source_data"] = source_data
     if archive_password:
         blob_data["archive_password"] = archive_password
     if original_url:
@@ -573,6 +576,7 @@ def process_links(
             notifications=notification_references,
             archive_password=source_result.get("archive_password"),
             source=source_key,
+            source_data=source_result.get("source_data"),
         )
         return {"success": True, "title": title}
 
