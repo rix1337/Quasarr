@@ -7,6 +7,13 @@ from quasarr.storage.setup.arr import (
     select_arr_client_config,
     split_arr_required_sites,
 )
+from quasarr.storage.setup.browser_check import (
+    delete_skip_flaresolverr_preference,
+    flaresolverr_config,
+    flaresolverr_form_html,
+    get_flaresolverr_status_data,
+    save_flaresolverr_url,
+)
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
@@ -17,13 +24,6 @@ from quasarr.storage.setup.crypters import (
     initialize_crypter_settings,
     refresh_crypter_settings,
     save_crypter_settings,
-)
-from quasarr.storage.setup.flaresolverr import (
-    delete_skip_flaresolverr_preference,
-    flaresolverr_config,
-    flaresolverr_form_html,
-    get_flaresolverr_status_data,
-    save_flaresolverr_url,
 )
 from quasarr.storage.setup.hostnames import (
     check_credentials,

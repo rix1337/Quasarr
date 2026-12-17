@@ -392,7 +392,7 @@ is why the check looks for an active one rather than a one-time payment.
 
 > ⚠️ Mount `/config` to persistent storage. Otherwise the auth token is lost on container recreation/update.
 
-1. Start your [sponsorship](https://github.com/users/rix1337/sponsorship).
+1. Start your [sponsorship](https://github.com/users/rix1337/sponsorship) (skip this step if you already have contributor access).
 2. Start QuasarrCompanion.
 3. In container logs, open the GitHub authorization URL shown by QuasarrCompanion.
 4. Confirm the authorization in browser.

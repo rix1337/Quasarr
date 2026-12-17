@@ -171,7 +171,7 @@ def select_helper_package(
     return None
 
 
-def setup_sponsors_helper_routes(app):
+def setup_companion_routes(app):
     def get_protected_release(package_id):
         try:
             raw_data = shared_state.get_db("protected").retrieve(package_id)
@@ -344,17 +344,18 @@ def setup_sponsors_helper_routes(app):
             mirror = None if mirror == "None" else mirror
             password = data["password"]
 
-            return {
-                "to_decrypt": {
-                    "name": title,
-                    "id": package_id,
-                    "url": prioritized_links,
-                    "mirror": mirror,
-                    "password": password,
-                    "max_attempts": 3,
-                    "source": data.get("source"),
-                }
+            to_decrypt = {
+                "name": title,
+                "id": package_id,
+                "url": prioritized_links,
+                "mirror": mirror,
+                "password": password,
+                "max_attempts": 3,
+                "source": data.get("source"),
             }
+            if data.get("source_data"):
+                to_decrypt["source_data"] = data["source_data"]
+            return {"to_decrypt": to_decrypt}
         except HTTPResponse:
             raise
         except Exception as e:

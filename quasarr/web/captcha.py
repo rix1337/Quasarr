@@ -7,6 +7,7 @@ from quasarr.providers.html_templates import render_centered_html
 from quasarr.web import icon
 
 PROVIDERS = {
+    "al": "AL",
     "filecrypt": "FileCrypt",
     "hide": "Hide",
     "junkies": "Junkies",

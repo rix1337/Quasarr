@@ -4,7 +4,7 @@
 
 favicon = "/static/images/favicon.webp"
 logo = "/static/images/logo.webp"
-flaresolverr = "/static/images/flaresolverr.webp"
+browser_check = "/static/images/browser_check.webp"
 jdownloader = "/static/images/jdownloader.webp"
 discord = "/static/images/discord.webp"
 telegram = "/static/images/telegram.webp"

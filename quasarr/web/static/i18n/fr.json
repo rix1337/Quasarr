@@ -1307,5 +1307,7 @@
   "or import a shared reader.": "ou importer un lecteur partagé.",
   "Read-only": "Lecture seule",
   "Read-only here. Change the address under Sites.": "Lecture seule ici. Modifiez l’adresse dans “Sites”.",
-  "Read-only for a built-in site.": "Lecture seule pour un site intégré."
+  "Read-only for a built-in site.": "Lecture seule pour un site intégré.",
+  "Open AL": "Ouvrir AL",
+  "You get 365 days of QuasarrCompanion access from your latest contribution merged into Quasarr’s main branch.": "Vous avez accès à QuasarrCompanion pendant 365 jours à compter de votre dernière contribution intégrée à la branche principale de Quasarr."
 }

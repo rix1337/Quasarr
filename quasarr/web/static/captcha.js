@@ -54,7 +54,12 @@
         localStorage.setItem(challenge.dataset.guide, 'true');
         recordAttempt();
         open.disabled = true;
-        location.assign(open.dataset.destination);
+        const destination = new URL(open.dataset.destination);
+        const language = document.documentElement.lang;
+        if (['en', 'de', 'es', 'fr'].includes(language)) {
+            destination.search += (destination.search ? '&' : '?') + 'quasarr_lang=' + language;
+        }
+        location.assign(destination.href);
     };
     manual.onsubmit = event => {
         if (submit.disabled) return event.preventDefault();
