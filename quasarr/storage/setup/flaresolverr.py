@@ -113,7 +113,7 @@ def flaresolverr_config(shared_state):
     @app.get("/skip-success")
     def skip_success():
         return render_reconnect_success(
-            "QuasarrCompanion setup skipped. Some sites (like AL) won't work. You can configure it later in the web UI."
+            "QuasarrCompanion setup skipped. Some sites, including AL, will not work until you set it up in the web UI."
         )
 
     @app.post("/api/flaresolverr/skip")

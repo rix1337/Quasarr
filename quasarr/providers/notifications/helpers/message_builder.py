@@ -100,8 +100,8 @@ def build_notification_message(
         description = "Package marked as failed."
     elif notification_type == NotificationType.DISABLED:
         description = (
-            "QuasarrCompanion failed to solve the CAPTCHA! "
-            "Please solve it manually to proceed."
+            "QuasarrCompanion could not solve the CAPTCHA. "
+            "Solve it manually to continue."
         )
     elif notification_type == NotificationType.CAPTCHA:
         description = "Download will proceed, once the CAPTCHA has been solved."
@@ -118,7 +118,7 @@ def build_notification_message(
             entries.append(
                 NotificationLinkEntry(
                     title="QuasarrCompanion",
-                    text="Sponsors get automated CAPTCHA solutions!",
+                    text="Sponsors and contributors get automated CAPTCHA solutions!",
                     url=SPONSORS_HELPER_URL,
                 )
             )

@@ -5,6 +5,7 @@ from pathlib import Path
 
 _DIRECTORY = Path(__file__).with_name("userscripts")
 SCRIPTS = {
+    "al": ("al",),
     "filecrypt": (),
     "he": ("he",),
     "hide": (),

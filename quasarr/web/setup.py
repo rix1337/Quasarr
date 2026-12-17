@@ -80,7 +80,7 @@ def credentials_page(shorthand, domain, is_missing_flaresolverr):
          <div class="setup-notice">
             <h4>QuasarrCompanion Required</h4>
             <p>
-                Enter the QuasarrCompanion URL before you sign in to this site.
+                Set the QuasarrCompanion URL before you sign in to this site.
             </p>
             <form action="/api/flaresolverr_inline" method="post" data-setup>
                 <div>
@@ -134,7 +134,7 @@ def flaresolverr_form(current_url, is_skipped, is_setup):
     form_content = f'''
     {skip_indicator}
     <span data-ui><a href="https://github.com/rix1337/QuasarrCompanion" target="_blank">QuasarrCompanion</a>
-    must be running and reachable to Quasarr for some sites to work.</span><br><br>
+    must run and be reachable from Quasarr for some sites to work.</span><br><br>
     <label for="url">QuasarrCompanion URL</label>
     <input type="text" id="url" name="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.0.1:8191/v1" value="{escape(str(current_url))}"><br>
     '''

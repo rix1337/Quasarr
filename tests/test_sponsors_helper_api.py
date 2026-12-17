@@ -496,6 +496,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                         "links": [["https://al.invalid/container/abc", "al"]],
                         "password": "",
                         "source": "al",
+                        "source_data": {
+                            "hostname": "al.invalid",
+                            "release_id": 4,
+                            "episode": 2,
+                        },
                     }
                 ),
             )
@@ -524,6 +529,10 @@ class QuasarrCompanionApiTests(unittest.TestCase):
 
         self.assertEqual("al", result["to_decrypt"]["source"])
         self.assertEqual("Synthetic.AL.Release", result["to_decrypt"]["name"])
+        self.assertEqual(
+            {"hostname": "al.invalid", "release_id": 4, "episode": 2},
+            result["to_decrypt"]["source_data"],
+        )
 
     def test_normalize_helper_supported_urls_deduplicates_and_lowercases(self):
         self.assertEqual(

@@ -104,13 +104,14 @@ report a problem. A changed site is reset, not removed.
 Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads
 end up, not sites that list releases.
 
-Sites behind a browser check are loaded through QuasarrCompanion when it is set up. Quasarr passes the check once per site
-and reuses it, so QuasarrCompanion only steps in again when the check expires.
+Sites behind a browser check load through QuasarrCompanion. Quasarr keeps the passed check per site and asks
+QuasarrCompanion again only when it expires.
 
 # CAPTCHAs and protected links
 
-Quasarr includes a way to quickly decrypt protected links.
-[Active monthly sponsors get access to QuasarrCompanion to do so automatically.](https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion)
+Quasarr can decrypt protected links automatically through
+[QuasarrCompanion](https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion). Active monthly sponsors get
+access, and contributors with merged work on Quasarr main get 365 days from their latest merged contribution.
 Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.
 
 This needs [Tampermonkey](https://www.tampermonkey.net/) and the matching Quasarr userscript; the CAPTCHA page guides
@@ -363,44 +364,40 @@ We do not spend time on features that slow future development down. Most feature
 
 <img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" data-canonical-src="https://raw.githubusercontent.com/rix1337/Quasarr/main/QuasarrCompanion.png" width="64" height="64" />
 
-QuasarrCompanion is one Docker image that solves CAPTCHAs and decrypts links for Quasarr and includes the embedded
-FlareSolverr-compatible browser API. The browser API needs no sponsorship; automated CAPTCHA solving and link
-decryption require a valid [active monthly GitHub sponsor](https://github.com/users/rix1337/sponsorship) check at
-runtime. Contributors get free access: everyone with merged work on the
-[Quasarr repository](https://github.com/rix1337/Quasarr) main branch gets one year of complimentary
-QuasarrCompanion access from their most recent contribution — no sponsorship needed. Crypters change their CAPTCHAs
-all the time, so QuasarrCompanion needs constant upkeep. The recurring monthly sponsorship pays for that upkeep, which
-is why the check looks for an active one rather than a one-time payment.
+QuasarrCompanion is the companion Docker image for Quasarr. It includes the FlareSolverr-compatible browser API,
+which needs no sponsorship, plus automated CAPTCHA solving and link decryption. Those helper features need an active
+[monthly GitHub sponsorship](https://github.com/users/rix1337/sponsorship). Contributors with merged work on the
+[Quasarr main branch](https://github.com/rix1337/Quasarr) get 365 days of access from their latest merged
+contribution.
 
 [![Github Sponsorship](https://img.shields.io/badge/support-me-red.svg)](https://github.com/users/rix1337/sponsorship)
 
 ---
 
-## 🔐 Quasarr API Key Setup
+## Quasarr API Key Setup
 
-1. Open your Quasarr web UI in a browser
-2. On the main page, expand **"Show API Settings"**
-3. Copy the **API Key** value
-4. Use this value for the `QUASARR_API_KEY` environment variable
+1. Open your Quasarr web UI in a browser.
+2. On the main page, expand **Show API Settings**.
+3. Copy the **API Key** value.
+4. Use this value for the `QUASARR_API_KEY` environment variable.
 
-> **Note:** The API key is required for QuasarrCompanion to communicate securely with Quasarr. Without it, all requests
-> will be rejected with a 401/403 error.
+> **Note:** QuasarrCompanion needs the API key to talk to Quasarr. Requests without it are rejected with 401 or 403.
 
 ---
 
-## 🔑 GitHub Auth
+## GitHub Auth
 
-> ⚠️ Mount `/config` to persistent storage. Otherwise the auth token is lost on container recreation/update.
+> Mount `/config` to persistent storage. Otherwise the auth token is lost when you recreate or update the container.
 
-1. Start your [sponsorship](https://github.com/users/rix1337/sponsorship).
+1. Start your [sponsorship](https://github.com/users/rix1337/sponsorship) or contribute to Quasarr.
 2. Start QuasarrCompanion.
-3. In container logs, open the GitHub authorization URL shown by QuasarrCompanion.
-4. Confirm the authorization in browser.
-5. Done. QuasarrCompanion caches the auth token in `/config/github_oauth_token.json`.
+3. Open the GitHub authorization URL from the container logs.
+4. Confirm the authorization in your browser.
+5. QuasarrCompanion stores the token in `/config/github_oauth_token.json`.
 
 ---
 
-## ▶️ Run QuasarrCompanion
+## Run QuasarrCompanion
 
 ```bash
 docker run -d \
@@ -414,7 +411,7 @@ docker run -d \
   ghcr.io/rix1337/quasarr-companion:latest
 ```
 
-QuasarrCompanion includes CAPTCHA solving, link decryption and the embedded FlareSolverr-compatible browser API. Point Quasarr's QuasarrCompanion URL setting at `http://<companion-ip>:8191/v1`. The browser API needs no extra configuration.
+Set Quasarr's QuasarrCompanion URL to `http://<companion-ip>:8191/v1`. The browser API needs no extra configuration.
 
 | Parameter              | Description                                                                                   |
 |------------------------|-----------------------------------------------------------------------------------------------|

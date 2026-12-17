@@ -18,7 +18,7 @@ def render_help():
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: My JDownloader login, then at least one site.</li>
     <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
-    <li data-ui><span data-ui>Optional: set up</span> <a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer" translate="no">QuasarrCompanion</a> <span data-ui>for sites that show a browser check.</span></li>
+    <li data-ui><span data-ui>Optional: set up</span> <a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer" translate="no">QuasarrCompanion</a> <span data-ui>for automated CAPTCHA solving and browser checks.</span></li>
   </ol>
 
   <blockquote>
@@ -68,10 +68,10 @@ def render_help():
 
   <h4 data-ui>Address rules</h4>
   <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
-  <p data-ui>Sites behind a browser check are loaded through QuasarrCompanion when it is set up. Quasarr passes the check once per site and reuses it, so QuasarrCompanion only steps in again when the check expires.</p>
+  <p data-ui>Sites behind a browser check load through QuasarrCompanion. Quasarr keeps the passed check per site and asks QuasarrCompanion again only when it expires.</p>
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
-  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to QuasarrCompanion to do so automatically.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
+  <p data-ui><a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" data-ui>QuasarrCompanion</a> <span data-ui>decrypts protected links automatically for active monthly sponsors. Contributors with merged work on Quasarr main get 365 days of access from their latest merged contribution. Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
   <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 

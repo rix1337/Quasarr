@@ -527,7 +527,7 @@ def _flaresolverr(ctx):
     dependents = _dependents(ctx, "FlareSolverr")
     foot = (
         '<a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer">QuasarrCompanion</a> '
-        "<span data-ui>must be running and reachable to Quasarr for some sites to work.</span>"
+        "<span data-ui>must run and be reachable from Quasarr for some sites to work.</span>"
     )
     if needed:
         names = ", ".join(site["name"] for site in needed)

@@ -866,7 +866,7 @@
   function loadFeedDefaults() {
     clear('feed-info');
     if ($('w-flaresolverr').checked) {
-      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through QuasarrCompanion.');
+      note('feed-info', 'ok', 'The site has a browser check, so Quasarr loads it through QuasarrCompanion.');
     }
     if (!selectedCategories().length) {
       // A menu link alone is weak evidence. Leave additional categories available
