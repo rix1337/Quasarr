@@ -115,6 +115,14 @@ def setup_captcha_routes(app):
             and link[1] == USERSCRIPT_MIRROR
         )
 
+    def is_al_link(link):
+        url = link[0] if isinstance(link, (list, tuple)) else link
+        mirror = link[1] if isinstance(link, (list, tuple)) and len(link) > 1 else ""
+        if str(mirror).lower() == "al":
+            return True
+        al = shared_state.values["config"]("Hostnames").get("al")
+        return bool(al and al.lower() in str(url).lower())
+
     def is_he_link(link):
         url = link[0] if isinstance(link, (list, tuple)) else link
         mirror = link[1] if isinstance(link, (list, tuple)) and len(link) > 1 else ""
@@ -188,6 +196,7 @@ def setup_captcha_routes(app):
             is_userscript_link(link) for link in prioritized_links
         )
         has_junkies_links = any(is_junkies_link(link) for link in prioritized_links)
+        has_al_links = any(is_al_link(link) for link in prioritized_links)
         has_he_links = any(is_he_link(link) for link in prioritized_links)
 
         # Hide uses nested arrays like FileCrypt: [["url", "mirror"]]
@@ -218,6 +227,9 @@ def setup_captcha_routes(app):
         if has_userscript_links:
             debug(translate("Redirecting to the page for the user's own userscript"))
             redirect(f"/captcha/custom?data={quote(encoded_payload)}")
+        elif has_al_links:
+            debug(translate("Redirecting to AL CAPTCHA"))
+            redirect(f"/captcha/al?data={quote(encoded_payload)}")
         elif has_hide_links:
             debug(translate("Redirecting to Hide page"))
             redirect(f"/captcha/hide?data={quote(encoded_payload)}")
@@ -284,6 +296,14 @@ def setup_captcha_routes(app):
                 extra_params = (
                     f"&jk_user={quote(junkies_user)}&jk_pass={quote(junkies_pass)}"
                 )
+        if provider_type == "al":
+            source_data = package.get("source_data") or {}
+            release_id = source_data.get("release_id")
+            episode = source_data.get("episode")
+            if release_id not in (None, ""):
+                extra_params += f"&quasarr_release_id={quote(str(release_id))}"
+            if episode not in (None, ""):
+                extra_params += f"&quasarr_episode={quote(str(episode))}"
 
         separator = "&" if "?" in url else "?"
         url_with_quick_transfer_params = (

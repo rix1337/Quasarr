@@ -20,7 +20,12 @@ from quasarr.web.userscript import SCRIPTS
 
 class WebContractTests(unittest.TestCase):
     def setUp(self):
-        self.hosts = {"he": "one.invalid", "sj": "two.invalid", "dj": "three.invalid"}
+        self.hosts = {
+            "al": "zero.invalid",
+            "he": "one.invalid",
+            "sj": "two.invalid",
+            "dj": "three.invalid",
+        }
         self.enterContext(
             patch.object(shared_state, "values", {"config": lambda _: self.hosts})
         )

@@ -83,7 +83,7 @@ class SettingsLiveTests(unittest.TestCase):
         self.verified = []
         for target, replacement in (
             ("quasarr.providers.utils.is_flaresolverr_available", lambda *_: True),
-            ("quasarr.storage.setup.flaresolverr.check_flaresolverr", lambda *_: True),
+            ("quasarr.storage.setup.browser_check.check_flaresolverr", lambda *_: True),
             ("quasarr.storage.setup.radarr._verify_credentials", self.verify("Radarr")),
             ("quasarr.storage.setup.sonarr._verify_credentials", self.verify("Sonarr")),
         ):

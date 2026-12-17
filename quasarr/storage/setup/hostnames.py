@@ -32,12 +32,12 @@ from quasarr.search.sources.helpers import (
     get_source_metadata,
 )
 from quasarr.storage.config import Config
+from quasarr.storage.setup.browser_check import save_flaresolverr_url
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
     setup_auth,
 )
-from quasarr.storage.setup.flaresolverr import save_flaresolverr_url
 from quasarr.storage.sqlite_database import DataBase
 from quasarr.web.setup import credentials_page
 
