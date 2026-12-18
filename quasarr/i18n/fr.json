@@ -52,7 +52,7 @@
   "Attempting download for <y>{title}</y>": "Tentative de téléchargement de <y>{title}</y>",
   "Auto-decrypt failed": "Échec du déchiffrement automatique",
   "Auto-decrypt failed for {title}, falling back to manual CAPTCHA...": "Échec du déchiffrement automatique de {title}. CAPTCHA manuel requis…",
-  "Automatic CAPTCHA solving for monthly sponsors and contributors.": "Résolution automatique des CAPTCHA pour les sponsors mensuels et les contributeurs.",
+  "👉 Automatic CAPTCHA solving for monthly sponsors and contributors. 👈": "👉 Résolution automatique des CAPTCHA pour les sponsors mensuels et les contributeurs. 👈",
   "Automatic CAPTCHA solving has been inactive for five minutes.": "La résolution automatique des CAPTCHA est inactive depuis cinq minutes.",
   "Automatic CAPTCHA solving reached its retry limit.": "La résolution automatique du CAPTCHA a atteint la limite de tentatives.",
   "BY redirect hop limit exceeded for {href}": "BY : trop de redirections pour {href}",
