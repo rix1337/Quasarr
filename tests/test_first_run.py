@@ -163,8 +163,10 @@ class FirstRunTests(unittest.TestCase):
             stream.write(
                 "\n[FlareSolverr]\nurl = http://legacy.invalid:8191/v1\ncustom = keep\n"
             )
+        from quasarr.providers.solver_transport import embedded_solver_url
+
         with patch.dict(os.environ, {"QUASARR_BROWSER_SOCKET": ""}):
-            self.assertIsNone(config.Config("FlareSolverr").get("url"))
+            self.assertIsNone(embedded_solver_url())
         self.assertEqual(
             {"FlareSolverr": ["url"]}, config.Config.prune_unsupported_keys(ini)
         )
@@ -176,9 +178,7 @@ class FirstRunTests(unittest.TestCase):
             "synthetic-token", config.Config("SponsorsHelper").get("github_token")
         )
         with patch.dict(os.environ, {"QUASARR_BROWSER_SOCKET": "/tmp/browser.sock"}):
-            self.assertTrue(
-                config.Config("FlareSolverr").get("url").startswith("unix+json://")
-            )
+            self.assertTrue(embedded_solver_url().startswith("unix+json://"))
 
     def test_browser_login_accepts_unicode_credentials(self):
         with patch.multiple(

@@ -61,7 +61,7 @@ CAPABILITIES = (
     "requires_login",
     "requires_account",
     "invite_only",
-    "requires_flaresolverr",
+    "requires_browser_solver",
 )
 CUSTOM_CATEGORIES = (
     SEARCH_CAT_MOVIES,
@@ -547,12 +547,30 @@ def _read_only(value):
     return value
 
 
+def _normalize_definition_aliases(definition):
+    """Map the former solver field names to their current names."""
+    if not isinstance(definition, dict) or isinstance(definition, _ReadTracker):
+        return definition
+    normalized = dict(definition)
+    if "flaresolverr" in normalized:
+        legacy = normalized.pop("flaresolverr")
+        normalized.setdefault("browser_solver", legacy)
+    capabilities = normalized.get("capabilities")
+    if isinstance(capabilities, dict) and "requires_flaresolverr" in capabilities:
+        capabilities = dict(capabilities)
+        legacy = capabilities.pop("requires_flaresolverr")
+        capabilities.setdefault("requires_browser_solver", legacy)
+        normalized["capabilities"] = capabilities
+    return normalized
+
+
 def known_definition(definition, bundled=False, keep=()):
     """The definition without the keys Quasarr does not read, at any depth.
 
     The compiler decides what is known, so this never drifts from what runs.
     ``keep`` names top-level keys read outside the compiler.
     """
+    definition = _normalize_definition_aliases(definition)
     tracked = _tracked(definition)
     compile_definition(tracked, bundled=bundled)
     tracked.read.update(key for key in keep if key in definition)
@@ -568,6 +586,7 @@ def compile_definition(definition, bundled=False):
     """
     if not isinstance(definition, dict):
         raise DefinitionError("definition: must be an object")
+    definition = _normalize_definition_aliases(definition)
 
     key = str(definition.get("key") or "").strip().lower()
     if bundled:
@@ -824,8 +843,8 @@ def compile_definition(definition, bundled=False):
         "capabilities": dict(capabilities),
         "categories": declared_categories,
         "language": language,
-        "flaresolverr": _require_bool(
-            definition.get("flaresolverr", False), "flaresolverr"
+        "browser_solver": _require_bool(
+            definition.get("browser_solver", False), "browser_solver"
         ),
         "feeds": compiled_feeds,
         "search_mode": mode,
@@ -911,22 +930,24 @@ def _host_session(url):
 
 
 def _fetch_once(
-    shared_state, url, timeout, via_flaresolverr, host_session=None, data=None
+    shared_state, url, timeout, via_browser_solver, host_session=None, data=None
 ):
     from quasarr.providers.cloudflare import (
-        flaresolverr_get,
-        flaresolverr_post,
+        browser_solver_get,
+        browser_solver_post,
         is_cloudflare_challenge,
     )
     from quasarr.providers.utils import escape_unclosed_openers
 
     try:
-        if via_flaresolverr and data is not None:
-            response = flaresolverr_post(shared_state, url, data=data, timeout=timeout)
+        if via_browser_solver and data is not None:
+            response = browser_solver_post(
+                shared_state, url, data=data, timeout=timeout
+            )
             status = response.status_code
             content = response.text.encode("utf-8")
-        elif via_flaresolverr:
-            response = flaresolverr_get(shared_state, url, timeout=timeout)
+        elif via_browser_solver:
+            response = browser_solver_get(shared_state, url, timeout=timeout)
             status = response.status_code
             content = response.text.encode("utf-8")
         else:
@@ -957,7 +978,7 @@ def _fetch_once(
         UnicodeDammit(content, is_html=True).unicode_markup or ""
     )
     if (
-        not via_flaresolverr
+        not via_browser_solver
         and not is_feed_markup(markup)
         and is_cloudflare_challenge(markup, include_passive_markers=False)
     ):
@@ -976,15 +997,15 @@ def _fetch_once(
 
 
 def _refresh_clearance(shared_state, host_session, url, timeout):
-    """Let FlareSolverr pass the check once and keep its cookies for the host."""
-    from quasarr.providers.cloudflare import update_session_via_flaresolverr
+    """Let the browser pass the check once and keep its cookies for the host."""
+    from quasarr.providers.cloudflare import update_session_via_browser_solver
 
     try:
-        solved = update_session_via_flaresolverr(
+        solved = update_session_via_browser_solver(
             debug, shared_state, host_session.session, url, timeout=timeout
         )
     except Exception as e:
-        debug(translate("FlareSolverr could not pass the security check: {e}", e=e))
+        debug(translate("The browser could not pass the security check: {e}", e=e))
         return False
     if not solved or not solved.get("session"):
         return False
@@ -992,24 +1013,24 @@ def _refresh_clearance(shared_state, host_session, url, timeout):
     return True
 
 
-def fetch_markup(shared_state, url, timeout, use_flaresolverr, data=None):
+def fetch_markup(shared_state, url, timeout, use_browser_solver, data=None):
     """Fetch a page and never raise.
 
     Every host keeps one session per process. A security check is passed once
-    through FlareSolverr, whose cookies and User-Agent the session then reuses,
+    through the browser, whose cookies and User-Agent the session then reuses,
     so later pages load without the solver until the clearance expires. Only
-    when the cookies do not satisfy the check does FlareSolverr fetch the page
+    when the cookies do not satisfy the check does the browser fetch the page
     itself. This also applies to sites whose definition did not expect a check;
-    ``use_flaresolverr`` documents that the site needs the solver.
+    ``use_browser_solver`` documents that the site needs the solver.
     """
-    from quasarr.providers.utils import is_flaresolverr_available
+    from quasarr.providers.utils import is_browser_solver_available
 
     host_session = _host_session(url)
     result = _fetch_once(shared_state, url, timeout, False, host_session, data)
     if not result.blocked:
         return result
     try:
-        solver_ready = is_flaresolverr_available(shared_state)
+        solver_ready = is_browser_solver_available(shared_state)
     except Exception:
         solver_ready = False
     if not solver_ready:
@@ -1027,7 +1048,7 @@ def fetch_markup(shared_state, url, timeout, use_flaresolverr, data=None):
             return retried._replace(blocked=True)
     debug(
         translate(
-            "Security check on {path}: loading the page through FlareSolverr", path=path
+            "Security check on {path}: loading the page through the browser", path=path
         )
     )
     return _fetch_once(shared_state, url, timeout, True, data=data)._replace(
@@ -1670,8 +1691,8 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         return self._capability("invite_only", False)
 
     @property
-    def requires_flaresolverr(self):
-        return self._capability("requires_flaresolverr", self.spec["flaresolverr"])
+    def requires_browser_solver(self):
+        return self._capability("requires_browser_solver", self.spec["browser_solver"])
 
     @property
     def supported_categories(self):
@@ -1766,7 +1787,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
                 shared_state,
                 url,
                 SEARCH_REQUEST_TIMEOUT_SECONDS,
-                self.spec["flaresolverr"],
+                self.spec["browser_solver"],
                 data,
             )
             if fetched.error:
@@ -1796,7 +1817,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
     ):
         """Fetch and parse one listing page; returns (report, fetch result)."""
         fetched = fetch_markup(
-            shared_state, url, timeout, self.spec["flaresolverr"], data
+            shared_state, url, timeout, self.spec["browser_solver"], data
         )
         if fetched.error:
             return None, fetched
@@ -2071,7 +2092,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
             shared_state,
             url,
             DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
-            self.spec["flaresolverr"],
+            self.spec["browser_solver"],
         )
         if fetched.error:
             return [], fetched.issue, fetched.status, None
@@ -2092,9 +2113,9 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         from quasarr.downloads.sources.helpers.redirect import (
             resolve_crypter_redirect,
         )
-        from quasarr.providers.cloudflare import LazyFlareSolverrSession
+        from quasarr.providers.cloudflare import LazyBrowserSolverSession
 
-        session = LazyFlareSolverrSession(shared_state)
+        session = LazyBrowserSolverSession(shared_state)
         resolved = []
         try:
             for url, mirror in links:

@@ -13,14 +13,14 @@ from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.i18n import translate
 from quasarr.providers.cloudflare import (
-    flaresolverr_create_session,
-    flaresolverr_destroy_session,
-    flaresolverr_get,
-    flaresolverr_post,
+    browser_solver_create_session,
+    browser_solver_destroy_session,
+    browser_solver_get,
+    browser_solver_post,
     is_cloudflare_challenge,
 )
 from quasarr.providers.log import debug, info, warn
-from quasarr.providers.utils import is_flaresolverr_available
+from quasarr.providers.utils import is_browser_solver_available
 
 
 class Source(AbstractDownloadSource):
@@ -37,26 +37,26 @@ class Source(AbstractDownloadSource):
         # 1. Try Standard Strategy (Fast)
         result = _strategy_standard(url, headers)
 
-        # 2. If Standard failed (result is None), switch to FlareSolverr (Robust)
+        # 2. If Standard failed (result is None), switch to the browser (retry loop)
         if result is None or result.get("inconclusive"):
             inconclusive_result = result
             if (
                 result
                 and result.get("inconclusive")
-                and not is_flaresolverr_available(shared_state)
+                and not is_browser_solver_available(shared_state)
             ):
                 info(
                     translate(
-                        "FlareSolverr unavailable after inconclusive HE form response."
+                        "Browser unavailable after inconclusive HE form response."
                     )
                 )
                 return _protected_release_result(url, result["imdb_id"])
             info(
                 translate(
-                    "Standard connection failed/blocked. Switching to FlareSolverr..."
+                    "Standard connection failed/blocked. Switching to the browser..."
                 )
             )
-            result = _strategy_flaresolverr_loop(shared_state, url)
+            result = _strategy_browser_loop(shared_state, url)
             if (
                 inconclusive_result
                 and inconclusive_result.get("inconclusive")
@@ -64,7 +64,7 @@ class Source(AbstractDownloadSource):
             ):
                 info(
                     translate(
-                        "FlareSolverr could not complete inconclusive HE form response."
+                        "Browser could not complete inconclusive HE form response."
                     )
                 )
                 return _protected_release_result(url, inconclusive_result["imdb_id"])
@@ -293,9 +293,7 @@ def _strategy_standard(url, headers):
     Returns dict {'links': [], 'imdb_id': ...} if successful,
     or None if blocked/failed.
     """
-    debug(
-        translate("Attempting Standard Strategy (No FlareSolverr) for {url}", url=url)
-    )
+    debug(translate("Attempting Standard Strategy (No browser) for {url}", url=url))
     session = requests.Session()
     clean_url = _remove_fragment(url)
 
@@ -372,7 +370,7 @@ def _strategy_standard(url, headers):
 
         debug(
             translate(
-                "Standard: POST succeeded but returned no links. Trying FlareSolverr."
+                "Standard: POST succeeded but returned no links. Trying the browser."
             )
         )
         return {"links": [], "imdb_id": imdb_id, "inconclusive": True}
@@ -382,29 +380,29 @@ def _strategy_standard(url, headers):
         return None
 
 
-def _strategy_flaresolverr_loop(shared_state, url):
+def _strategy_browser_loop(shared_state, url):
     """
-    Robust Path: Uses FlareSolverr with a retry loop to handle
+    Robust Path: Uses the browser with a retry loop to handle
     Cloudflare token resets/reloads.
     Returns dict {'links': [], 'imdb_id': ...}
     """
-    if not is_flaresolverr_available(shared_state):
-        info(translate("FlareSolverr not available. Skipping."))
+    if not is_browser_solver_available(shared_state):
+        info(translate("Browser unavailable. Skipping."))
         return {"links": [], "imdb_id": None}
 
-    debug(translate("Starting FlareSolverr Strategy (Robust Loop)..."))
+    debug(translate("Starting Browser Strategy (Robust Loop)..."))
     session_id = str(uuid.uuid4())
 
-    if not flaresolverr_create_session(shared_state, session_id):
-        info(translate("Could not create FlareSolverr session."))
+    if not browser_solver_create_session(shared_state, session_id):
+        info(translate("Could not create a browser session."))
         return {"links": [], "imdb_id": None}
 
     try:
         clean_url = _remove_fragment(url)
 
         # 1. Initial GET
-        debug(f"FlareSolverr: GET {clean_url}")
-        r_current = flaresolverr_get(
+        debug(f"Browser: GET {clean_url}")
+        r_current = browser_solver_get(
             shared_state,
             clean_url,
             timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
@@ -425,7 +423,7 @@ def _strategy_flaresolverr_loop(shared_state, url):
             if links:
                 debug(
                     translate(
-                        "FlareSolverr: Success! Found {count} links on attempt {attempt}.",
+                        "Browser: Success! Found {count} links on attempt {attempt}.",
                         count=len(links),
                         attempt=attempt,
                     )
@@ -433,7 +431,7 @@ def _strategy_flaresolverr_loop(shared_state, url):
                 return {"links": links, "imdb_id": imdb_id}
 
             if _requires_manual_captcha(current_html):
-                debug(translate("FlareSolverr: Manual CAPTCHA required."))
+                debug(translate("Browser: Manual CAPTCHA required."))
                 return _protected_release_result(clean_url, imdb_id)
 
             if attempt == max_attempts:
@@ -448,13 +446,13 @@ def _strategy_flaresolverr_loop(shared_state, url):
                 if submitted_form:
                     warn(
                         translate(
-                            "FlareSolverr: No links found after form submission; CAPTCHA assumed."
+                            "Browser: No links found after form submission; CAPTCHA assumed."
                         )
                     )
                     return _protected_release_result(clean_url, imdb_id)
                 warn(
                     translate(
-                        "FlareSolverr: Form not found on attempt {attempt}. Aborting.",
+                        "Browser: Form not found on attempt {attempt}. Aborting.",
                         attempt=attempt,
                     )
                 )
@@ -464,13 +462,13 @@ def _strategy_flaresolverr_loop(shared_state, url):
             encoded_payload = urlencode(payload_list)
             debug(
                 translate(
-                    "FlareSolverr: Posting to {action_url} (Attempt {attempt})",
+                    "Browser: Posting to {action_url} (Attempt {attempt})",
                     action_url=action_url,
                     attempt=attempt,
                 )
             )
 
-            r_post = flaresolverr_post(
+            r_post = browser_solver_post(
                 shared_state,
                 action_url,
                 data=encoded_payload,
@@ -484,7 +482,7 @@ def _strategy_flaresolverr_loop(shared_state, url):
             current_html = r_post.text
             debug(
                 translate(
-                    "FlareSolverr: POST Status: {status_code}",
+                    "Browser: POST Status: {status_code}",
                     status_code=r_post.status_code,
                 )
             )
@@ -492,7 +490,7 @@ def _strategy_flaresolverr_loop(shared_state, url):
             if "content-protector-access-form" in current_html:
                 debug(
                     translate(
-                        "FlareSolverr: Form detected in response (Challenge solved or invalid token). Retrying..."
+                        "Browser: Form detected in response (Challenge solved or invalid token). Retrying..."
                     )
                 )
                 continue
@@ -500,22 +498,20 @@ def _strategy_flaresolverr_loop(shared_state, url):
         if submitted_form:
             warn(
                 translate(
-                    "FlareSolverr: No links found after form submission attempts; CAPTCHA assumed."
+                    "Browser: No links found after form submission attempts; CAPTCHA assumed."
                 )
             )
             return _protected_release_result(clean_url, imdb_id)
 
-        warn(translate("FlareSolverr: Max attempts reached without success."))
+        warn(translate("Browser: Max attempts reached without success."))
         return {"links": [], "imdb_id": imdb_id}
 
     except Exception as e:
-        warn(translate("FlareSolverr Error: {e}", e=e))
+        warn(translate("Browser error: {e}", e=e))
         return {"links": [], "imdb_id": None}
 
     finally:
         debug(
-            translate(
-                "Destroying FlareSolverr session: {session_id}", session_id=session_id
-            )
+            translate("Destroying browser session: {session_id}", session_id=session_id)
         )
-        flaresolverr_destroy_session(shared_state, session_id)
+        browser_solver_destroy_session(shared_state, session_id)

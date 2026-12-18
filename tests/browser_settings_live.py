@@ -2,7 +2,7 @@
 
 Run with uv run --with playwright python -X utf8 tests/browser_settings_live.py.
 Set SETTINGS_SHOTS to a directory to keep a screenshot of every page at 390 and 1280.
-Only the outside world is replaced: the JDownloader login, the FlareSolverr and
+Only the outside world is replaced: the JDownloader login, the browser solver and
 *arr connection checks. Every save is then read back from the stored state.
 """
 
@@ -82,7 +82,7 @@ class SettingsLiveTests(unittest.TestCase):
         Config("API").save("key", "synthetic-api-key")
         self.verified = []
         for target, replacement in (
-            ("quasarr.providers.utils.is_flaresolverr_available", lambda *_: True),
+            ("quasarr.providers.utils.is_browser_solver_available", lambda *_: True),
             ("quasarr.storage.setup.radarr._verify_credentials", self.verify("Radarr")),
             ("quasarr.storage.setup.sonarr._verify_credentials", self.verify("Sonarr")),
         ):
@@ -291,7 +291,7 @@ class SettingsLiveTests(unittest.TestCase):
         expect(link.locator(".status-light")).to_have_class("status-light ok")
         link.click()
         expect(self.page.locator(".settings-page .page-title")).to_have_text(
-            "GitHub account"
+            "CAPTCHA solving"
         )
         expect(self.page.locator(".page-status")).to_contain_text("Active")
         expect(self.page.get_by_role("button", name="Sign in to GitHub")).to_have_count(

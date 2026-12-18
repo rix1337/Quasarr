@@ -9,7 +9,7 @@ import sys
 # CRITICAL CONFIGURATION
 # ==============================================================================
 
-# User agent for all requests, if not overwritten by Flaresolverr
+# User agent for all requests, if not overwritten by the browser
 FALLBACK_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
 
 # Standard request timeout budgets.
@@ -25,8 +25,8 @@ TIMEOUT_SLOW_MODE_DEFINITIONS = {
     "feed": {"label": "Feed Timeout", "base_seconds": 30},
     "download": {"label": "Download Timeout", "base_seconds": 30},
     "session": {"label": "Session Timeout", "base_seconds": 30},
-    "flaresolverr": {
-        "label": "FlareSolverr Timeout",
+    "browser_solver": {
+        "label": "Passing security checks",
         "base_seconds": 90,
         "slow_seconds": 180,
     },
@@ -65,7 +65,7 @@ _TIMEOUT_RUNTIME_KEY_TO_NAME = {
     "feed": "FEED_REQUEST_TIMEOUT_SECONDS",
     "download": "DOWNLOAD_REQUEST_TIMEOUT_SECONDS",
     "session": "SESSION_REQUEST_TIMEOUT_SECONDS",
-    "flaresolverr": "FLARESOLVERR_REQUEST_TIMEOUT_SECONDS",
+    "browser_solver": "BROWSER_SOLVER_REQUEST_TIMEOUT_SECONDS",
 }
 
 
@@ -129,8 +129,8 @@ DOWNLOAD_REQUEST_TIMEOUT_SECONDS = int(
 SESSION_REQUEST_TIMEOUT_SECONDS = int(
     TIMEOUT_SLOW_MODE_DEFINITIONS["session"]["base_seconds"]
 )
-FLARESOLVERR_REQUEST_TIMEOUT_SECONDS = int(
-    TIMEOUT_SLOW_MODE_DEFINITIONS["flaresolverr"]["base_seconds"]
+BROWSER_SOLVER_REQUEST_TIMEOUT_SECONDS = int(
+    TIMEOUT_SLOW_MODE_DEFINITIONS["browser_solver"]["base_seconds"]
 )
 
 # Ceiling for one *arr-facing search or feed response. Radarr and Sonarr disable

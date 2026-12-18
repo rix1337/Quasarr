@@ -13,11 +13,8 @@ class ClientUserAgentTests(unittest.TestCase):
     def test_client_user_agent_uses_project_version(self):
         self.assertEqual(f"Quasarr/{get_version()}", get_client_user_agent())
 
-    def test_flaresolverr_requests_use_client_user_agent(self):
+    def test_browser_solver_requests_use_client_user_agent(self):
         shared_state = MagicMock()
-        shared_state.values = {
-            "config": lambda section: {"url": "http://solver.invalid/v1"}
-        }
         response = MagicMock()
         response.json.return_value = {
             "status": "ok",
@@ -31,10 +28,15 @@ class ClientUserAgentTests(unittest.TestCase):
         }
 
         with (
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
+            patch.object(
+                cloudflare,
+                "embedded_solver_url",
+                return_value="http://solver.invalid/v1",
+            ),
             patch.object(cloudflare.requests, "post", return_value=response) as post,
         ):
-            cloudflare.flaresolverr_get(shared_state, "https://source.invalid")
+            cloudflare.browser_solver_get(shared_state, "https://source.invalid")
 
         self.assertEqual(
             get_client_user_agent(),

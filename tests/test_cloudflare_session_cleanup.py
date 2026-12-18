@@ -32,6 +32,13 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
         with cloudflare._session_cleanup_condition:
             self.assertFalse(cloudflare._session_cleanup_worker_running)
             cloudflare._session_cleanup_pending.clear()
+        self.enterContext(
+            patch.object(
+                cloudflare,
+                "embedded_solver_url",
+                return_value="http://solver.invalid/v1",
+            )
+        )
 
     def tearDown(self):
         with cloudflare._session_cleanup_condition:
@@ -45,12 +52,12 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
     def test_create_uses_explicit_uuid_and_queues_failed_create(self):
         with (
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare.requests, "post", side_effect=TimeoutError) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
             patch.object(cloudflare.uuid, "uuid4", return_value="generated-id"),
         ):
-            result = cloudflare.flaresolverr_create_session(self._state())
+            result = cloudflare.browser_solver_create_session(self._state())
 
         self.assertIsNone(result)
         schedule.assert_called_once_with("http://solver.invalid/v1", "generated-id")
@@ -59,11 +66,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
     def test_successful_create_does_not_queue_cleanup(self):
         response = _Response(session="explicit-id")
         with (
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare.requests, "post", return_value=response) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
-            result = cloudflare.flaresolverr_create_session(
+            result = cloudflare.browser_solver_create_session(
                 self._state(), "explicit-id"
             )
 
@@ -73,11 +80,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
     def test_explicit_failed_create_queues_same_uuid(self):
         with (
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare.requests, "post", side_effect=TimeoutError) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
-            result = cloudflare.flaresolverr_create_session(
+            result = cloudflare.browser_solver_create_session(
                 self._state(), "failed-explicit-id"
             )
 
@@ -89,11 +96,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
     def test_success_without_session_id_is_queued_as_uncertain(self):
         with (
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare.requests, "post", return_value=_Response()),
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
-            result = cloudflare.flaresolverr_create_session(
+            result = cloudflare.browser_solver_create_session(
                 self._state(), "missing-result-id"
             )
 
@@ -486,12 +493,12 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
         with (
             patch.object(cloudflare.threading.Thread, "start"),
             patch.object(cloudflare.requests, "post", side_effect=post),
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
         ):
             self.assertIsNone(
-                cloudflare.flaresolverr_create_session(self._state(), "late-id")
+                cloudflare.browser_solver_create_session(self._state(), "late-id")
             )
             cloudflare._session_cleanup_worker()
 
@@ -534,11 +541,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
         with (
             patch.object(cloudflare.threading.Thread, "start"),
             patch.object(cloudflare.requests, "post", side_effect=post),
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
         ):
-            cloudflare.flaresolverr_create_session(self._state(), "retry-id")
+            cloudflare.browser_solver_create_session(self._state(), "retry-id")
             cloudflare._session_cleanup_worker()
 
         self.assertEqual(3, attempts)
@@ -561,11 +568,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
         with (
             patch.object(cloudflare.threading.Thread, "start"),
             patch.object(cloudflare.requests, "post", side_effect=post),
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
         ):
-            cloudflare.flaresolverr_create_session(self._state(), "lost-ack-id")
+            cloudflare.browser_solver_create_session(self._state(), "lost-ack-id")
             cloudflare._session_cleanup_worker()
 
         self.assertEqual(
@@ -592,16 +599,16 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
         with (
             patch.object(cloudflare.requests, "post", side_effect=post),
-            patch.object(cloudflare, "is_flaresolverr_available", return_value=True),
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
         ):
-            cloudflare.flaresolverr_create_session(self._state(), "first-id")
+            cloudflare.browser_solver_create_session(self._state(), "first-id")
             self.assertTrue(list_entered.wait(1))
-            cloudflare.flaresolverr_create_session(self._state(), "second-id")
+            cloudflare.browser_solver_create_session(self._state(), "second-id")
             active_workers = [
                 thread
                 for thread in threading.enumerate()
-                if thread.name == "flaresolverr-session-cleanup"
+                if thread.name == "browser-solver-session-cleanup"
             ]
             self.assertEqual(1, len(active_workers))
             release_list.set()

@@ -72,10 +72,11 @@ def render_help():
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
   <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to automatic CAPTCHA solving.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
   <p data-ui>Contributors get 365 days of access from their latest contribution merged into Quasarr’s main branch.</p>
+  <p data-ui>GitHub sign-in and automatic CAPTCHA solving need the official Quasarr Docker image.</p>
   <ol>
-    <li><a href="/settings/github" data-ui>Open GitHub account settings</a> <span data-ui>and select Sign in to GitHub.</span></li>
+    <li><a href="/settings/github" data-ui>Open CAPTCHA solving settings</a> <span data-ui>and select Sign in to GitHub.</span></li>
     <li data-ui>Enter the displayed code on GitHub and approve access. Quasarr detects the approval and saves your token in encrypted settings.</li>
-    <li data-ui>If you use 2Captcha or DeathByCaptcha, save your provider credentials on the same page.</li>
+    <li data-ui>If you use 2Captcha, save its API key on the same page.</li>
   </ol>
   <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>

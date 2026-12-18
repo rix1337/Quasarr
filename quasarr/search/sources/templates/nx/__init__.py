@@ -4,7 +4,7 @@
 
 """NX as a bundled template whose code steps live in the modules beside it.
 
-NX reads its JSON API and resolves links through a logged-in session.
+NX reads its public JSON API for feeds, search and release links.
 """
 
 TEMPLATE = {
@@ -25,7 +25,7 @@ TEMPLATE = {
         "requires_login": False,
         "requires_account": True,
         "invite_only": False,
-        "requires_flaresolverr": False,
+        "requires_browser_solver": False,
     },
     "hooks": {"feed": "search", "search": "search", "download": "download"},
 }

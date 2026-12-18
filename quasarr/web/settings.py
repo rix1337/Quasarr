@@ -201,8 +201,11 @@ def settings_status(ctx):
     }
     from quasarr.api.config.sponsors import github_status, settings_available
 
-    if settings_available():
-        rows["github"] = github_status()
+    rows["github"] = (
+        github_status()
+        if settings_available()
+        else ("warn", "Needs the official Docker image", None)
+    )
     status = {
         slug: {"state": state, "key": key, "values": values, "page_key": key}
         for slug, (state, key, values) in rows.items()
@@ -253,7 +256,9 @@ def render_pager(previous, following, position, total, label):
 def group(rows, title="", foot="", note="", css="", attributes="", title_id=""):
     """An inset grouped list: optional title, rows, an optional live note and a footer."""
     ident = f' id="{title_id}"' if title_id else ""
-    heading = f'<h3 class="group-title"{ident}>{escape(title)}</h3>' if title else ""
+    heading = (
+        f'<h3 class="group-title"{ident} data-ui>{escape(title)}</h3>' if title else ""
+    )
     live = (
         f'<p class="group-note" id="{note}" role="status" aria-live="polite"></p>'
         if note
@@ -353,7 +358,7 @@ def render_settings(ctx):
         )
         for slug in visible:
             symbol, label = (
-                ("key", "GitHub account")
+                ("key", "CAPTCHA solving")
                 if slug == "github"
                 else next(
                     (symbol, name) for key, symbol, name in SECTIONS if key == slug
@@ -387,7 +392,7 @@ def render_settings(ctx):
     return render_centered_html(f"""
 <link rel="stylesheet" href="/static/dashboard.css">
 <div class="dash groups" id="settings-board">
-    <h2 class="dash-title">Settings</h2>
+    <h2 class="dash-title" data-ui>Settings</h2>
     {"".join(groups)}
 </div>
 <script type="application/json" id="settings-config">{json_for_script({"status_url": "/api/settings/status"})}</script>
@@ -432,7 +437,7 @@ TIMEOUT_TASKS = {
     "feed": "Reading new releases",
     "download": "Opening download links",
     "session": "Signing in",
-    "flaresolverr": "Passing security checks",
+    "browser_solver": "Passing security checks",
 }
 
 
@@ -442,7 +447,7 @@ TIMEOUT_STEPS = {
     "feed": "reading new releases",
     "download": "opening download links",
     "session": "signing in",
-    "flaresolverr": "passing security checks",
+    "browser_solver": "passing security checks",
 }
 
 
@@ -833,7 +838,7 @@ def render_settings_page(slug, ctx):
         <a href="/settings" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Settings</span></a>
     </nav>
     <header class="page-head">
-        <h2 class="page-title">{escape(title)}</h2>
+        <h2 class="page-title" data-ui>{escape(title)}</h2>
         {state}
     </header>
     <div class="settings-body">{body}

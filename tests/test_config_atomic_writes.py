@@ -13,7 +13,6 @@ SECTIONS = [
     "Hostnames",
     "JUNKIES",
     "API",
-    "FlareSolverr",
     "Radarr",
     "Sonarr",
     "JDownloader",

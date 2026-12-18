@@ -19,7 +19,7 @@ from quasarr.constants import (
 )
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
-from quasarr.providers.cloudflare import LazyFlareSolverrSession
+from quasarr.providers.cloudflare import LazyBrowserSolverSession
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.imdb_metadata import get_localized_title
 from quasarr.providers.log import debug, info, trace, warn
@@ -48,7 +48,7 @@ class Source(AbstractSearchSource):
     def feed(
         self, shared_state: shared_state, start_time: float, search_category: str
     ) -> list[SearchRelease]:
-        cf_session = LazyFlareSolverrSession(shared_state)
+        cf_session = LazyBrowserSolverSession(shared_state)
         try:
             return self._feed(shared_state, start_time, search_category, cf_session)
         finally:
@@ -167,7 +167,7 @@ class Source(AbstractSearchSource):
         season: int = None,
         episode: int = None,
     ) -> list[SearchRelease]:
-        cf_session = LazyFlareSolverrSession(shared_state)
+        cf_session = LazyBrowserSolverSession(shared_state)
         try:
             return self._search(
                 shared_state,

@@ -400,11 +400,11 @@ class FetchTests(unittest.TestCase):
         with (
             patch.object(custom_source, "_fetch_once", side_effect=fetches) as once,
             patch(
-                "quasarr.providers.utils.is_flaresolverr_available",
+                "quasarr.providers.utils.is_browser_solver_available",
                 return_value=solver,
             ),
             patch(
-                "quasarr.providers.cloudflare.update_session_via_flaresolverr",
+                "quasarr.providers.cloudflare.update_session_via_browser_solver",
                 return_value={"session": object(), "user_agent": "Solver/1.0"}
                 if clearance
                 else False,
@@ -431,7 +431,7 @@ class FetchTests(unittest.TestCase):
         result, via_solver, _ = self.fetch([self.BLOCKED, self.PAGE], clearance=False)
         self.assertEqual([False, True], via_solver)
 
-    def test_security_check_without_flaresolverr_is_reported(self):
+    def test_security_check_without_browser_solver_is_reported(self):
         result, via_solver, solve = self.fetch([self.BLOCKED], solver=False)
         self.assertEqual(custom_source.BLOCKED_ERROR, result.error)
         self.assertTrue(result.blocked)

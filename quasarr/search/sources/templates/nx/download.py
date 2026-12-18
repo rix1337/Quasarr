@@ -11,10 +11,9 @@ import requests
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
-from quasarr.i18n import LogMessage, translate
+from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import info
-from quasarr.providers.sessions.nx import retrieve_and_validate_session
 from quasarr.search.sources.templates import site_url
 
 
@@ -50,18 +49,10 @@ class Source(AbstractDownloadSource):
             info(translate("Could not extract release slug from URL: {url}", url=url))
             return {"links": []}
 
-        nx_session = retrieve_and_validate_session(shared_state)
-        if not nx_session:
-            info(translate("Could not retrieve valid session for {nx}", nx=nx))
-            mark_hostname_issue(
-                Source.initials, "download", LogMessage("Session error")
-            )
-            return {"links": []}
-
         headers = {"User-Agent": shared_state.values["user_agent"]}
 
         try:
-            r = nx_session.get(
+            r = requests.get(
                 site_url(shared_state, Source.initials, "api_release", slug=slug),
                 headers=headers,
                 timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,

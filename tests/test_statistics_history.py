@@ -7,7 +7,7 @@ from unittest.mock import patch
 import requests
 from urllib3.exceptions import MaxRetryError, NameResolutionError
 
-from quasarr.providers.cloudflare import FlareSolverrError
+from quasarr.providers.cloudflare import BrowserSolverError
 from quasarr.providers.hostname_issues import SiteUnreachableError, mark_hostname_issue
 from quasarr.providers.statistics import HISTORY_DAYS, StatsHelper
 
@@ -122,7 +122,7 @@ class StatsHistoryTests(unittest.TestCase):
             "tb": _http_error(522),
             "tc": _http_error(503),
             "td": requests.ConnectionError("Remote end closed connection"),
-            "te": FlareSolverrError("Error communicating with FlareSolverr"),
+            "te": BrowserSolverError("Error communicating with browser solver"),
             "tf": SiteUnreachableError("Request limit reached"),
             "tg": requests.ConnectionError(
                 MaxRetryError(

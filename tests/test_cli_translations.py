@@ -54,7 +54,7 @@ DIAGNOSTICS = (
     "query='",
     "tab=",
     "chosen_title_source=",
-    "FlareSolverr: GET ",
+    "Browser: GET ",
 )
 
 
