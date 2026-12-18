@@ -1,14 +1,50 @@
 """Run Quasarr and its embedded runtime under dumb-init."""
 
 import os
+import re
 import signal
 import subprocess
 import tempfile
 import time
+from threading import Thread
 from urllib.parse import quote
 
 from quasarr_local_ipc import request
 from requests import RequestException
+
+from quasarr.providers.log import configure_error_log, get_logger
+
+_BROWSER_LOG_LINE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} (TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|CRIT(?:ICAL)?) +(.*)$"
+)
+
+
+def relay_browser_logs(stream, default_level):
+    log = get_logger("browser")
+    levels = {
+        "TRACE": log.trace,
+        "DEBUG": log.debug,
+        "INFO": log.info,
+        "WARN": log.warn,
+        "WARNING": log.warn,
+        "ERROR": log.error,
+        "CRIT": log.crit,
+        "CRITICAL": log.crit,
+    }
+    level = default_level
+    with stream:
+        for line in stream:
+            message = line.rstrip("\r\n")
+            match = _BROWSER_LOG_LINE.fullmatch(message)
+            if match:
+                level, message = match.groups()
+            elif message.startswith("Traceback (most recent call last):"):
+                level = "ERROR"
+            elif message and not message[0].isspace() and level != "ERROR":
+                level = default_level
+            if message.startswith("Browser ready:"):
+                message = "Running"
+            levels[level]("{}", message)
 
 
 def stop_process(process):
@@ -22,9 +58,10 @@ def stop_process(process):
 
 
 class Child:
-    def __init__(self, command, *, quiet=False):
+    def __init__(self, command, *, quiet=False, relay_logs=False):
         self.command = command
         self.quiet = quiet
+        self.relay_logs = relay_logs
         self.process = None
         self.started = 0
         self.retry_at = 0
@@ -45,8 +82,21 @@ class Child:
         output = subprocess.DEVNULL if self.quiet else None
         try:
             self.process = subprocess.Popen(
-                self.command, env=env, stdout=output, stderr=output
+                self.command,
+                env=env,
+                stdout=subprocess.PIPE if self.relay_logs else output,
+                stderr=subprocess.PIPE if self.relay_logs else output,
+                text=self.relay_logs,
+                errors="replace" if self.relay_logs else None,
             )
+            if self.relay_logs:
+                for stream, level in (
+                    (self.process.stdout, "INFO"),
+                    (self.process.stderr, "ERROR"),
+                ):
+                    Thread(
+                        target=relay_browser_logs, args=(stream, level), daemon=True
+                    ).start()
             self.started = now
         except OSError:
             self.defer(now)
@@ -63,6 +113,7 @@ class Child:
 
 
 def main():
+    configure_error_log("/config")
     stopping = False
 
     def stop(_signum, _frame):
@@ -83,7 +134,9 @@ def main():
         )
         # The protected runtime derives its key from the build-time executable path.
         runtime = ".venv/bin/python3"
-        browser = Child([runtime, "-m", "rix.flaresolverr.flaresolverr"])
+        browser = Child(
+            [runtime, "-m", "rix.flaresolverr.flaresolverr"], relay_logs=True
+        )
         worker = Child([runtime, "-m", "rix.service"], quiet=True)
         app = None
         revision = None

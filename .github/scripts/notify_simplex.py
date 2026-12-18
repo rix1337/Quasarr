@@ -57,14 +57,10 @@ def main():
         else f"🚀 Quasarr {tag} released"
     )
     docker_tag = "beta" if is_beta else "latest"
-    python_line = (
-        "Download from release page above." if is_beta else "uv tool upgrade quasarr"
-    )
     message = (
         f"{title}\n\n"
         f"Release notes and downloads:\n{release_url}\n\n"
-        f"Docker:\ndocker pull {os.environ['GHCR_ENDPOINT']}:{docker_tag}\n\n"
-        f"Python:\n{python_line}"
+        f"Docker:\ndocker pull {os.environ['GHCR_ENDPOINT']}:{docker_tag}"
     )
     if is_beta:
         message += f"\n\nCommit:\n{commit[:7]}"

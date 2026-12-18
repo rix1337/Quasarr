@@ -23,9 +23,7 @@ from quasarr.providers.log import (
     crit,
     debug,
     error,
-    get_log_level,
     info,
-    log_level_names,
     warn,
 )
 from quasarr.providers.notifications import send_notification
@@ -112,8 +110,7 @@ def run():
         )
         print(
             translate(
-                '👉 Automated CAPTCHA solutions: "{url}" 👈',
-                url="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving",
+                "Automatic CAPTCHA solving for monthly sponsors and contributors."
             )
         )
 
@@ -336,14 +333,6 @@ def run():
         initialize_timeout_slow_mode_settings(shared_state)
         initialize_crypter_settings(shared_state)
 
-        print(
-            translate(
-                "\n===== Quasarr {log_level_names} Log =====",
-                log_level_names=log_level_names[get_log_level()],
-            )
-        )
-
-        # Start Logging
         info(
             translate(
                 "Web UI: <blue>{external_address}</blue>",
