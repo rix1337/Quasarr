@@ -43,7 +43,11 @@ def relay_browser_logs(stream, default_level):
             elif message and not message[0].isspace() and level != "ERROR":
                 level = default_level
             if message.startswith("Browser ready:"):
-                message = "Running"
+                details = message.removeprefix("Browser ready:").split(" on ", 1)[0]
+                version = details.strip()
+                message = (
+                    f"Browser Running: {version}" if version else "Browser Running"
+                )
             levels[level]("{}", message)
 
 
