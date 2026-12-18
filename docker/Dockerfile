@@ -1,4 +1,4 @@
-ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-companion:local-runtime
+ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-runtime:latest
 FROM ${RUNTIME_IMAGE}
 
 LABEL org.opencontainers.image.description="Quasarr connects JDownloader with Radarr, Sonarr and Magazarr. It also decrypts links protected by CAPTCHAs."

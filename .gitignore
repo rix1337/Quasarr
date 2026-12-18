@@ -37,3 +37,4 @@ AGENT_HANDOFF.md
 # Trail indexes and machine-local state (knowledge stays versioned)
 /.trail/local/
 /.trail/cache/
+/docker/dev-data/

@@ -84,6 +84,23 @@ class FirstRunTests(unittest.TestCase):
         )
         return statuses[0], body
 
+    def test_passwordless_upgrade_and_first_login_log(self):
+        with (
+            patch.dict(os.environ, {"USER": "", "PASS": ""}),
+            patch.multiple(auth, _AUTH_USER="", _AUTH_PASS="", _SECRET_KEY=b""),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            auth.initialize_container_admin(Path.cwd(), existing=True)
+            self.assertFalse(auth.is_auth_enabled())
+            self.assertFalse(Path("admin-password").exists())
+            auth.initialize_container_admin(Path.cwd())
+            password = Path("admin-password").read_text().strip()
+            auth.initialize_container_admin(Path.cwd(), existing=True)
+            self.assertEqual(output.getvalue().count(password), 1)
+            with patch.dict(os.environ, {"PASS": "synthetic-override"}):
+                auth.initialize_container_admin(Path.cwd(), existing=True)
+                self.assertNotIn("synthetic-override", output.getvalue())
+
     def test_container_admin_protects_and_persists_advertised_address(self):
         self.start()
         folder = Path.cwd()

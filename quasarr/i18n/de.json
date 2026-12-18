@@ -942,5 +942,7 @@
   "🗑️ Delete All Packages": "🗑️ Alle Pakete löschen",
   "🗞️ Feeds": "🗞️ Feeds",
   "🚪 Exit": "🚪 Beenden",
-  "🧪 Test All Hostnames": "🧪 Alle Hostnamen testen"
+  "🧪 Test All Hostnames": "🧪 Alle Hostnamen testen",
+  "Keeping existing passwordless access. Set USER and PASS to enable login and GitHub settings.": "Zugriff ohne Passwort bleibt aktiv. Setze USER und PASS für Anmeldung und GitHub-Einstellungen.",
+  "Quasarr first login | User: {user} | Password: {password}": "Erste Anmeldung bei Quasarr | Benutzer: {user} | Passwort: {password}"
 }

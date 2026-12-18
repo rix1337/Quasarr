@@ -1,6 +1,7 @@
 services:
   quasarr:
     image: ghcr.io/rix1337/quasarr:latest
+    restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:

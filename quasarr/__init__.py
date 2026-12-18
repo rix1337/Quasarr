@@ -170,7 +170,9 @@ def run():
         shared_state.update("database", DataBase)
         auth.initialize_browser_actions()
         if os.environ.get("DOCKER"):
-            auth.initialize_container_admin(config_path)
+            auth.initialize_container_admin(
+                config_path, existing=Config("API").has_stored_value("key")
+            )
             if not internal_address_env:
                 settings = Config("Settings")
                 internal_address = settings.get(

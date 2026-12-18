@@ -1301,5 +1301,7 @@
   "Enter the URL your integrations can use to reach Quasarr.": "Saisissez l’URL que vos intégrations utiliseront pour accéder à Quasarr.",
   "Enter an HTTP or HTTPS address with a host and optional port.": "Saisissez une adresse HTTP ou HTTPS avec un hôte et un port facultatif.",
   "Quasarr address saved.": "Adresse de Quasarr enregistrée.",
-  "Find the generated password in the Docker config volume.": "Le mot de passe généré se trouve dans le volume de configuration Docker."
+  "Find the generated password in the Docker config volume.": "Le mot de passe généré se trouve dans le volume de configuration Docker.",
+  "Check the first startup log or the password file in your Docker volume.": "Consultez le premier journal de démarrage ou le fichier du mot de passe dans le volume Docker.",
+  "On a new installation, sign in as admin with the password in the first startup log. If the log is gone, read the password file:": "À la première installation, utilisez admin et le mot de passe du premier démarrage. Sinon, consultez le fichier :"
 }
