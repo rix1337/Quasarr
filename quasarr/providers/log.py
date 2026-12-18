@@ -86,7 +86,7 @@ _context_replace = {
     "lock": "🔓",  # /quasarr/storage/lock.py
     "captcha": "🧩",  # /quasarr/api/captcha/*
     "config": "⚙️",  # /quasarr/api/config/*
-    "sponsors_helper": "💖",  # Companion API log context
+    "sponsors_helper": "💖",  # Automation API log context
     "downloads": "📥",  # /quasarr/downloads/*
     "linkcrypters": "🔐",  # /quasarr/linkcrypters/*
     "crypters": "🛡️",  # /quasarr/storage/setup/crypters.py
@@ -225,7 +225,6 @@ class _Logger:
 # Module moves keep their existing log labels and LOG_* overrides.
 _legacy_log_contexts = {
     "quasarr.api.companion": "quasarr.api.sponsors_helper",
-    "quasarr.storage.setup.browser_check": "quasarr.storage.setup.flaresolverr",
 }
 
 

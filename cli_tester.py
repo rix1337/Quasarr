@@ -1203,64 +1203,7 @@ class QuasarrClient:
             return True, None
         return False, translate("Unknown error")
 
-    def fail_download(self, package_id):
-        try:
-            resp = self.session.delete(
-                f"{self.url}/sponsors_helper/api/fail/",
-                params={"apikey": self.api_key},
-                json={"package_id": package_id},
-                timeout=30,
-            )
-            resp.raise_for_status()
-            return True
-        except Exception as e:
-            if hasattr(e, "response") and e.response is not None:
-                console.print(
-                    translate(
-                        "[red]Fail download error: {status_code} - {text}[/red]",
-                        status_code=e.response.status_code,
-                        text=e.response.text,
-                    )
-                )
-            else:
-                console.print(translate("[red]Fail download error: {e}[/red]", e=e))
-            return False
 
-    def enable_sponsor_status(self):
-        try:
-            # 1. Enable status
-            resp = self.session.put(
-                f"{self.url}/sponsors_helper/api/set_sponsor_status/",
-                params={"apikey": self.api_key},
-                json={"activate": True},
-                timeout=30,
-            )
-            resp.raise_for_status()
-
-            # 2. Call to_decrypt to set the timestamp
-            self.session.get(
-                f"{self.url}/sponsors_helper/api/to_decrypt/",
-                params={"apikey": self.api_key},
-                timeout=30,
-            )
-            return True
-        except Exception as e:
-            if hasattr(e, "response") and e.response is not None:
-                console.print(
-                    translate(
-                        "[red]Enable sponsor status error: {status_code} - {text}[/red]",
-                        status_code=e.response.status_code,
-                        text=e.response.text,
-                    )
-                )
-            else:
-                console.print(
-                    translate("[red]Enable sponsor status error: {e}[/red]", e=e)
-                )
-            return False
-
-
-# --- UI Logic ---
 def clear_screen():
     console.clear()
 
@@ -1549,8 +1492,6 @@ def show_downloads(client):
         if "[CAPTCHA" in name:
             menu.append((translate("🔓 Solve CAPTCHA"), "captcha"))
         menu.append((translate("🗑️ Delete"), "delete"))
-        if item.get("status", "").lower() not in ["failed", "error"]:
-            menu.append((translate("❌ Mark Failed"), "fail"))
 
         action = MenuSelector(translate("Manage: {name}", name=name), menu).run()
         clear_screen()
@@ -1570,15 +1511,6 @@ def show_downloads(client):
                 else:
                     err = res[1] if res else translate("Cancelled")
                     console.print(translate("[red]Failed: {err}[/red]", err=err))
-                time.sleep(1)
-        elif action == "fail":
-            if questionary.confirm(translate("Mark '{name}' failed?", name=name)).ask():
-                if LoadingScreen(
-                    translate("Failing {name}", name=name), client.fail_download, nzo_id
-                ).run():
-                    console.print(translate("[green]Marked Failed[/green]"))
-                else:
-                    console.print(translate("[red]Failed[/red]"))
                 time.sleep(1)
 
 
@@ -2524,7 +2456,6 @@ def run_cli():
                     (translate("🗞️ Feeds"), "feeds"),
                     (translate("⬇️ Downloads"), "downloads"),
                     (translate("🗑️ Delete All Packages"), "delete_all_packages"),
-                    (translate("🔓 Enable Sponsor Status"), "enable_sponsor"),
                     (translate("🌐 Open Web UI"), "web"),
                     (translate("🚪 Exit"), "exit"),
                 ],
@@ -2540,16 +2471,6 @@ def run_cli():
                 delete_all_packages(client, interactive=True)
             elif choice == "test_hostnames":
                 handle_hostname_test(client)
-            elif choice == "enable_sponsor":
-                if LoadingScreen(
-                    translate("Enabling Sponsor Status"), client.enable_sponsor_status
-                ).run():
-                    console.print(translate("[green]Sponsor status enabled![/green]"))
-                else:
-                    console.print(
-                        translate("[red]Failed to enable sponsor status.[/red]")
-                    )
-                time.sleep(2)
             elif choice == "web":
                 webbrowser.open(client.url)
             elif choice == "exit":

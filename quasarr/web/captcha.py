@@ -158,6 +158,6 @@ def usage_hint(today, month, minutes):
     return f"""
         <aside id="sponsors-hint" hidden data-today="{today}" data-month="{month}" data-minutes="{minutes}">
             <span>Manual CAPTCHAs today: {today}. Last 30 days: {month}, roughly {minutes} minutes.</span>
-            <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" translate="no">QuasarrCompanion</a>
+            <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving" target="_blank" rel="noopener noreferrer" translate="no">Automatic CAPTCHA solving</a>
             <button type="button">Hide for today</button>
         </aside>"""

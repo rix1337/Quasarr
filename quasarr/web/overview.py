@@ -53,14 +53,14 @@ def render_overview(*, ctx, pending, logout):
     def line(key, values=None, css="tile-status"):
         return message(key, values, css=css)
 
-    def service(slug, name):
+    def service(slug, name, href=None):
         entry = status[slug]
         return _tile(
             slug,
             name,
             entry["state"],
             line(entry["key"], entry["values"]),
-            f"/settings/{slug}",
+            href or f"/settings/{slug}",
         )
 
     uptime = ""
@@ -120,7 +120,7 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
-        service("flaresolverr", "QuasarrCompanion"),
+        service("flaresolverr", "Embedded browser", "/help#browser-checks"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
     ]

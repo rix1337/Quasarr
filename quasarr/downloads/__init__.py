@@ -863,8 +863,11 @@ def _failure_description(reason):
             return translate("Episode not present in link container")
         case "Package is offline (0 files online)":
             return translate("Package is offline (0 files online)")
-        case "Too many failed attempts by QuasarrCompanion":
-            return translate("Too many failed attempts by QuasarrCompanion")
+        case (
+            "Too many failed attempts by SponsorsHelper"
+            | "Too many failed attempts by QuasarrCompanion"
+        ):
+            return translate("Automatic CAPTCHA solving reached its retry limit.")
         case "Unknown error":
             return translate("Unknown error")
         case _:

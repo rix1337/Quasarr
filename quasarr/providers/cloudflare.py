@@ -18,6 +18,7 @@ from quasarr.constants import (
 from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import SiteUnreachableError
 from quasarr.providers.log import debug, warn
+from quasarr.providers.solver_transport import solver_request
 from quasarr.providers.utils import is_flaresolverr_available
 from quasarr.providers.version import get_client_user_agent
 
@@ -136,7 +137,7 @@ def _session_cleanup_worker():
 
         try:
             if item["needs_list"]:
-                response = requests.post(
+                response = solver_request(
                     url,
                     json={"cmd": "sessions.list"},
                     headers=_flaresolverr_headers(),
@@ -184,7 +185,7 @@ def _session_cleanup_worker():
                 SESSION_REQUEST_TIMEOUT_SECONDS,
                 remaining / (pending_count + 1),
             )
-            response = requests.post(
+            response = solver_request(
                 url,
                 json={"cmd": "sessions.destroy", "session": session_id},
                 headers=_flaresolverr_headers(),
@@ -332,7 +333,7 @@ class LazyFlareSolverrSession:
         # caller's HTTP budget for the initial request, but never give an
         # actual FlareSolverr solve less than the existing session budget.
         solver_timeout = max(timeout, SESSION_REQUEST_TIMEOUT_SECONDS)
-        # Only forward the QuasarrCompanion JS extras when a caller asked for them,
+        # Only forward the SponsorsHelper JS extras when a caller asked for them,
         # so existing call sites (and their test doubles) keep the original signature.
         extra_js = {}
         if document_start_js:
@@ -404,7 +405,7 @@ def update_session_via_flaresolverr(
     # Send the JSON request to FlareSolverr
     fs_headers = _flaresolverr_headers()
     try:
-        resp = requests.post(
+        resp = solver_request(
             flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
         )
         resp.raise_for_status()
@@ -525,7 +526,7 @@ class FlareSolverrResponse:
         self.headers = headers or {}
         self.text = text or ""
         self.content = self.text.encode("utf-8")
-        # QuasarrCompanion: result string of an optional executeJs snippet, or None
+        # SponsorsHelper: result string of an optional executeJs snippet, or None
         # when none was requested / the FlareSolverr build does not support it.
         self.execute_js_result = execute_js_result
 
@@ -562,7 +563,7 @@ def flaresolverr_get(
     Core function for performing a GET request via FlareSolverr only.
     Used internally by FlareSolverrSession.get()
 
-    ``document_start_js`` / ``execute_js`` are QuasarrCompanion extras: JS run at
+    ``document_start_js`` / ``execute_js`` are SponsorsHelper extras: JS run at
     document start on every (redirect) document, and JS run once on the solved page
     whose string result is returned as ``FlareSolverrResponse.execute_js_result``.
     FlareSolverr builds without support simply ignore them.
@@ -591,7 +592,7 @@ def flaresolverr_get(
         payload["executeJs"] = execute_js
 
     try:
-        resp = requests.post(
+        resp = solver_request(
             flaresolverr_url,
             json=payload,
             headers=_flaresolverr_headers(),
@@ -679,7 +680,7 @@ def flaresolverr_post(
         payload["headers"] = headers
 
     try:
-        resp = requests.post(
+        resp = solver_request(
             flaresolverr_url,
             json=payload,
             headers=_flaresolverr_headers(),
@@ -719,7 +720,7 @@ def flaresolverr_create_session(shared_state, session_id=None):
     payload = {"cmd": "sessions.create", "session": session_id}
 
     try:
-        resp = requests.post(
+        resp = solver_request(
             flaresolverr_url,
             json=payload,
             headers=_flaresolverr_headers(),
@@ -745,7 +746,7 @@ def flaresolverr_destroy_session(shared_state, session_id):
     payload = {"cmd": "sessions.destroy", "session": session_id}
 
     try:
-        requests.post(
+        solver_request(
             flaresolverr_url,
             json=payload,
             headers=_flaresolverr_headers(),

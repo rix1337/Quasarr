@@ -7,13 +7,6 @@ from quasarr.storage.setup.arr import (
     select_arr_client_config,
     split_arr_required_sites,
 )
-from quasarr.storage.setup.browser_check import (
-    delete_skip_flaresolverr_preference,
-    flaresolverr_config,
-    flaresolverr_form_html,
-    get_flaresolverr_status_data,
-    save_flaresolverr_url,
-)
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
     render_reconnect_success,
@@ -74,13 +67,9 @@ from quasarr.storage.setup.timeouts import (
 __all__ = [
     "add_no_cache_headers",
     "check_credentials",
-    "delete_skip_flaresolverr_preference",
     "delete_skip_radarr_preference",
     "delete_skip_sonarr_preference",
-    "flaresolverr_config",
-    "flaresolverr_form_html",
     "get_crypter_settings_data",
-    "get_flaresolverr_status_data",
     "get_notification_settings_data",
     "get_radarr_settings_data",
     "get_sonarr_settings_data",
@@ -106,7 +95,6 @@ __all__ = [
     "refresh_sonarr_client",
     "render_reconnect_success",
     "save_crypter_settings",
-    "save_flaresolverr_url",
     "save_jdownloader_settings",
     "save_notification_settings",
     "save_radarr_settings",

@@ -19,8 +19,8 @@ _NOTIFICATION_TYPE_LABELS = {
     NotificationType.UNPROTECTED: "Unprotected Links",
     NotificationType.CAPTCHA: "CAPTCHA Required",
     NotificationType.SOLVED: "CAPTCHA Solved",
-    NotificationType.DISABLED: "QuasarrCompanion Disabled",
-    NotificationType.FAILED: "QuasarrCompanion Failed",
+    NotificationType.DISABLED: "Automatic CAPTCHA solving needs help",
+    NotificationType.FAILED: "Package failed",
     NotificationType.QUASARR_UPDATE: "Quasarr Updates",
     NotificationType.TEST: "Test Message",
 }

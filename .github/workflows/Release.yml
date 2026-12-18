@@ -136,7 +136,7 @@ jobs:
   build-docker-amd64:
     name: Build Docker (AMD64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10
     needs: [ version, build-wheel ]
     steps:
       - uses: actions/checkout@v6
@@ -154,6 +154,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build smoke image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./docker
+          platforms: linux/amd64
+          load: true
+          tags: quasarr-combined:smoke
+      - name: Smoke test combined image without network
+        run: sh docker/smoke.sh quasarr-combined:smoke
       - name: Build and Push
         uses: docker/build-push-action@v7
         with:
@@ -178,7 +187,7 @@ jobs:
   build-docker-arm64:
     name: Build Docker (ARM64)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 3
+    timeout-minutes: 10
     needs: [ version, build-wheel ]
     steps:
       - uses: actions/checkout@v6
@@ -196,6 +205,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build smoke image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./docker
+          platforms: linux/arm64
+          load: true
+          tags: quasarr-combined:smoke
+      - name: Smoke test combined image without network
+        run: sh docker/smoke.sh quasarr-combined:smoke
       - name: Build and Push
         uses: docker/build-push-action@v7
         with:
