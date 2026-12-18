@@ -204,6 +204,10 @@ def settings_status(ctx):
             )
         ),
     }
+    from quasarr.api.config.sponsors import github_status, settings_available
+
+    if settings_available():
+        rows["github"] = github_status()
     status = {
         slug: {"state": state, "key": key, "values": values, "page_key": key}
         for slug, (state, key, values) in rows.items()
@@ -343,19 +347,28 @@ def _action(button_id, label, danger=False, hidden=False, attributes="", submit=
 
 
 def render_settings(ctx):
-    from quasarr.api.config.sponsors import settings_available
-
     status = settings_status(ctx)
     groups = []
     for title, slugs in GROUPS:
         rows = []
-        for slug in slugs:
-            symbol = next(s for key, s, _ in SECTIONS if key == slug)
+        visible = (
+            slugs + ("github",)
+            if slugs == ("jdownloader",) and "github" in status
+            else slugs
+        )
+        for slug in visible:
+            symbol, label = (
+                ("key", "GitHub account")
+                if slug == "github"
+                else next(
+                    (symbol, name) for key, symbol, name in SECTIONS if key == slug
+                )
+            )
             entry = status[slug]
             rows.append(f"""
         <a class="row" id="card-{slug}" href="/settings/{slug}" data-slug="{slug}">
             <span class="row-icon">{icon(symbol)}</span>
-            <span class="row-label" data-ui>{escape(TITLES[slug])}</span>
+            <span class="row-label" data-ui>{escape(label)}</span>
             <span class="row-value">{light(entry["state"])}{status_text(entry, "card-status")}</span>
             <span class="row-go" aria-hidden="true">›</span>
         </a>""")
@@ -376,15 +389,6 @@ def render_settings(ctx):
                     )
                 )
         groups.append(group(rows, title, foot=foot))
-    if settings_available():
-        groups.append(
-            group(
-                [
-                    '<a class="row" href="/settings/github"><span data-ui>GitHub account</span></a>'
-                ],
-                "CAPTCHAs",
-            )
-        )
     return render_centered_html(f"""
 <link rel="stylesheet" href="/static/dashboard.css">
 <div class="dash groups" id="settings-board">

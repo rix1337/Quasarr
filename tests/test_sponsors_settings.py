@@ -98,7 +98,8 @@ class SponsorsSettingsTests(unittest.TestCase):
                 {"error": "slow_down"},
                 {"access_token": "private-token"},
             ]
-            self.assertIn("ABCD-1234", action("connect")[1])
+            self.assertEqual(action("connect")[0], 303)
+            self.assertIn("ABCD-1234", self.call()[1])
             self.assertNotIn("private-device", action("check")[1])
             self.assertEqual(post.call_count, 1)
             clock.return_value = 105
@@ -120,6 +121,44 @@ class SponsorsSettingsTests(unittest.TestCase):
         action("disconnect")
         self.assertFalse(Config("SponsorsHelper").get("github_token"))
         self.assertFalse(shared_state.values["helper_active"])
+
+    def test_account_status_referral_and_hidden_legacy_credential(self):
+        import time
+
+        from quasarr.api.config.sponsors import github_status, runtime_settings
+
+        config = Config("SponsorsHelper")
+        config.save("deathbycaptcha", "synthetic-legacy-credential")
+        self.assertEqual(github_status()[0], "none")
+        config.save("github_token", "synthetic-github-token")
+        self.assertEqual(github_status()[0], "warn")
+        shared_state.update("helper_active", True)
+        shared_state.update("helper_last_seen", time.time())
+        self.assertEqual(github_status()[0], "ok")
+        _, page = self.call()
+        self.assertIn("status-light ok", page)
+        self.assertIn('href="https://2captcha.com/"', page)
+        self.assertIn("Get a 2Captcha key", page)
+        shared_state.update(
+            "helper_entitlement", {"kind": "contributor", "days_left": 24}
+        )
+        self.assertIn("Contributor · 24 days left", self.call()[1])
+        shared_state.update("helper_entitlement", {"kind": "monthly_sponsor"})
+        self.assertIn("Active monthly sponsor", self.call()[1])
+        shared_state.update("helper_entitlement", {"kind": "owner"})
+        self.assertEqual(github_status()[1], "Owner")
+        self.assertIn("Owner", self.call()[1])
+        shared_state.update("helper_entitlement", {"kind": "guest"})
+        self.assertEqual(github_status()[1], "VIP access")
+        guest_page = self.call()[1]
+        self.assertIn("VIP access", guest_page)
+        self.assertNotIn("VIP access until", guest_page)
+        self.assertNotIn("Sign in to GitHub", page)
+        self.assertNotIn("DeathByCaptcha", page)
+        self.assertNotIn("synthetic-legacy-credential", page)
+        self.assertEqual(
+            runtime_settings()["deathbycaptcha"], "synthetic-legacy-credential"
+        )
 
     def test_requires_admin_auth_and_csrf(self):
         self.assertEqual(self.call(authenticated=False)[0], 401)
@@ -181,3 +220,38 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertEqual(call("credentials/AL", revision=revision)[0], 404)
         Config("SponsorsHelper").save("github_token", "rotated-token")
         self.assertEqual(call("credentials/AL", revision=revision)[0], 402)
+
+    def test_vip_expiry_blocks_local_calls_and_renders_the_same_date(self):
+        from datetime import UTC, datetime
+
+        Config("SponsorsHelper").save("github_token", "synthetic-token")
+        dispatch = create_helper_dispatch()
+        _, settings = dispatch(
+            {"method": "get", "path": "/sponsors_helper/api/runtime/"}
+        )
+        expiry = datetime(2030, 8, 2, 12, tzinfo=UTC).timestamp()
+        activation = {
+            "method": "put",
+            "path": "/sponsors_helper/api/set_sponsor_status/",
+            "revision": settings["revision"],
+            "payload": {
+                "activate": True,
+                "entitlement": {"kind": "vip_guest", "expires_at": expiry},
+            },
+        }
+        credentials = {
+            "method": "get",
+            "path": "/sponsors_helper/api/credentials/AL/",
+            "revision": settings["revision"],
+        }
+        with patch("time.time", return_value=expiry - 1) as time:
+            self.assertEqual(dispatch(activation)[0], 200)
+            self.assertEqual(dispatch(credentials)[0], 404)
+            self.assertIn("VIP access until 2030-08-02", self.call()[1])
+            time.return_value = expiry
+            self.assertEqual(dispatch(credentials)[0], 402)
+            self.assertIn("VIP access expired on 2030-08-02", self.call()[1])
+            activation["payload"]["activate"] = False
+            self.assertEqual(dispatch(activation)[0], 200)
+            self.assertFalse(shared_state.values["helper_active"])
+            self.assertNotIn(str(expiry), self.ini.read_text())
