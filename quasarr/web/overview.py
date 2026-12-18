@@ -89,7 +89,7 @@ def render_overview(*, ctx, pending, logout):
     )
 
     captcha_key = "{count} waiting" if pending else "Nothing waiting"
-    sponsor = [service("github", "GitHub account")] if "github" in status else []
+    sponsor = [service("github", "CAPTCHA solving")] if "github" in status else []
     tiles = [
         _tile(
             "quasarr",
@@ -147,7 +147,7 @@ def render_overview(*, ctx, pending, logout):
         css="help-group",
     )
     info = f"""
-    <h2 class="overview">Overview</h2>
+    <h2 class="overview" data-ui>Overview</h2>
     <div class="dash"><div class="tiles" id="tiles">{"".join(tiles)}
     </div>
     {link_group}

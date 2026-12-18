@@ -7,7 +7,7 @@ from quasarr.providers import imdb_metadata
 
 class LocalizedTitleDeadlineTests(unittest.TestCase):
     def test_expired_deadline_skips_the_network_fallbacks(self):
-        # The IMDb HTML request allows 30s and the FlareSolverr fallback 70s, so
+        # The IMDb HTML request allows 30s and the browser fallback 70s, so
         # a caller under a wall-clock budget must not enter them once its time
         # is up - the work would land long after it stopped waiting.
         with (
@@ -60,8 +60,8 @@ class LocalizedTitleDeadlineTests(unittest.TestCase):
         refresh.assert_called_once()
         html.assert_not_called()
 
-    def test_the_flaresolverr_fallback_is_skipped_when_time_ran_out(self):
-        # The direct request can consume what was left. FlareSolverr allows 60s
+    def test_the_browser_fallback_is_skipped_when_time_ran_out(self):
+        # The direct request can consume what was left. the browser fallback allows 60s
         # of its own on top, which is the stage worth giving up rather than
         # starting once the caller has stopped waiting.
         def slow_direct(*_args, **_kwargs):

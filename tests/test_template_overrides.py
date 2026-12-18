@@ -132,14 +132,20 @@ class OverrideTests(unittest.TestCase):
         self.assertEqual({}, site_editor._changed_parts("mb", sent))
 
     def test_the_wizard_edits_the_shipped_template_with_the_changes(self):
-        template_overrides.save_override("nx", {"flaresolverr": True})
+        template_overrides.save_override("nx", {"browser_solver": True})
         with patch.object(site_editor, "Config") as config:
             config.return_value.get.return_value = "site.invalid"
             definition = site_editor.builtin_definition("nx")
-        self.assertTrue(definition["flaresolverr"])
+        self.assertTrue(definition["browser_solver"])
         self.assertEqual("site.invalid", definition["hostname"])
         self.assertEqual("nx", definition["key"])
         self.assertIn("hooks", definition)
+
+    def test_legacy_solver_field_is_saved_as_browser_solver(self):
+        template_overrides.save_override("nx", {"flaresolverr": True})
+        stored = template_overrides.load_overrides()["nx"]
+        self.assertTrue(stored["browser_solver"])
+        self.assertNotIn("flaresolverr", stored)
 
     def test_previews_of_a_built_in_site_run_its_code_with_the_changes(self):
         from quasarr.api.config.custom_sources import _draft_source
@@ -174,7 +180,7 @@ class OverrideTests(unittest.TestCase):
         self.assertEqual(shipped["list"]["title"], stored["list"]["title"])
 
     def test_removing_a_changed_site_clears_the_address_and_keeps_the_changes(self):
-        template_overrides.save_override("mb", {"flaresolverr": True})
+        template_overrides.save_override("mb", {"browser_solver": True})
         with patch.object(sites, "Config") as config:
             self.assertTrue(sites.remove_site("mb"))
             config.return_value.save.assert_called_once_with("mb", "")

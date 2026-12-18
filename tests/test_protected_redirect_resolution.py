@@ -358,12 +358,14 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 return_value=FakeSession(),
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available"
+                "quasarr.providers.cloudflare.is_browser_solver_available"
             ) as is_available,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session"
+                "quasarr.providers.cloudflare.browser_solver_create_session"
             ) as create_session,
-            patch("quasarr.providers.cloudflare.flaresolverr_get") as flaresolverr_get,
+            patch(
+                "quasarr.providers.cloudflare.browser_solver_get"
+            ) as browser_solver_get,
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
                 side_effect=lambda url: "filecrypt" if url == protected_url else None,
@@ -390,7 +392,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
         )
         is_available.assert_not_called()
         create_session.assert_not_called()
-        flaresolverr_get.assert_not_called()
+        browser_solver_get.assert_not_called()
 
     def test_sf_rejects_non_redirect_success_page(self):
         external_url = "https://host-sf.invalid/external/2/blocked"

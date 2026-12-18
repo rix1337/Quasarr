@@ -51,7 +51,7 @@ class SettingsPageTests(unittest.TestCase):
         for target, replacement in (
             ("quasarr.storage.setup.radarr.is_radarr_configured", lambda *_: False),
             ("quasarr.storage.setup.sonarr.is_sonarr_configured", lambda *_: False),
-            ("quasarr.providers.utils.is_flaresolverr_available", lambda *_: False),
+            ("quasarr.providers.utils.is_browser_solver_available", lambda *_: False),
         ):
             self.enterContext(patch(target, replacement))
         app = create_app()
@@ -81,10 +81,15 @@ class SettingsPageTests(unittest.TestCase):
         headers, body = self.call("/settings")
         self.assertEqual(200, headers["status"])
         cards = re.findall(r'<a class="row" id="card-([\w-]+)" href="([^"]+)"', body)
-        self.assertEqual([(slug, f"/settings/{slug}") for slug in SLUGS], cards)
+        expected = [(slug, f"/settings/{slug}") for slug in SLUGS]
+        expected.insert(2, ("github", "/settings/github"))
+        self.assertEqual(expected, cards)
         self.assertEqual(7, len(SECTIONS))
         self.assertIn('id="card-jdownloader"', body)
-        self.assertEqual(len(SLUGS), body.count('class="card-status"'))
+        self.assertEqual(len(SLUGS) + 1, body.count('class="card-status"'))
+        github = re.search(r'id="card-github".*?</a>', body, re.S)[0]
+        self.assertIn("Needs the official Docker image", github)
+        self.assertIn("status-light warn", github)
 
     def test_generic_editor_excludes_github_and_provider_credentials(self):
         account = Config("SponsorsHelper")
@@ -228,7 +233,6 @@ class SettingsPageTests(unittest.TestCase):
         )
         # names, versions and values the page shows as they are
         verbatim = {
-            "FlareSolverr",
             "QuasarrCompanion",
             "Discord",
             "Telegram",
@@ -385,7 +389,7 @@ class SettingsPageTests(unittest.TestCase):
 
     def test_the_overview_groups_the_sections(self):
         _, body = self.call("/settings")
-        titles = re.findall(r'<h3 class="group-title">([^<]+)</h3>', body)
+        titles = re.findall(r'<h3 class="group-title"[^>]*>([^<]+)</h3>', body)
         self.assertEqual(
             ["Your apps", "Connections", "Title lookup", "Downloads"],
             titles,
@@ -458,6 +462,7 @@ class SettingsPageTests(unittest.TestCase):
         self.assertNotIn('id="sites-needs"', main)
         for tile, href in (
             ("jdownloader", "/settings/jdownloader"),
+            ("github", "/settings/github"),
             ("sites", "/sites"),
             ("captchas", "/captcha"),
             ("packages", "/packages"),
@@ -465,7 +470,6 @@ class SettingsPageTests(unittest.TestCase):
             ("sonarr", "/settings/sonarr"),
         ):
             self.assertRegex(main, rf'<a class="tile" id="tile-{tile}" href="{href}"')
-        self.assertNotIn('id="tile-flaresolverr"', main)
         self.assertIn('id="tile-quasarr"', main)
         self.assertIn("Update available: 99.0.0", main.replace("v.99.0.0", "99.0.0"))
         self.assertIn('data-started="2023-11-14T22:13:20+00:00"', main)
@@ -487,7 +491,11 @@ class SettingsPageTests(unittest.TestCase):
             return json.loads(body)["status"]
 
         before = status()
-        self.assertEqual(set(SLUGS), set(before))
+        self.assertEqual(set(SLUGS) | {"github"}, set(before))
+        self.assertEqual(
+            ("warn", "Needs the official Docker image"),
+            (before["github"]["state"], before["github"]["key"]),
+        )
         self.assertEqual(
             ("none", "Not needed"), (before["radarr"]["state"], before["radarr"]["key"])
         )
@@ -519,8 +527,6 @@ class SettingsStatusTests(unittest.TestCase):
             "jd_status": {"connected": False, "device_name": ""},
             "jd_user": "",
             "requirements": [],
-            "flaresolverr_url": "",
-            "is_flaresolverr_skipped": False,
             "radarr_ok": False,
             "sonarr_ok": False,
             "crypters_enabled": {},

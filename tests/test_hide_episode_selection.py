@@ -43,10 +43,10 @@ class HideEpisodeSelectionTests(unittest.TestCase):
         shared_state = SimpleNamespace()
 
         with (
-            patch.object(hide, "is_flaresolverr_available", return_value=True),
-            patch.object(hide, "flaresolverr_create_session", return_value="session"),
-            patch.object(hide, "flaresolverr_get", return_value=response) as get,
-            patch.object(hide, "flaresolverr_destroy_session") as destroy,
+            patch.object(hide, "is_browser_solver_available", return_value=True),
+            patch.object(hide, "browser_solver_create_session", return_value="session"),
+            patch.object(hide, "browser_solver_get", return_value=response) as get,
+            patch.object(hide, "browser_solver_destroy_session") as destroy,
         ):
             result = hide._native_episode_link_ids(shared_state, "synthetic", (2, 7))
 
@@ -66,10 +66,10 @@ class HideEpisodeSelectionTests(unittest.TestCase):
         )
 
         with (
-            patch.object(hide, "is_flaresolverr_available", return_value=True),
-            patch.object(hide, "flaresolverr_create_session", return_value="session"),
-            patch.object(hide, "flaresolverr_get", return_value=response),
-            patch.object(hide, "flaresolverr_destroy_session") as destroy,
+            patch.object(hide, "is_browser_solver_available", return_value=True),
+            patch.object(hide, "browser_solver_create_session", return_value="session"),
+            patch.object(hide, "browser_solver_get", return_value=response),
+            patch.object(hide, "browser_solver_destroy_session") as destroy,
         ):
             with self.assertRaisesRegex(
                 hide.HideEpisodeError, "Episode not present in link container"
@@ -86,10 +86,10 @@ class HideEpisodeSelectionTests(unittest.TestCase):
         )
 
         with (
-            patch.object(hide, "is_flaresolverr_available", return_value=True),
-            patch.object(hide, "flaresolverr_create_session", return_value="session"),
-            patch.object(hide, "flaresolverr_get", return_value=response),
-            patch.object(hide, "flaresolverr_destroy_session"),
+            patch.object(hide, "is_browser_solver_available", return_value=True),
+            patch.object(hide, "browser_solver_create_session", return_value="session"),
+            patch.object(hide, "browser_solver_get", return_value=response),
+            patch.object(hide, "browser_solver_destroy_session"),
         ):
             with self.assertRaisesRegex(
                 hide.HideEpisodeError, "Episode not present in link container"
@@ -100,12 +100,12 @@ class HideEpisodeSelectionTests(unittest.TestCase):
 
     def test_native_browser_request_error_is_nonterminal_and_destroys_session(self):
         with (
-            patch.object(hide, "is_flaresolverr_available", return_value=True),
-            patch.object(hide, "flaresolverr_create_session", return_value="session"),
+            patch.object(hide, "is_browser_solver_available", return_value=True),
+            patch.object(hide, "browser_solver_create_session", return_value="session"),
             patch.object(
-                hide, "flaresolverr_get", side_effect=RuntimeError("synthetic")
+                hide, "browser_solver_get", side_effect=RuntimeError("synthetic")
             ),
-            patch.object(hide, "flaresolverr_destroy_session") as destroy,
+            patch.object(hide, "browser_solver_destroy_session") as destroy,
         ):
             with self.assertRaisesRegex(
                 hide.HideEpisodeBrowserUnavailable, "browser request failed: synthetic"
@@ -125,12 +125,12 @@ class HideEpisodeSelectionTests(unittest.TestCase):
 
         with (
             patch.object(hide.requests, "Session", return_value=session),
-            patch.object(hide, "is_flaresolverr_available", return_value=True),
-            patch.object(hide, "flaresolverr_create_session", return_value="session"),
+            patch.object(hide, "is_browser_solver_available", return_value=True),
+            patch.object(hide, "browser_solver_create_session", return_value="session"),
             patch.object(
-                hide, "flaresolverr_get", side_effect=RuntimeError("synthetic")
+                hide, "browser_solver_get", side_effect=RuntimeError("synthetic")
             ),
-            patch.object(hide, "flaresolverr_destroy_session"),
+            patch.object(hide, "browser_solver_destroy_session"),
             patch.object(hide, "StatsHelper", return_value=stats),
         ):
             result = hide.decrypt_links_if_hide(
@@ -626,7 +626,7 @@ class HideEpisodeSelectionTests(unittest.TestCase):
         self.assertEqual("Episode not present in link container", result["reason"])
         stats.increment_failed_decryptions_automatic.assert_not_called()
 
-    def test_missing_flaresolverr_keeps_episode_failure_nonterminal(self):
+    def test_missing_browser_solver_keeps_episode_failure_nonterminal(self):
         session = Mock()
         session.head.return_value = Response(EPISODE_URL)
         stats = Mock()
@@ -637,7 +637,7 @@ class HideEpisodeSelectionTests(unittest.TestCase):
                 hide,
                 "unhide_links",
                 side_effect=hide.HideEpisodeBrowserUnavailable(
-                    "Hide episode selection requires FlareSolverr"
+                    "Hide episode selection needs the browser. Run the official Quasarr Docker image to use it."
                 ),
             ),
             patch.object(hide, "StatsHelper", return_value=stats),
@@ -650,7 +650,7 @@ class HideEpisodeSelectionTests(unittest.TestCase):
             {
                 "status": "error",
                 "results": [],
-                "reason": "Hide episode selection requires FlareSolverr",
+                "reason": "Hide episode selection needs the browser. Run the official Quasarr Docker image to use it.",
                 "terminal": False,
             },
             result,

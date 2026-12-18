@@ -43,7 +43,6 @@ from Cryptodome.Util.Padding import pad, unpad
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error, info, warn
-from quasarr.providers.solver_transport import embedded_solver_url
 from quasarr.search.sources.helpers import get_hostnames
 from quasarr.storage.lock import get_lock, with_lock
 from quasarr.storage.sqlite_database import DataBase
@@ -170,7 +169,6 @@ class Config(object):
             ("internal_address", "str", ""),
         ],
         "Hostnames": [(hostname, "secret", "") for hostname in get_hostnames()],
-        "FlareSolverr": [],
         "Radarr": [
             ("url", "str", ""),
             ("api_key", "secret", ""),
@@ -239,6 +237,8 @@ class Config(object):
         prune_plan = {}
         for section in config.sections():
             supported_keys = cls._get_supported_keys(section)
+            # Older versions stored an external solver URL here; drop it so the
+            # removed setting cannot be mistaken for live configuration.
             if section == "FlareSolverr":
                 if config.has_option(section, "url"):
                     prune_plan[section] = ["url"]
@@ -403,8 +403,6 @@ class Config(object):
 
     @with_lock(lock)
     def get(self, key):
-        if self._section == "FlareSolverr" and key == "url":
-            return embedded_solver_url()
         self.__config__ = self._read_config(self._section)
         return self._get_from_config(self.__config__, key)
 

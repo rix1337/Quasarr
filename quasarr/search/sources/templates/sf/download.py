@@ -13,7 +13,7 @@ from quasarr.downloads.mirror_filters import link_priority_rank, mirror_allowed
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.downloads.sources.helpers.redirect import resolve_crypter_redirect
 from quasarr.i18n import translate
-from quasarr.providers.cloudflare import LazyFlareSolverrSession
+from quasarr.providers.cloudflare import LazyBrowserSolverSession
 from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info, warn
 from quasarr.search.sources.templates import site_url
@@ -23,7 +23,7 @@ class Source(AbstractDownloadSource):
     initials = "sf"
 
     def get_download_links(self, shared_state, url, mirrors, title, password):
-        cf_session = LazyFlareSolverrSession(shared_state)
+        cf_session = LazyBrowserSolverSession(shared_state)
         try:
             return self._get_download_links(
                 shared_state, url, mirrors, title, password, cf_session

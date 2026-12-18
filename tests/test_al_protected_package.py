@@ -26,7 +26,7 @@ class AlProtectedPackageTests(unittest.TestCase):
         state = shared_state()
 
         with patch(
-            "quasarr.search.sources.templates.al.download.is_flaresolverr_available",
+            "quasarr.search.sources.templates.al.download.is_browser_solver_available",
             return_value=True,
         ):
             result = Source().get_download_links(
@@ -56,7 +56,7 @@ class AlProtectedPackageTests(unittest.TestCase):
         state = shared_state()
 
         with patch(
-            "quasarr.search.sources.templates.al.download.is_flaresolverr_available",
+            "quasarr.search.sources.templates.al.download.is_browser_solver_available",
             return_value=True,
         ):
             result = Source().get_download_links(
@@ -70,11 +70,11 @@ class AlProtectedPackageTests(unittest.TestCase):
         self.assertEqual(1, result["source_data"]["release_id"])
         self.assertIsNone(result["source_data"]["episode"])
 
-    def test_al_requires_flaresolverr_companion(self):
+    def test_al_requires_browser_solver_companion(self):
         state = shared_state()
 
         with patch(
-            "quasarr.search.sources.templates.al.download.is_flaresolverr_available",
+            "quasarr.search.sources.templates.al.download.is_browser_solver_available",
             return_value=False,
         ):
             result = Source().get_download_links(

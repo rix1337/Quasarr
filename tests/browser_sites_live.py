@@ -98,7 +98,7 @@ class SitesLiveTests(unittest.TestCase):
             # both Radarr and Sonarr count as configured and no solver is needed
             ("quasarr.storage.setup.radarr.is_radarr_configured", lambda *_: True),
             ("quasarr.storage.setup.sonarr.is_sonarr_configured", lambda *_: True),
-            ("quasarr.providers.utils.is_flaresolverr_available", lambda *_: True),
+            ("quasarr.providers.utils.is_browser_solver_available", lambda *_: True),
         ):
             self.enterContext(patch(target, replacement))
         self.enterContext(patch.object(custom_source, "fetch_markup", self.fetch))
@@ -144,7 +144,7 @@ class SitesLiveTests(unittest.TestCase):
         self.addCleanup(self.assert_clean)
 
     # --- the outside world, replaced -------------------------------------------------
-    def fetch(self, _state, url, _timeout, _flaresolverr, data=None):
+    def fetch(self, _state, url, _timeout, _browser_solver, data=None):
         self.fetched.append(url)
         return PAGE
 

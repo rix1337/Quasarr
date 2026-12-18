@@ -19,9 +19,9 @@ from quasarr.downloads.mirror_filters import normalize_mirror_token
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
-    flaresolverr_create_session,
-    flaresolverr_destroy_session,
-    flaresolverr_get,
+    browser_solver_create_session,
+    browser_solver_destroy_session,
+    browser_solver_get,
 )
 from quasarr.providers.hostname_issues import (
     SiteUnreachableError,
@@ -29,13 +29,13 @@ from quasarr.providers.hostname_issues import (
     mark_hostname_issue,
 )
 from quasarr.providers.log import debug, info
-from quasarr.providers.utils import is_flaresolverr_available
+from quasarr.providers.utils import is_browser_solver_available
 
 _DECODE_PATH_RE = re.compile(r"/api/darkiworld/decode/(?P<link_id>[^/?#]+)")
 _DEFAULT_TURNSTILE_SITEKEY = "0x4AAAAAACiKag0T7qr6BMz3"
 
 # Render MX's Turnstile widget at document start with a challenge title so
-# FlareSolverr's native Turnstile clicker solves the interactive checkbox before
+# The browser's native Turnstile clicker solves the interactive checkbox before
 # executeJs reads the resulting token.
 _TURNSTILE_DOCUMENT_START_JS = """
 window.__mx_turnstile_token = null;
@@ -150,23 +150,23 @@ def _parse_decode_target(url, configured_host):
 
 
 def _solve_turnstile_token(shared_state, site_host, sitekey=_DEFAULT_TURNSTILE_SITEKEY):
-    if not is_flaresolverr_available(shared_state):
-        info(translate("[mx] FlareSolverr is required to solve MX link verification"))
-        mark_hostname_issue("mx", "download", LogMessage("FlareSolverr required"))
+    if not is_browser_solver_available(shared_state):
+        info(translate("[mx] Browser is required to solve MX link verification"))
+        mark_hostname_issue("mx", "download", LogMessage("Browser required"))
         return None
 
-    session_id = flaresolverr_create_session(shared_state)
+    session_id = browser_solver_create_session(shared_state)
     if not session_id:
         mark_hostname_issue(
             "mx",
             "download",
-            SiteUnreachableError("Could not create FlareSolverr session"),
+            SiteUnreachableError(translate("Could not create a browser session.")),
         )
         return None
 
     doc_start_js = _TURNSTILE_DOCUMENT_START_JS.replace("SITEKEY", json.dumps(sitekey))
     try:
-        response = flaresolverr_get(
+        response = browser_solver_get(
             shared_state,
             f"https://{site_host}/",
             timeout=max(
@@ -192,7 +192,7 @@ def _solve_turnstile_token(shared_state, site_host, sitekey=_DEFAULT_TURNSTILE_S
         mark_hostname_issue("mx", "download", e)
         return None
     finally:
-        flaresolverr_destroy_session(shared_state, session_id)
+        browser_solver_destroy_session(shared_state, session_id)
 
 
 def _decode_mx_link(shared_state, target):

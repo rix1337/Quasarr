@@ -594,7 +594,7 @@
   nameTyped = !!draft.name;
   if (!nameTyped && $('w-hostname').value) $('w-hostname').dispatchEvent(new Event('input'));
   $('w-language').value = draft.language || 'en';
-  state.requiresBrowser = !!draft.flaresolverr;
+  state.requiresBrowser = !!draft.browser_solver;
   var matchBox = el('div', {className: 'wizard-notes', id: 'site-matches', 'aria-live': 'polite'});
   $('site-notes').parentNode.insertBefore(matchBox, $('site-notes'));
 
@@ -731,7 +731,7 @@
     var done = busyButton($('site-next'), 'Checking the site…');
     var waiting = note('site-notes', 'busy', 'Quasarr opens the site and looks through its menu for release pages. On a slow connection this takes a moment.');
     api('/api/custom-sources/page', {hostname: host(), url: '/', language: $('w-language').value,
-      flaresolverr: state.requiresBrowser})
+      browser_solver: state.requiresBrowser})
       .then(function(data) {
         done();
         waiting.remove();
@@ -748,7 +748,7 @@
           }), 'Matching readers');
         }
         // a browser check in front of the site: load it through the built-in browser and try again
-        if (data.suggest_flaresolverr && !state.requiresBrowser) {
+        if (data.suggest_browser_solver && !state.requiresBrowser) {
           state.requiresBrowser = true;
           $('site-next').click();
           return;
@@ -916,7 +916,7 @@
     clear('feed-notes');
     $('feed-page').disabled = true;
     var waiting = note('feed-notes', 'busy', uiMessage('Loading {path} and looking for its release list…', {path: url}));
-    api('/api/custom-sources/page', {hostname: host(), url: url, flaresolverr: state.requiresBrowser})
+    api('/api/custom-sources/page', {hostname: host(), url: url, browser_solver: state.requiresBrowser})
       .then(function(data) {
         $('feed-page').disabled = false;
         waiting.remove();
@@ -1039,7 +1039,7 @@
 
   // --- the definition being built ---------------------------------------------------
   // what the wizard edits; everything else a definition carries is kept as is
-  var MANAGED = ['key', 'name', 'hostname', 'language', 'flaresolverr', 'feeds', 'list', 'search', 'search_list', 'download'];
+  var MANAGED = ['key', 'name', 'hostname', 'language', 'browser_solver', 'feeds', 'list', 'search', 'search_list', 'download'];
   function definition() {
     var kept = {};
     Object.keys(draft).forEach(function(name) { if (MANAGED.indexOf(name) < 0) kept[name] = draft[name]; });
@@ -1047,7 +1047,7 @@
       name: $('w-name').value.trim(),
       hostname: host(),
       language: $('w-language').value,
-      flaresolverr: state.requiresBrowser,
+      browser_solver: state.requiresBrowser,
       // a kind's other feed options (a POST body) stay, and kinds the wizard does not offer pass through
       feeds: selectedCategories().map(function(category) {
         var saved = (draft.feeds || []).filter(function(feed) { return feed.category === category.id; })[0];
@@ -1557,7 +1557,7 @@
     $('search-page').disabled = true;
     var done = function() { $('search-page').disabled = false; };
     return api('/api/custom-sources/page', {hostname: host(), url: '/', search: settings, query: query, purpose: 'search',
-      flaresolverr: state.requiresBrowser}).then(function(data) {
+      browser_solver: state.requiresBrowser}).then(function(data) {
       done();
       if (!data.success) { note('search-results', 'error', [uiMessage('Could not load the results:'), ' ', uiMessage(data.error)]); return; }
       searchPicker.load(data);
@@ -2022,7 +2022,7 @@
     var url = $('download-release').value;
     if (!url) return;
     var waiting = note('download-notes', 'busy', 'Opening the release page and looking for its download links…');
-    api('/api/custom-sources/page', {hostname: host(), url: url, purpose: 'download', flaresolverr: state.requiresBrowser})
+    api('/api/custom-sources/page', {hostname: host(), url: url, purpose: 'download', browser_solver: state.requiresBrowser})
       .then(function(data) {
         waiting.remove();
         if (loadId !== state.loadId) return;

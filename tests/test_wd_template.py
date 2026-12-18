@@ -49,7 +49,7 @@ class WDTemplateTests(unittest.TestCase):
 
     def test_capabilities_match_the_old_module(self):
         self.assertEqual([2000, 3000, 5000, 7000], self.source.supported_categories)
-        self.assertTrue(self.source.requires_flaresolverr)
+        self.assertTrue(self.source.requires_browser_solver)
         self.assertTrue(self.source.supports_phrase)
         self.assertTrue(self.source.supports_date_numbering)
 

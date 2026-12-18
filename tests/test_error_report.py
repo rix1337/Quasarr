@@ -27,7 +27,7 @@ class ErrorReportTests(unittest.TestCase):
         self.config_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.configfile = self.config_dir / "Quasarr.ini"
         self.configfile.write_text(
-            "[Hostnames]\nxx = encrypted\nyy =\n\n[FlareSolverr]\nurl = encrypted\n",
+            "[Hostnames]\nxx = encrypted\nyy =\n\n[SponsorsHelper]\ngithub_token = encrypted\n",
             encoding="utf-8",
         )
 
@@ -64,7 +64,7 @@ class ErrorReportTests(unittest.TestCase):
             fields["logs"],
         )
         self.assertEqual(
-            "[Hostnames]\nxx = <set>\nyy =\n\n[FlareSolverr]\nurl = <set>",
+            "[Hostnames]\nxx = <set>\nyy =\n\n[SponsorsHelper]\ngithub_token = <set>",
             fields["ini"],
         )
         self.assertNotIn("source.invalid", fields["logs"] + fields["ini"])

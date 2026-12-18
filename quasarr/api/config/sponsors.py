@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from html import escape
 
 import requests
-from bottle import abort, redirect, request, response
+from bottle import redirect, request, response
 
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
@@ -118,13 +118,13 @@ def github_status(config=None):
     if config is None:
         config = Config("SponsorsHelper")
     if not config.get("github_token"):
-        return "none", "Disconnected", None
+        return "none", "Not signed in", None
     entitlement = shared_state.values.get("helper_entitlement", {})
     expiry = vip_expiry(entitlement)
     if expiry and expiry.timestamp() <= time.time():
         return (
             "warn",
-            "VIP access expired on {date}",
+            "Expired on {date}",
             {"date": expiry.date().isoformat()},
         )
     active = shared_state.values.get("helper_active") and (
@@ -134,28 +134,47 @@ def github_status(config=None):
         return "warn", "Connected", None
 
     if expiry:
-        return "ok", "VIP access until {date}", {"date": expiry.date().isoformat()}
+        return (
+            "ok",
+            "Until {date}",
+            {"date": expiry.date().isoformat()},
+        )
     kind = entitlement.get("kind")
-    if kind == "owner":
-        return "ok", "Owner", None
-    if kind == "guest":
-        return "ok", "VIP access", None
+    if kind in {"owner", "guest"}:
+        return "ok", "Permanent", None
     days = entitlement.get("days_left")
     if kind == "contributor" and type(days) is int and days > 0:
         if days == 1:
-            return "ok", "Contributor · 1 day left", None
-        return "ok", "Contributor · {days} days left", {"days": days}
+            return "ok", "1 day left", None
+        return "ok", "{days} days left", {"days": days}
     if kind == "monthly_sponsor":
-        return "ok", "Active monthly sponsor", None
+        return "ok", "While Sponsoring Monthly", None
     return "ok", "Active", None
 
 
 def setup_sponsors_settings(app):
     flow = DeviceFlow()
 
+    def unavailable_page():
+        response.set_header("Cache-Control", "no-store")
+        response.set_header("Referrer-Policy", "no-referrer")
+        return render_centered_html(f"""
+<link rel="stylesheet" href="/static/dashboard.css">
+<div class="dash groups settings-page" id="github-account">
+    <nav class="crumbs" aria-label="Settings">
+        <a href="/settings" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Settings</span></a>
+    </nav>
+    <header class="page-head">
+        <h2 class="page-title" data-ui>CAPTCHA solving</h2>
+        <p class="page-status">{light("warn")}{message("Needs the official Docker image")}</p>
+    </header>
+    {message("GitHub sign-in and automatic CAPTCHA solving need the official Quasarr Docker image. They are unavailable in this installation.", tag="p", css="group-note")}
+</div>
+""")
+
     def page(action=None):
         if not settings_available():
-            abort(404)
+            return unavailable_page()
         response.set_header("Cache-Control", "no-store")
         response.set_header("Referrer-Policy", "no-referrer")
         config = Config("SponsorsHelper")
@@ -265,12 +284,12 @@ def setup_sponsors_settings(app):
     </nav>
     <div id="github-account">
         <header class="page-head">
-            <h2 class="page-title" data-ui>GitHub account</h2>
+            <h2 class="page-title" data-ui>CAPTCHA solving</h2>
             <p class="page-status">{light(state)}{message(status, status_values)}</p>
         </header>
         <p class="group-note" role="status" data-ui>{escape(notice)}</p>
         <p class="group-note" id="github-copy-status" role="status"></p>
-        {form(actions, "Account", foot=message("Quasarr checks your GitHub account for sponsor or contributor access to automatic CAPTCHA solving."))}
+        {form(actions, "GitHub", foot=message("Quasarr checks your GitHub sign-in for sponsor or contributor access to CAPTCHA solving."))}
     </div>
     {provider}
 </div>
