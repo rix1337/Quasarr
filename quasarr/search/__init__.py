@@ -3,11 +3,11 @@
 # Project by https://github.com/rix1337
 
 import time
-from concurrent.futures import Future, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from threading import BoundedSemaphore, Lock, Thread
+from threading import Lock
 
 from quasarr.constants import (
     SEARCH_CAT_BOOKS,
@@ -30,20 +30,17 @@ from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.categories import get_search_category_sources
 
-# Count workers across requests, including those still running after a deadline.
-_search_worker_slots = BoundedSemaphore(64)
+# Share workers across requests so excess searches wait for an available worker.
+_search_pool = ThreadPoolExecutor(max_workers=64)
 
 
 def _run_source_search(func, future):
+    if not future.set_running_or_notify_cancel():
+        return
     try:
-        try:
-            result = func()
-        finally:
-            _search_worker_slots.release()
+        future.set_result(func())
     except BaseException as error:
         future.set_exception(error)
-    else:
-        future.set_result(result)
 
 
 def get_search_results(
@@ -508,18 +505,19 @@ class SearchExecutor:
                     continue
 
                 future = Future()
-                if not _search_worker_slots.acquire(blocking=False):
-                    error = "Search worker limit reached"
-                else:
-                    try:
-                        Thread(target=_run_source_search, args=(func, future)).start()
-                    except RuntimeError as exc:
-                        _search_worker_slots.release()
-                        error = str(exc)
-                    else:
-                        error = None
-
-                if error is not None:
+                try:
+                    _search_pool.submit(_run_source_search, func, future)
+                except RuntimeError as error:
+                    # submit can enqueue the callable before starting a worker.
+                    if not future.cancel():
+                        pending_futures.append(future)
+                        future_to_meta[future] = (
+                            current_index,
+                            (key, ttl) if use_cache else None,
+                            source_name,
+                        )
+                        current_index += 1
+                        continue
                     skipped_badges.append(
                         f"<bg red><white>{source_name.upper()}</white></bg red>"
                     )
