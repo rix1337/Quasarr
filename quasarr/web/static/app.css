@@ -136,6 +136,7 @@ body:has(.primary-nav) .inner > h2.overview { margin-bottom: 16px; }
 /* Read-only values sit directly on the page. Only controls have a surface. */
 .status-line {
     display: flex; align-items: baseline; gap: .55rem;
+    inline-size: max-content; max-inline-size: 100%; overflow-wrap: normal;
     color: var(--fg-color); font-weight: 620; font-size: .98rem;
 }
 .status-line::before {

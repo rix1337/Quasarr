@@ -1,5 +1,4 @@
 {
-  "\n===== Quasarr {log_level_names} Log =====": "\n===== Registro de Quasarr ({log_level_names}) =====",
   "\n===== Recommended Services =====": "\n===== Servicios recomendados =====",
   "              Error: {fail_message}": "              Error: {fail_message}",
   "  CACHE: {stats}": "  CACHÉ: {stats}",
@@ -53,6 +52,7 @@
   "Attempting download for <y>{title}</y>": "Intentando descargar <y>{title}</y>",
   "Auto-decrypt failed": "Error de descifrado automático",
   "Auto-decrypt failed for {title}, falling back to manual CAPTCHA...": "Error al descifrar {title} automáticamente. Se requiere un CAPTCHA manual…",
+  "Automatic CAPTCHA solving for monthly sponsors and contributors.": "Resolución automática de CAPTCHA para patrocinadores mensuales y colaboradores.",
   "Automatic CAPTCHA solving has been inactive for five minutes.": "La resolución automática de CAPTCHA lleva cinco minutos inactiva.",
   "Automatic CAPTCHA solving reached its retry limit.": "La resolución automática de CAPTCHA alcanzó el límite de reintentos.",
   "BY redirect hop limit exceeded for {href}": "BY: demasiadas redirecciones para {href}",
@@ -928,7 +928,6 @@
   "❌ No results returned": "❌ No se recibieron resultados",
   "⬇️ Downloads": "⬇️ Descargas",
   "🌐 Open Web UI": "🌐 Abrir la interfaz web",
-  "👉 Automated CAPTCHA solutions: \"{url}\" 👈": "👉 Resolución automática de CAPTCHA: «{url}» 👈",
   "👉 Fallback multihoster: \"{url}\" 👈": "👉 Multiservidor alternativo: «{url}» 👈",
   "👉 Fast premium downloads: \"{url}\" 👈": "👉 Descargas prémium rápidas: «{url}» 👈",
   "🔍 Searches": "🔍 Búsquedas",

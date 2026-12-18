@@ -111,6 +111,7 @@ _context_replace = {
     "setup": "🛠️",  # /quasarr/storage/setup/*
     "sqlite_database": "🗃️",  # /quasarr/storage/sqlite_database.py
     "sources": "🧲",  # /quasarr/*/sources/*
+    "browser": "🖥",
     "utils": "🧰",  # /quasarr/providers/utils.py
 }
 
