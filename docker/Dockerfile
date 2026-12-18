@@ -1,4 +1,4 @@
-ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-runtime:latest
+ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-runtime:latest@sha256:f4f5a33880bc4dbbb6f8b99ac6a7aab10f7fd96af2835880aa7c129630cd9dc7
 FROM ${RUNTIME_IMAGE}
 
 LABEL org.opencontainers.image.description="Quasarr connects JDownloader with Radarr, Sonarr and Magazarr. It also decrypts links protected by CAPTCHAs."
@@ -26,4 +26,4 @@ ENV DOCKER="true"
 ENV LOG_MAX_WIDTH="120"
 
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
-CMD ["/.venv/bin/python3", "/quasarr-supervisor.py"]
+CMD ["/opt/uv-tools/quasarr/bin/python", "/quasarr-supervisor.py"]
