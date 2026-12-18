@@ -45,8 +45,11 @@ body .app-bar {
 .brand img { object-fit: contain; }
 .language { position: relative; }
 .language svg { position: absolute; left: 10px; top: 50%; width: 18px; transform: translateY(-50%); pointer-events: none; }
-.language select { appearance: auto; background: transparent; color: #f0fff7; padding: 7px 8px 7px 34px;
-    font: inherit; font-size: .9rem; border: 1px solid #547074; border-radius: 7px; cursor: pointer; min-height: 40px; }
+.language select { -webkit-appearance: none; appearance: none; background-color: transparent; color: #f0fff7;
+    padding: 7px 30px 7px 34px; font: inherit; font-size: .9rem; border: 1px solid #547074; border-radius: 7px;
+    cursor: pointer; min-height: 40px; line-height: 1.2;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23c6d8d6' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center; background-size: .7rem; }
 .language option { background: #102c30; color: white; }
 body :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 body .outer { align-items: flex-start; padding: clamp(16px, 4vw, 48px) 16px; }

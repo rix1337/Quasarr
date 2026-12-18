@@ -67,7 +67,6 @@ _WIZARD_HTML = """
         other words in braces are filled in when Quasarr requests them.</p>
       <div id="w-urls"></div>
     </div>
-    <!-- set when the site shows a browser check, never by hand -->
     <div class="button-row left">
       <button type="button" class="btn-secondary" id="import-open">Import a reader someone shared</button>
     </div>

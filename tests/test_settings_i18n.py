@@ -64,7 +64,7 @@ def status_keys():
         {"notification_settings": {"discord_webhook": "https://hook.invalid"}},
         {"timeout_slow_mode_settings": {"search": True}},
         {"timeout_slow_mode_settings": {"search": True, "feed": True}},
-        {"requirements": [{"key": "AB", "name": "AB", "missing": ["FlareSolverr"]}]},
+        {"requirements": [{"key": "AB", "name": "AB", "missing": ["Radarr"]}]},
         {
             "requirements": [
                 {"key": "AB", "name": "AB", "missing": ["Radarr or Sonarr"]},

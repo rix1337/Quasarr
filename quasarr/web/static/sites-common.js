@@ -132,7 +132,6 @@ window.SitesUI = (function() {
     if (!configured && about.invite_only) list.appendChild(el('span', {className: 'chip warn', text: 'Invite only'}));
     if (!configured && about.needs_login) list.appendChild(el('span', {className: 'chip warn', text: 'Needs your login'}));
     else if (!configured && about.needs_account) list.appendChild(el('span', {className: 'chip warn', text: 'Needs an account'}));
-    if (!configured && about.needs_flaresolverr) list.appendChild(el('span', {className: 'chip warn', text: 'Needs the embedded browser'}));
     (extra || []).forEach(function(text) { list.appendChild(el('span', {className: 'chip', text: text})); });
     return list;
   }
@@ -425,7 +424,7 @@ window.SitesUI = (function() {
 
   // --- site detail ----------------------------------------------------------
   const DAY_LABELS = {ok: 'Fine', timeout: 'Slow', error: 'Failed'};
-  const SERVICES = {'FlareSolverr': ['Run the Quasarr Docker image to use the embedded browser', '/help#browser-checks'], 'Radarr': ['Set up Radarr for movies', '/settings/radarr#radarrUrl'],
+  const SERVICES = {'Radarr': ['Set up Radarr for movies', '/settings/radarr#radarrUrl'],
     'Sonarr': ['Set up Sonarr for TV shows', '/settings/sonarr#sonarrUrl'], 'Radarr or Sonarr': ['Set up either Radarr or Sonarr', '/settings/radarr#radarrUrl']};
   // Primary action for a missing service; during onboarding it follows in the next step.
   function serviceFix(name, onboarding, primary) {

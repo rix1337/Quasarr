@@ -747,14 +747,10 @@
             return match;
           }), 'Matching readers');
         }
-        // a browser check in front of the site: load it through the embedded browser and try again
+        // a browser check in front of the site: load it through the built-in browser and try again
         if (data.suggest_flaresolverr && !state.requiresBrowser) {
           state.requiresBrowser = true;
           $('site-next').click();
-          return;
-        }
-        if (!data.success && data.missing_flaresolverr) {
-          note('site-notes', 'error', [uiMessage('This site requires the embedded browser. Run the Quasarr Docker image to use it.')]);
           return;
         }
         if (!data.success) { note('site-notes', 'error', [uiMessage('Could not open the site:'), ' ', uiMessage(data.error)]); return; }
@@ -861,9 +857,6 @@
   };
   function loadFeedDefaults() {
     clear('feed-info');
-    if (state.requiresBrowser) {
-      note('feed-info', 'ok', 'The site shows a browser check before its pages, so Quasarr loads it through the embedded browser.');
-    }
     if (!selectedCategories().length) {
       // A menu link alone is weak evidence. Leave additional categories available
       // for explicit selection when a single verified template covers fewer kinds.

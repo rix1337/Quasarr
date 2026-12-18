@@ -98,7 +98,7 @@ SKIP_SHARE_WARNING = 0.5
 MAX_REDIRECT_LINKS = 10
 # every followed result page costs a request inside the search budget
 MAX_FOLLOWED_PAGES = 5
-BLOCKED_ERROR = "Security check detected - configure FlareSolverr"
+BLOCKED_ERROR = "Security check detected"
 # the mirror of release pages that the user's own userscript solves
 USERSCRIPT_MIRROR = "userscript"
 _LABEL_SEPARATORS = " \t\r\n:|-\u00a0"

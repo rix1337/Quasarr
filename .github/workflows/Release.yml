@@ -84,55 +84,6 @@ jobs:
           name: wheel
           path: ./dist/*
 
-  build-exe:
-    name: Build Exe (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 3
-    needs: version
-    outputs:
-      cache-hit: ${{ steps.pyinstaller-cache.outputs.cache-hit }}
-    env:
-      BUILD_PATH: "build"
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-suffix: "win-build"
-      - name: Cache PyInstaller Analysis
-        uses: actions/cache@v6
-        id: pyinstaller-cache
-        with:
-          path: |
-            build
-            ~\AppData\Local\pyinstaller
-          key: pyinstaller-analysis-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            pyinstaller-analysis-${{ runner.os }}-
-      - name: Disable Windows Defender
-        shell: powershell
-        run: Set-MpPreference -DisableRealtimeMonitoring $true
-      - name: Install dependencies
-        run: |
-          echo "📥 Installing build dependencies..."
-          uv sync --group build
-      - name: Build exe
-        run: |
-          echo "🪟 Building Windows Binary..."
-          uv run python -c "from PIL import Image; Image.open('Quasarr.png').save('Quasarr.ico')"
-          uv run python quasarr/providers/version.py --create-version-file
-          uv run pyinstaller --collect-data quasarr.web --collect-data quasarr.i18n --collect-submodules quasarr.search.sources --collect-submodules quasarr.downloads.sources --collect-submodules charset_normalizer --onefile -y --version-file "file_version_info.txt" --workpath "build" --distpath "dist" --icon "Quasarr.ico" "Quasarr.py" -n "quasarr-${{ needs.version.outputs.version }}-standalone-win64"
-          echo "✨ Windows binary created."
-      - uses: actions/upload-artifact@v7
-        with:
-          name: exe-amd64
-          path: ./dist/*.exe
-
   build-docker-amd64:
     name: Build Docker (AMD64)
     runs-on: ubuntu-24.04
@@ -268,7 +219,7 @@ jobs:
     name: Create Release
     runs-on: ubuntu-24.04
     timeout-minutes: 1
-    needs: [ version, build-wheel, build-exe, build-docker-amd64, build-docker-arm64 ]
+    needs: [ version, build-wheel, build-docker-amd64, build-docker-arm64 ]
     permissions:
       contents: write
     outputs:
@@ -281,10 +232,6 @@ jobs:
         with:
           name: wheel
           path: ./wheel
-      - uses: actions/download-artifact@v8
-        with:
-          name: exe-amd64
-          path: ./exe-amd64
       - name: Install uv
         uses: astral-sh/setup-uv@v10.3.0
         with:
@@ -331,7 +278,7 @@ jobs:
       - name: Create Release
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "./wheel/*.whl,./exe-amd64/*.exe"
+          artifacts: "./wheel/*.whl"
           artifactErrorsFailBuild: true
           bodyFile: "release_body.md"
           tag: v.${{ needs.version.outputs.version }}
@@ -365,7 +312,7 @@ jobs:
     name: 📈 Build Report
     runs-on: ubuntu-24.04
     timeout-minutes: 1
-    needs: [ version, build-wheel, build-exe, build-docker-amd64, build-docker-arm64, release ]
+    needs: [ version, build-wheel, build-docker-amd64, build-docker-arm64, release ]
     if: always()
     steps:
       - name: Generate Job Summary
@@ -374,12 +321,6 @@ jobs:
           echo "| Artifact | Status |" >> $GITHUB_STEP_SUMMARY
           echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
           echo "| **Python Wheel** | ${{ needs.build-wheel.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Windows Standalone** | ${{ needs.build-exe.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **Docker AMD64** | ${{ needs.build-docker-amd64.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **Docker ARM64** | ${{ needs.build-docker-arm64.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **GitHub Release** | ${{ needs.release.result == 'success' && '🚀 Published' || '⚠️ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          
-          echo "### ⚡ Cache Performance" >> $GITHUB_STEP_SUMMARY
-          # This assumes you use the default GITHUB_TOKEN permissions to read cache API if you wanted complex stats, 
-          # but for simplicity we report on the PyInstaller cache key match.
-          echo "* **PyInstaller Cache:** ${{ needs.build-exe.outputs.cache-hit == 'true' && 'Hit (Fast 🚀)' || 'Miss (Full Build 🐢)' }}" >> $GITHUB_STEP_SUMMARY
