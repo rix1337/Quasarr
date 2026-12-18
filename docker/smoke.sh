@@ -2,7 +2,7 @@
 set -eu
 
 image=${1:?Pass a combined image tag}
-container=$(docker run --network none -e INTERNAL_ADDRESS=http://127.0.0.1:8080 -d "$image")
+container=$(docker run --network none -e LOG_COLOR=0 -e INTERNAL_ADDRESS=http://127.0.0.1:8080 -d "$image")
 cleanup() {
     docker rm -fv "$container" >/dev/null
 }
@@ -30,6 +30,12 @@ assert isinstance(reply.json()[\"sessions\"], list)
         curl -fsS http://127.0.0.1:8080/ >/dev/null
         ! curl -sS --max-time 1 http://127.0.0.1:8191/health
     ' >/dev/null 2>&1; then
+        logs=$(docker logs "$container" 2>&1)
+        printf '%s\n' "$logs" | grep -Eq ' INFO 🖥 {6}Running$'
+        if printf '%s\n' "$logs" | grep -Eq 'Browser ready:|browser\.sock|===== Quasarr .* Log ====='; then
+            echo "Found obsolete browser startup output" >&2
+            exit 1
+        fi
         exit 0
     fi
     if [ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]; then

@@ -70,7 +70,7 @@ class SimplexReleaseNotificationTests(unittest.TestCase):
         request = send.call_args.args[0]
         return request, json.loads(request.data.decode("utf-8"))
 
-    def test_stable_message_uses_release_link_latest_and_upgrade(self):
+    def test_stable_message_uses_release_link_and_latest_image(self):
         code, output, _run, send = self.run_script()
 
         self.assertEqual(0, code)
@@ -85,7 +85,7 @@ class SimplexReleaseNotificationTests(unittest.TestCase):
         self.assertIn("🚀 Quasarr stable released", body["text"])
         self.assertIn("https://releases.invalid/example", body["text"])
         self.assertIn("docker pull ghcr.io/owner/quasarr:latest", body["text"])
-        self.assertIn("uv tool upgrade quasarr", body["text"])
+        self.assertNotIn("Python:", body["text"])
         self.assertNotIn("ignored-stable-commit", body["text"])
         self.assertLessEqual(len(request.get_header("Idempotency-key")), 256)
 
@@ -138,7 +138,7 @@ class SimplexReleaseNotificationTests(unittest.TestCase):
                 _request, body = self.request_body(send)
                 self.assertEqual(baseline_body, body)
 
-    def test_beta_message_uses_beta_image_download_instruction_and_commit(self):
+    def test_beta_message_uses_beta_image_and_commit(self):
         code, _output, _run, send = self.run_script(
             env={"RELEASE_TAG": "beta", "RELEASE_COMMIT": "abcdef1234567890"}
         )
@@ -147,7 +147,7 @@ class SimplexReleaseNotificationTests(unittest.TestCase):
         _request, body = self.request_body(send)
         self.assertIn("🚀 Quasarr 1.2.3 beta available", body["text"])
         self.assertIn("docker pull ghcr.io/owner/quasarr:beta", body["text"])
-        self.assertIn("Download from release page above.", body["text"])
+        self.assertNotIn("Python:", body["text"])
         self.assertIn("Commit:\nabcdef1", body["text"])
 
     def test_pending_response_reports_pending_after_valid_response(self):

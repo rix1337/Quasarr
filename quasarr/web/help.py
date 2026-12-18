@@ -67,10 +67,18 @@ def render_help():
 
   <h4 data-ui>Address rules</h4>
   <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
+  <h3 data-ui>Community resources</h3>
+  <p data-ui>These resources are independent and are not affiliated with Quasarr.</p>
+  <ul>
+    <li><a href="https://quasarr-hostnames.pages.dev" target="_blank" rel="noopener noreferrer" data-ui>Community hostname guide</a></li>
+    <li><a href="https://pastebin.com/search?q=hostnames+quasarr" target="_blank" rel="noopener noreferrer" data-ui>Pastebin search</a> <span data-ui>(login required)</span></li>
+  </ul>
+
   <p id="browser-checks" data-ui>The Quasarr Docker image includes a browser for sites that show a browser check. Native installs can use sites that work without the browser.</p>
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
-  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to automatic CAPTCHA solving.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
+  <h4 data-ui>Automatic CAPTCHA solving</h4>
+  <p data-ui>Monthly sponsors and contributors can enable automatic CAPTCHA solving in Settings.</p>
   <p data-ui>Contributors get 365 days of access from their latest contribution merged into Quasarr’s main branch.</p>
   <p data-ui>GitHub sign-in and automatic CAPTCHA solving need the official Quasarr Docker image.</p>
   <ol>
@@ -78,7 +86,9 @@ def render_help():
     <li data-ui>Enter the displayed code on GitHub and approve access. Quasarr detects the approval and saves your token in encrypted settings.</li>
     <li data-ui>If you use 2Captcha, save its API key on the same page.</li>
   </ol>
-  <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
+  <h4 data-ui>Manual CAPTCHA solving with Tampermonkey</h4>
+  <p data-ui>Open the CAPTCHA link from the console or a notification and solve it in your browser.</p>
+  <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript. The CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
   <h3 id="jdownloader" data-ui>JDownloader</h3>
@@ -183,17 +193,6 @@ def render_help():
     </tbody>
   </table>
   <p data-ui><span data-ui>Keep</span> <code translate="no">/config</code> <span data-ui>on persistent storage. It holds your settings, including your own sites.</span></p>
-
-  <h3 data-ui>Manual setup</h3>
-  <blockquote>
-    <p data-ui>Only use this if you can't run the Docker image.</p>
-    <p data-ui><span aria-hidden="true">⚠️</span> <span data-ui>Requires Python 3.12 or later and</span> <a href="https://docs.astral.sh/uv/#installation" target="_blank" rel="noopener noreferrer" translate="no">uv</a>.</p>
-  </blockquote>
-  <pre translate="no"><code>uv tool install quasarr</code></pre>
-  <pre translate="no"><code>export INTERNAL_ADDRESS=http://192.168.0.1:8080
-export EXTERNAL_ADDRESS=https://foo.bar/
-quasarr</code></pre>
-  <p data-ui><code translate="no">EXTERNAL_ADDRESS</code> <span data-ui>works as described for Docker.</span></p>
 
   <h3 data-ui>Notifications</h3>
   <p data-ui><span data-ui>Quasarr notifies you through Discord, Telegram or Pushover. Configure them under</span> <strong data-ui>Settings → Notifications</strong><span data-ui>: set provider credentials and choose which notifications each provider gets.</span> <em data-ui>Silent</em> <span data-ui>notifications play no sound.</span></p>

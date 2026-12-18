@@ -265,8 +265,6 @@ jobs:
         run: |
           echo "### Docker:" > release_body.md
           echo "\`docker pull ${{ env.GHCR_ENDPOINT }}:latest\`" >> release_body.md
-          echo "### Python:" >> release_body.md
-          echo "\`uv tool upgrade quasarr\`" >> release_body.md
           if [ -f pr_body.txt ]; then
             echo "" >> release_body.md
             cat pr_body.txt >> release_body.md
