@@ -3,7 +3,7 @@
 # Project by https://github.com/rix1337
 
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -29,6 +29,22 @@ from quasarr.providers.log import (
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.categories import get_search_category_sources
+
+# Share workers across requests so excess searches wait for an available worker.
+_search_pool = ThreadPoolExecutor(max_workers=64)
+
+
+def _run_source_search(func, future, cache_meta):
+    if not future.set_running_or_notify_cancel():
+        return
+    try:
+        result = func()
+        if cache_meta:
+            key, ttl = cache_meta
+            search_cache.set(key, result, ttl=ttl)
+        future.set_result(result)
+    except BaseException as error:
+        future.set_exception(error)
 
 
 def get_search_results(
@@ -456,118 +472,121 @@ class SearchExecutor:
         bar_str = ""  # Initialize to prevent UnboundLocalError on full cache
 
         deadline = self.deadline
-        # One worker per source: the default pool is sized from the CPU count, so
-        # on a small host the last sources would queue behind the first ones and
-        # burn the deadline without ever having started.
-        # Not a context manager on purpose: its __exit__ joins every worker, which
-        # would re-introduce the very wait the deadline exists to prevent.
-        executor = ThreadPoolExecutor(max_workers=max(1, len(self.searches)))
-        try:
-            current_index = 0
-            pending_futures = []
-            skipped_badges = []
+        current_index = 0
+        pending_futures = []
+        skipped_badges = []
 
-            for key, func, use_cache, ttl, source_name in self.searches:
-                cached_result = None
-                exp = 0
+        for key, func, use_cache, ttl, source_name in self.searches:
+            cached_result = None
+            exp = 0
 
-                if use_cache:
-                    # Get both result and expiry
-                    cached_result, exp = search_cache.get(key)
+            if use_cache:
+                # Get both result and expiry
+                cached_result, exp = search_cache.get(key)
 
-                if cached_result is not None:
-                    get_source_logger(source_name).debug(
-                        translate("Using cached result with cache_key '{key}'", key=key)
+            if cached_result is not None:
+                get_source_logger(source_name).debug(
+                    translate("Using cached result with cache_key '{key}'", key=key)
+                )
+                results.extend(cached_result)
+
+                # Calculate TTL for this cached item
+                ttl_left = exp - time.time()
+                if ttl_left < min_ttl:
+                    min_ttl = ttl_left
+            else:
+                all_cached = False
+                if time.time() >= deadline:
+                    # Nothing left to spend. Starting the work anyway would
+                    # only detach a worker whose result this response can no
+                    # longer use, and hit the source a second time for it.
+                    skipped_badges.append(
+                        f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
                     )
-                    results.extend(cached_result)
+                    get_source_logger(source_name).warn(
+                        translate("Not started, this request is already out of time")
+                    )
+                    continue
 
-                    # Calculate TTL for this cached item
-                    ttl_left = exp - time.time()
-                    if ttl_left < min_ttl:
-                        min_ttl = ttl_left
-                else:
-                    all_cached = False
-                    if time.time() >= deadline:
-                        # Nothing left to spend. Starting the work anyway would
-                        # only detach a worker whose result this response can no
-                        # longer use, and hit the source a second time for it.
+                future = Future()
+                cache_meta = (key, ttl) if use_cache else None
+                try:
+                    _search_pool.submit(_run_source_search, func, future, cache_meta)
+                except RuntimeError as error:
+                    # submit can enqueue the callable before starting a worker.
+                    if future.cancel():
                         skipped_badges.append(
-                            f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
-                        )
-                        get_source_logger(source_name).warn(
-                            translate(
-                                "Not started, this request is already out of time"
-                            )
-                        )
-                        continue
-
-                    future = executor.submit(func)
-                    cache_meta = (key, ttl) if use_cache else None
-                    future_to_meta[future] = (current_index, cache_meta, source_name)
-                    pending_futures.append(future)
-                    current_index += 1
-
-            results_badges = [""] * len(pending_futures)
-            if pending_futures:
-                collected = set()
-
-                def collect(future):
-                    collected.add(future)
-                    index, cache_meta, source_name = future_to_meta[future]
-                    try:
-                        res = future.result()
-                        if res and len(res) > 0:
-                            badge = f"<bg green><black>{source_name.upper()}</black></bg green>"
-                        else:
-                            get_source_logger(source_name).debug(
-                                translate("❌ No results returned")
-                            )
-                            badge = f"<bg black><white>{source_name.upper()}</white></bg black>"
-
-                        results_badges[index] = badge
-                        results.extend(res)
-                        if cache_meta:
-                            cache_key, cache_ttl = cache_meta
-                            search_cache.set(cache_key, res, ttl=cache_ttl)
-                    except Exception as e:
-                        results_badges[index] = (
                             f"<bg red><white>{source_name.upper()}</white></bg red>"
                         )
                         get_source_logger(source_name).warn(
-                            translate("Search error: {e}", e=e)
+                            translate("Search error: {e}", e=error)
                         )
+                        continue
 
+                future_to_meta[future] = (current_index, source_name)
+                pending_futures.append(future)
+                current_index += 1
+
+        results_badges = [""] * len(pending_futures)
+        if pending_futures:
+            collected = set()
+
+            def collect(future):
+                collected.add(future)
+                index, source_name = future_to_meta[future]
                 try:
-                    for future in as_completed(
-                        pending_futures, timeout=max(0.1, deadline - time.time())
-                    ):
+                    res = future.result()
+                    if res and len(res) > 0:
+                        badge = (
+                            f"<bg green><black>{source_name.upper()}</black></bg green>"
+                        )
+                    else:
+                        get_source_logger(source_name).debug(
+                            translate("❌ No results returned")
+                        )
+                        badge = (
+                            f"<bg black><white>{source_name.upper()}</white></bg black>"
+                        )
+
+                    results_badges[index] = badge
+                    results.extend(res)
+                except Exception as e:
+                    results_badges[index] = (
+                        f"<bg red><white>{source_name.upper()}</white></bg red>"
+                    )
+                    get_source_logger(source_name).warn(
+                        translate("Search error: {e}", e=e)
+                    )
+
+            try:
+                for future in as_completed(
+                    pending_futures, timeout=max(0.1, deadline - time.time())
+                ):
+                    collect(future)
+            except FutureTimeoutError:
+                # Radarr and Sonarr drop an indexer that outlives their own
+                # request timeout, so answer with whatever is ready instead of
+                # waiting for the straggler.
+                for future in pending_futures:
+                    if future in collected:
+                        continue
+                    if future.done():
                         collect(future)
-                except FutureTimeoutError:
-                    # Radarr and Sonarr drop an indexer that outlives their own
-                    # request timeout, so answer with whatever is ready instead of
-                    # waiting for the straggler.
-                    for future in pending_futures:
-                        if future in collected:
-                            continue
-                        if future.done():
-                            collect(future)
-                            continue
+                        continue
 
-                        index, _, source_name = future_to_meta[future]
-                        results_badges[index] = (
-                            f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
+                    index, source_name = future_to_meta[future]
+                    results_badges[index] = (
+                        f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
+                    )
+                    get_source_logger(source_name).warn(
+                        translate(
+                            "Dropped from this response after {search_fanout_deadline_seconds}s",
+                            search_fanout_deadline_seconds=SEARCH_FANOUT_DEADLINE_SECONDS,
                         )
-                        get_source_logger(source_name).warn(
-                            translate(
-                                "Dropped from this response after {search_fanout_deadline_seconds}s",
-                                search_fanout_deadline_seconds=SEARCH_FANOUT_DEADLINE_SECONDS,
-                            )
-                        )
+                    )
 
-            if results_badges or skipped_badges:
-                bar_str = f" [{' '.join(results_badges + skipped_badges)}]"
-        finally:
-            executor.shutdown(wait=False, cancel_futures=True)
+        if results_badges or skipped_badges:
+            bar_str = f" [{' '.join(results_badges + skipped_badges)}]"
 
         return results, bar_str, all_cached, min_ttl
 

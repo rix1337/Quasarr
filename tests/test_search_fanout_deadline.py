@@ -1,5 +1,6 @@
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -57,6 +58,63 @@ class SearchFanoutDeadlineTests(unittest.TestCase):
         self.assertEqual({"A", "B"}, {r["details"]["title"] for r in results})
         self.assertIn("AA", bar)
         self.assertIn("BB", bar)
+
+    def test_saturated_pool_serves_queued_search(self):
+        release_worker = Event()
+        started = Event()
+
+        def search():
+            started.set()
+            return [{"details": {"title": "Queued.Release"}}]
+
+        executor = SearchExecutor()
+        executor.add(FakeSource("qu", search), (None, 0.0, 2000), {})
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(release_worker.wait, 10)
+            submit = pool.submit
+
+            def submit_queued(*args):
+                future = submit(*args)
+                try:
+                    self.assertFalse(started.is_set())
+                finally:
+                    release_worker.set()
+                return future
+
+            with (
+                patch("quasarr.search._search_pool", pool),
+                patch.object(pool, "submit", side_effect=submit_queued),
+            ):
+                results, _, _, _ = executor.run_all()
+
+        self.assertEqual([{"details": {"title": "Queued.Release"}}], results)
+
+    def test_thread_start_failure_preserves_other_sources(self):
+        def release():
+            return [{"details": {"title": "Fast.Release"}}]
+
+        executor = SearchExecutor()
+        executor.add(FakeSource("fa", release), (None, 0.0, 2000), {})
+        executor.add(FakeSource("sl", release), (None, 0.0, 2000), {})
+
+        from quasarr.search import _search_pool
+
+        submit = _search_pool.submit
+
+        def submit_with_failure(func, *args):
+            if mocked_submit.call_count == 2:
+                raise RuntimeError("can't start new thread")
+            return submit(func, *args)
+
+        with patch.object(
+            _search_pool, "submit", side_effect=submit_with_failure
+        ) as mocked_submit:
+            results, bar, all_cached, _ = executor.run_all()
+
+        self.assertEqual([{"details": {"title": "Fast.Release"}}], results)
+        self.assertIn("<bg red><white>SL", bar)
+        self.assertFalse(all_cached)
 
     def test_a_shared_deadline_is_not_restarted_by_the_next_run(self):
         # A multi-category request runs cache-sharing categories one after
