@@ -8,7 +8,7 @@ from functools import wraps
 
 from bottle import HTTPResponse, abort, request, response
 
-from quasarr.api.config.sponsors import runtime_settings
+from quasarr.api.config.sponsors import runtime_settings, vip_expiry
 from quasarr.constants import PROTECTED_PATTERNS
 from quasarr.downloads import fail, submit_final_download_urls
 from quasarr.downloads.linkcrypters.hide import (
@@ -198,11 +198,12 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                 settings = runtime_settings()
                 if not settings["github_token"] or revision != settings["revision"]:
                     abort(402, "Authorization required")
-                if (
-                    handler.__name__ != "set_sponsor_status_api"
-                    and revision != active_revision
-                ):
-                    abort(402, "Entitlement required")
+                if handler.__name__ != "set_sponsor_status_api":
+                    if revision != active_revision:
+                        abort(402, "Entitlement required")
+                    expiry = vip_expiry(shared_state.values.get("helper_entitlement"))
+                    if expiry and expiry.timestamp() <= time.time():
+                        abort(402, "VIP access expired")
             if handler.__name__ == "set_sponsor_status_api":
                 kwargs["revision"] = revision
             return handler(*args, **kwargs)
@@ -684,13 +685,35 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
         try:
             if not local_ipc:
                 payload = json.loads(request.body.read().decode("utf-8"))
-            if payload["activate"]:
+            activate = payload["activate"]
+            entitlement = payload.get("entitlement") if private else None
+            expiry = vip_expiry(entitlement)
+            if (
+                private
+                and isinstance(entitlement, dict)
+                and entitlement.get("kind") == "vip_guest"
+            ):
+                if expiry is None:
+                    abort(400, "Invalid VIP expiration")
+                activate = bool(activate and expiry.timestamp() > time.time())
+                if not activate:
+                    active_revision = None
+                    shared_state.update("helper_entitlement", entitlement)
+                    shared_state.update("helper_active", False)
+                    return "VIP access expired."
+            if activate:
                 if private:
+                    if revision != active_revision:
+                        shared_state.update("helper_entitlement", {})
                     active_revision = revision
+                    if isinstance(entitlement, dict):
+                        shared_state.update("helper_entitlement", entitlement)
                 shared_state.update("helper_active", True)
                 shared_state.update("helper_last_seen", int(time.time()))
                 info(translate("Sponsor status activated successfully"))
                 return "Sponsor status activated successfully!"
-        except:
+        except HTTPResponse:
+            raise
+        except (KeyError, TypeError, ValueError):
             pass
         return abort(500, "Failed")
