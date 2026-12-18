@@ -942,5 +942,7 @@
   "🗑️ Delete All Packages": "🗑️ Supprimer tous les paquets",
   "🗞️ Feeds": "🗞️ Flux",
   "🚪 Exit": "🚪 Quitter",
-  "🧪 Test All Hostnames": "🧪 Tester tous les noms d’hôtes"
+  "🧪 Test All Hostnames": "🧪 Tester tous les noms d’hôtes",
+  "Keeping existing passwordless access. Set USER and PASS to enable login and GitHub settings.": "Accès sans mot de passe conservé. Définissez USER et PASS pour activer la connexion et les paramètres GitHub.",
+  "Quasarr first login | User: {user} | Password: {password}": "Première connexion à Quasarr | Utilisateur: {user} | Mot de passe: {password}"
 }

@@ -8,7 +8,7 @@ from quasarr.web.layout import versioned_static
 def render_login(next_url, error, version, *, generated_password=False):
     error_html = f'<p role="alert"><b>{escape(str(error))}</b></p>' if error else ""
     password_hint = (
-        "<p data-ui>Find the generated password in the Docker config volume.</p>"
+        "<p data-ui>Check the first startup log or the password file in your Docker volume.</p>"
         "<p><code>/config/admin-password</code></p>"
         if generated_password
         else ""

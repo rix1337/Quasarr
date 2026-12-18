@@ -164,7 +164,7 @@ def render_help():
 
   <h3 id="docker" data-ui>Docker</h3>
   <pre translate="no"><code>docker run -d --name quasarr -p 8080:8080 -v quasarr-config:/config ghcr.io/rix1337/quasarr:latest</code></pre>
-  <p data-ui>Open port 8080 and sign in as admin. Read your generated password from the container:</p>
+  <p data-ui>On a new installation, sign in as admin with the password in the first startup log. If the log is gone, read the password file:</p>
   <pre translate="no"><code>docker exec quasarr cat /config/admin-password</code></pre>
   <p data-ui>Enter the address your integrations use to reach Quasarr when setup asks for it.</p>
   <p data-ui>When upgrading, reuse your existing Quasarr config volume to keep the API key, sites and download state. Sign in to GitHub from Quasarr to enable automatic CAPTCHA solving on this installation.</p>
