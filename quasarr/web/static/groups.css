@@ -62,6 +62,12 @@ a.row:hover, .group button.row:hover { background: var(--surface-hover); text-de
 .row-field .row-button { flex: 0 0 auto; }
 .group button.row, .group button.row-button { margin: 0; font: inherit; cursor: pointer; }
 .group button.row { width: 100%; border: 0; border-radius: 0; background: none; color: var(--link-color); font-weight: 620; }
+.github-device-actions { flex-wrap: wrap; }
+.group a.github-device-open { display: inline-flex; align-items: center; min-height: 44px;
+  padding: 0 14px; border-radius: 8px; background: var(--primary); color: white;
+  font-weight: 620; text-decoration: none; }
+.group a.github-device-open:hover { background: #005347; }
+#github-device-code { user-select: all; flex-shrink: 0; }
 .group button.row.row-danger { color: var(--error-color); }
 .group button.row:disabled { opacity: .5; cursor: not-allowed; }
 .group button.row-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--btn-subtle-border); border-radius: 8px;

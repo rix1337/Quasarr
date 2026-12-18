@@ -257,6 +257,97 @@ class SettingsLiveTests(unittest.TestCase):
         crumb.click()
         expect(self.page).to_have_url(f"{self.base}/")
 
+    def test_github_account_is_a_connection_at_mobile_width(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.enterContext(
+            patch("quasarr.api.config.sponsors.settings_available", return_value=True)
+        )
+        Config("SponsorsHelper").save("github_token", "synthetic-github-token")
+        self.values.update(helper_active=True, helper_last_seen=time.time())
+        self.open("/settings")
+        link = self.page.locator("#card-jdownloader + #card-github")
+        expect(link.locator(".status-light")).to_have_class("status-light ok")
+        link.click()
+        expect(self.page.locator(".settings-page .page-title")).to_have_text(
+            "GitHub account"
+        )
+        expect(self.page.locator(".page-status")).to_contain_text("Active")
+        expect(self.page.get_by_role("button", name="Sign in to GitHub")).to_have_count(
+            0
+        )
+        key_link = self.page.get_by_role("link", name="Get a 2Captcha key")
+        expect(key_link).to_be_visible()
+        expect(key_link).to_have_attribute("href", "https://2captcha.com/")
+        expect(self.page.get_by_text("DeathByCaptcha")).to_have_count(0)
+        self.page.locator(".crumb-up").click()
+        expect(self.page).to_have_url(f"{self.base}/settings")
+
+    def test_twocaptcha_link_opens_even_with_popups_blocked(self):
+        self.enterContext(
+            patch("quasarr.api.config.sponsors.settings_available", return_value=True)
+        )
+        self.page.context.route(
+            "https://2captcha.com/**", lambda route: route.fulfill(body="Test 2Captcha")
+        )
+        self.open("/settings/github")
+        key_link = self.page.get_by_role("link", name="Get a 2Captcha key")
+        with self.page.expect_popup() as popup:
+            key_link.click()
+        destination = "https://2captcha.com/?from=27506687"
+        expect(popup.value).to_have_url(destination)
+        popup.value.close()
+
+        self.page.evaluate("window.open = () => null")
+        key_link.click()
+        expect(self.page).to_have_url(destination)
+
+    def test_github_device_actions_copy_code_and_open_github_in_the_same_tab(self):
+        self.enterContext(
+            patch("quasarr.api.config.sponsors.settings_available", return_value=True)
+        )
+        self.enterContext(
+            patch(
+                "quasarr.api.config.sponsors.DeviceFlow._post",
+                return_value={
+                    "device_code": "synthetic-device",
+                    "user_code": "DEMO-1234",
+                    "interval": 5,
+                    "expires_in": 900,
+                },
+            )
+        )
+        self.page.context.route(
+            "https://github.com/login/device",
+            lambda route: route.fulfill(body="Test GitHub sign-in"),
+        )
+        self.open("/settings/github")
+        self.page.get_by_role("button", name="Sign in to GitHub").click()
+        expect(self.page.locator("#github-device-code")).to_have_text("DEMO-1234")
+        self.page.evaluate("""() => {
+            navigator.clipboard.writeText = async code => { window.copiedCode = code; };
+        }""")
+        self.page.get_by_role("button", name="Copy code").click()
+        expect(self.page.locator("#github-copy-status")).to_have_text("Copied!")
+        self.assertEqual(self.page.evaluate("window.copiedCode"), "DEMO-1234")
+        expect(self.page).to_have_url(f"{self.base}/settings/github")
+
+        link = self.page.get_by_role("link", name="Open GitHub")
+        self.assertIsNone(link.get_attribute("target"))
+        link.click()
+        expect(self.page).to_have_url("https://github.com/login/device")
+        self.page.go_back()
+        expect(self.page.locator("#github-device-code")).to_have_text("DEMO-1234")
+
+    def test_back_traverses_two_settings_pages_without_revisiting_them(self):
+        self.open("/settings")
+        self.page.locator("#card-jdownloader").click()
+        self.page.locator('a[href="/settings/radarr"]').click()
+        expect(self.page).to_have_url(f"{self.base}/settings/radarr")
+        self.page.locator(".crumb-up").click()
+        expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
+        self.page.locator(".crumb-up").click()
+        expect(self.page).to_have_url(f"{self.base}/settings")
+
     def test_the_quasarr_tile_says_when_it_started_and_the_docs_are_a_row(self):
         self.values["started_at"] = time.time() - 3 * 3600
         self.open("/")

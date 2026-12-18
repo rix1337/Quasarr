@@ -5,10 +5,11 @@ import json
 import os
 import threading
 import time
+from datetime import UTC, datetime
 from html import escape
 
 import requests
-from bottle import abort, request, response
+from bottle import abort, redirect, request, response
 
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
@@ -19,10 +20,11 @@ from quasarr.providers.auth import (
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.providers.version import get_client_user_agent
 from quasarr.storage.config import Config
+from quasarr.web.settings import _action, _field, group, light, message
 
 CLIENT_ID = "Ov23liHMH9Bg5O7qBN9f"
 DEVICE_URL = "https://github.com/login/device"
-PROVIDERS = {"twocaptcha": "2Captcha", "deathbycaptcha": "DeathByCaptcha"}
+PROVIDERS = ("twocaptcha", "deathbycaptcha")
 
 
 class DeviceFlow:
@@ -76,6 +78,7 @@ class DeviceFlow:
         if isinstance(token, str) and token:
             Config("SponsorsHelper").save("github_token", token)
             shared_state.update("helper_active", False)
+            shared_state.update("helper_entitlement", {})
             self.pending = None
             return "GitHub connected."
         if payload.get("error") == "slow_down":
@@ -100,6 +103,54 @@ def settings_available():
     return bool(os.environ.get("QUASARR_HELPER_SOCKET")) and is_auth_enabled()
 
 
+def vip_expiry(entitlement):
+    if not isinstance(entitlement, dict) or entitlement.get("kind") != "vip_guest":
+        return None
+    timestamp = entitlement.get("expires_at")
+    if type(timestamp) not in (int, float):
+        return None
+    try:
+        return datetime.fromtimestamp(timestamp, UTC)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def github_status(config=None):
+    if config is None:
+        config = Config("SponsorsHelper")
+    if not config.get("github_token"):
+        return "none", "Disconnected", None
+    entitlement = shared_state.values.get("helper_entitlement", {})
+    expiry = vip_expiry(entitlement)
+    if expiry and expiry.timestamp() <= time.time():
+        return (
+            "warn",
+            "VIP access expired on {date}",
+            {"date": expiry.date().isoformat()},
+        )
+    active = shared_state.values.get("helper_active") and (
+        time.time() - shared_state.values.get("helper_last_seen", 0) < 60
+    )
+    if not active:
+        return "warn", "Connected", None
+
+    if expiry:
+        return "ok", "VIP access until {date}", {"date": expiry.date().isoformat()}
+    kind = entitlement.get("kind")
+    if kind == "owner":
+        return "ok", "Owner", None
+    if kind == "guest":
+        return "ok", "VIP access", None
+    days = entitlement.get("days_left")
+    if kind == "contributor" and type(days) is int and days > 0:
+        if days == 1:
+            return "ok", "Contributor · 1 day left", None
+        return "ok", "Contributor · {days} days left", {"days": days}
+    if kind == "monthly_sponsor":
+        return "ok", "Active monthly sponsor", None
+    return "ok", "Active", None
+
+
 def setup_sponsors_settings(app):
     flow = DeviceFlow()
 
@@ -107,20 +158,23 @@ def setup_sponsors_settings(app):
         if not settings_available():
             abort(404)
         response.set_header("Cache-Control", "no-store")
+        response.set_header("Referrer-Policy", "no-referrer")
         config = Config("SponsorsHelper")
         notice = ""
         with flow.lock:
             try:
                 if action == "connect":
-                    notice = flow.start()
+                    flow.start()
+                    redirect("/settings/github", 303)
                 elif action == "check":
                     notice = flow.poll()
                 elif action == "disconnect":
                     flow.pending = None
                     config.delete("github_token")
                     shared_state.update("helper_active", False)
+                    shared_state.update("helper_entitlement", {})
                     notice = "GitHub disconnected."
-                elif action in PROVIDERS:
+                elif action == "twocaptcha":
                     if request.forms.get("clear"):
                         config.delete(action)
                     else:
@@ -132,57 +186,94 @@ def setup_sponsors_settings(app):
             except (requests.RequestException, ValueError, TypeError, KeyError):
                 notice = "GitHub authorization request failed. Try again."
             code = escape(flow.pending["code"]) if flow.pending else ""
+            if code and not notice:
+                notice = "Waiting for GitHub authorization."
 
         token = browser_action_token()
 
-        def form(action, fields, label):
-            return f"""<form method="post">
+        def form(rows, title, foot="", action=""):
+            return f"""<form method="post" action="/settings/github" autocomplete="off">
                 <input type="hidden" name="csrf" value="{token}">
-                <input type="hidden" name="action" value="{action}">
-                {fields}<button type="submit" data-ui>{escape(label)}</button>
+                {f'<input type="hidden" name="action" value="{action}">' if action else ""}
+                {group(rows, title, foot=foot)}
             </form>"""
 
-        connected = bool(config.get("github_token"))
-        active = (
-            connected
-            and shared_state.values.get("helper_active")
-            and time.time() - shared_state.values.get("helper_last_seen", 0) < 60
-        )
-        status = "Active" if active else "Connected" if connected else "Disconnected"
-        authorization = (
-            f"<p><span data-ui>Enter this code on GitHub</span> "
-            f'<strong>{code}</strong> · <a href="{DEVICE_URL}" '
-            'target="_blank" rel="noopener noreferrer">GitHub</a></p>'
-            + form("check", "", "Check authorization")
-            if code
-            else form("connect", "", "Sign in to GitHub")
-        )
-        providers = []
-        for key, label in PROVIDERS.items():
-            stored = "Saved" if config.get(key) else "Empty"
-            providers.append(
-                form(
-                    key,
-                    f'<label>{label} (<span data-ui>{escape(stored)}</span>) <input type="password" '
-                    'name="credential" autocomplete="new-password"></label>'
-                    '<label><input type="checkbox" name="clear" value="1"> '
-                    "<span data-ui>Remove</span></label>",
-                    "Save",
+        def submit(action, label, *, danger=False):
+            return _action(
+                f"github-{action}",
+                message(label),
+                danger=danger,
+                submit=True,
+                attributes=f' name="action" value="{action}"',
+            )
+
+        state, status, status_values = github_status(config)
+        connected = state != "none"
+        actions = []
+        if code:
+            actions.extend(
+                [
+                    f'<div class="row"><span class="row-label" '
+                    f"data-ui>Enter this code on GitHub</span>"
+                    f'<code id="github-device-code">{code}</code></div>',
+                    f'<div class="row github-device-actions">'
+                    f'<button type="button" class="row-button" id="github-device-copy">{message("Copy code")}</button>'
+                    f'<a class="row-button github-device-open" href="{DEVICE_URL}">{message("Open GitHub")}</a>'
+                    "</div>",
+                    submit("check", "Check authorization"),
+                ]
+            )
+        elif not connected:
+            actions.append(submit("connect", "Sign in to GitHub"))
+        if connected or code:
+            actions.append(submit("disconnect", "Disconnect GitHub", danger=True))
+
+        stored = "Saved" if config.get("twocaptcha") else "Empty"
+        provider_rows = [
+            _field(
+                "github-twocaptcha-key",
+                message("API Key"),
+                kind="password",
+                extra=' name="credential" autocomplete="new-password"',
+            ),
+            _action("github-twocaptcha", message("Save"), submit=True),
+        ]
+        if stored == "Saved":
+            provider_rows.append(
+                _action(
+                    "github-clear-twocaptcha",
+                    message("Remove"),
+                    danger=True,
+                    submit=True,
+                    attributes=' name="clear" value="1"',
                 )
             )
+        provider = form(
+            provider_rows,
+            "2Captcha",
+            f'{message(stored)} · <a id="twocaptcha-key-link" href="https://2captcha.com/" rel="sponsored noopener noreferrer" '
+            f'target="_blank">{message("Get a 2Captcha key")}</a>',
+            action="twocaptcha",
+        )
         return render_centered_html(f"""
-            <script defer src="/static/github-account.js"></script>
-            <p><a href="/settings" data-ui>Settings</a></p>
-            <section id="github-account">
-            <h2 data-ui>GitHub account</h2>
-            <p>GitHub · <span data-ui>{escape(status)}</span></p>
-            <p role="status" data-ui>{escape(notice)}</p>
-            {authorization}
-            {form("disconnect", "", "Disconnect GitHub") if connected or code else ""}
-            <h3 data-ui>Optional provider credentials</h3>
-            {"".join(providers)}
-            </section>
-        """)
+<link rel="stylesheet" href="/static/dashboard.css">
+<script defer src="/static/github-account.js"></script>
+<div class="dash groups settings-page">
+    <nav class="crumbs" aria-label="Settings">
+        <a href="/settings" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Settings</span></a>
+    </nav>
+    <div id="github-account">
+        <header class="page-head">
+            <h2 class="page-title" data-ui>GitHub account</h2>
+            <p class="page-status">{light(state)}{message(status, status_values)}</p>
+        </header>
+        <p class="group-note" role="status" data-ui>{escape(notice)}</p>
+        <p class="group-note" id="github-copy-status" role="status"></p>
+        {form(actions, "Account", foot=message("Quasarr checks your GitHub account for sponsor or contributor access to automatic CAPTCHA solving."))}
+    </div>
+    {provider}
+</div>
+""")
 
     @app.get("/settings/github")
     def show():
