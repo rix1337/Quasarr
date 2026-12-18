@@ -3,7 +3,10 @@
 # Project by https://github.com/rix1337
 
 
-from bottle import Bottle, redirect
+import os
+import threading
+
+from bottle import Bottle, HTTPResponse, redirect
 
 from quasarr.api.arr import setup_arr_routes
 from quasarr.api.captcha import setup_captcha_routes
@@ -25,7 +28,47 @@ from quasarr.web.actions import confirm_action
 def get_api(shared_state_dict, shared_state_lock):
     shared_state.set_state(shared_state_dict, shared_state_lock)
 
-    web_server.serve_app(create_app())
+    app = create_app()
+    socket_path = os.environ.get("QUASARR_HELPER_SOCKET")
+    if socket_path:
+        from quasarr_local_ipc import serve
+
+        threading.Thread(
+            target=serve,
+            args=(socket_path, create_helper_dispatch()),
+            name="quasarr-helper",
+            daemon=True,
+        ).start()
+    web_server.serve_app(app)
+
+
+def create_helper_dispatch():
+    # Reuse route matching and callbacks without a WSGI server or request context.
+    helper = Bottle()
+    setup_companion_routes(helper, private=True, local_ipc=True)
+
+    def dispatch(message):
+        method = message.get("method")
+        path = message.get("path")
+        if not isinstance(method, str) or not isinstance(path, str):
+            return 400, {"error": "Invalid helper operation"}
+        try:
+            route, arguments = helper.router.match(
+                {"REQUEST_METHOD": method.upper(), "PATH_INFO": path}
+            )
+            if route.callback.__name__ != "runtime_api":
+                arguments["revision"] = message.get("revision")
+            if method in {"post", "put", "delete"}:
+                arguments["payload"] = message.get("payload")
+            result = route.callback(**arguments)
+        except HTTPResponse as exc:
+            return exc.status_code, exc.body
+        if isinstance(result, tuple):
+            body, status = result
+            return status, body
+        return 200, result
+
+    return dispatch
 
 
 def create_app():
@@ -40,7 +83,6 @@ def create_app():
     setup_captcha_routes(app)
     setup_config(app, shared_state)
     setup_statistics(app, shared_state)
-    setup_companion_routes(app)
     setup_packages_routes(app)
     app.get("/", name="index", callback=overview)
 
@@ -63,7 +105,7 @@ def create_app():
 
     audit_route_auth_modes(
         app,
-        api_key_prefixes=("/api", "/download/", "/sponsors_helper/api/"),
+        api_key_prefixes=("/api", "/download/"),
     )
 
     return app

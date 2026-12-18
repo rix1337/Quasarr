@@ -18,7 +18,6 @@ def render_help():
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: My JDownloader login, then at least one site.</li>
     <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
-    <li data-ui><span data-ui>Optional: set up</span> <a href="https://github.com/rix1337/QuasarrCompanion" target="_blank" rel="noopener noreferrer" translate="no">QuasarrCompanion</a> <span data-ui>for sites that show a browser check.</span></li>
   </ol>
 
   <blockquote>
@@ -27,7 +26,7 @@ def render_help():
   </blockquote>
 
   <blockquote>
-    <p data-ui><strong data-ui>Authentication</strong> <span data-ui>is optional but strongly recommended.</span></p>
+    <p data-ui><strong data-ui>Authentication</strong> <span data-ui>is enabled automatically in Docker.</span></p>
     <ul>
       <li data-ui>🔐 <span data-ui>Set</span> <code translate="no">USER</code> <span data-ui>and</span> <code translate="no">PASS</code> <span data-ui>to enable form-based login (30-day session).</span></li>
       <li data-ui>🔑 <span data-ui>Set</span> <code translate="no">AUTH=basic</code> <span data-ui>to use HTTP Basic Authentication instead.</span></li>
@@ -68,11 +67,16 @@ def render_help():
 
   <h4 data-ui>Address rules</h4>
   <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
-  <p data-ui>Sites behind a browser check are loaded through QuasarrCompanion when it is set up. Quasarr passes the check once per site and reuses it, so QuasarrCompanion only steps in again when the check expires.</p>
+  <p id="browser-checks" data-ui>The Quasarr Docker image includes a browser for sites that show a browser check. Native installs can use sites that work without the browser.</p>
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>
-  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#quasarrcompanion" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to QuasarrCompanion to do so automatically.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
-  <p data-ui>You get 365 days of QuasarrCompanion access from your latest contribution merged into Quasarr’s main branch.</p>
+  <p data-ui><span data-ui>Quasarr includes a way to quickly decrypt protected links.</span> <a href="https://github.com/rix1337/Quasarr?tab=readme-ov-file#automated-captcha-solving" target="_blank" rel="noopener noreferrer" data-ui>Active monthly sponsors get access to automatic CAPTCHA solving.</a> <span data-ui>Otherwise, follow the link from the console output or a notification and solve the CAPTCHA in your browser.</span></p>
+  <p data-ui>Contributors get 365 days of access from their latest contribution merged into Quasarr’s main branch.</p>
+  <ol>
+    <li><a href="/settings/github" data-ui>Open GitHub account settings</a> <span data-ui>and select Sign in to GitHub.</span></li>
+    <li data-ui>Enter the displayed code on GitHub and approve access. Quasarr detects the approval and saves your token in encrypted settings.</li>
+    <li data-ui>If you use 2Captcha or DeathByCaptcha, save your provider credentials on the same page.</li>
+  </ol>
   <p data-ui><span data-ui>This needs</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript; the CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
@@ -159,26 +163,19 @@ def render_help():
   </details>
 
   <h3 id="docker" data-ui>Docker</h3>
-  <p data-ui>Run the latest image with all optional variables set.</p>
-  <pre translate="no"><code>docker run -d \
-  --name="Quasarr" \
-  -p port:8080 \
-  -v /path/to/config/:/config:rw \
-  -e INTERNAL_ADDRESS=http://192.168.0.1:8080 \
-  -e EXTERNAL_ADDRESS=https://foo.bar/ \
-  -e USER=admin \
-  -e PASS=change-me \
-  -e AUTH=form \
-  -e TZ=Europe/Berlin \
-  ghcr.io/rix1337/quasarr:latest</code></pre>
+  <pre translate="no"><code>docker run -d --name quasarr -p 8080:8080 -v quasarr-config:/config ghcr.io/rix1337/quasarr:latest</code></pre>
+  <p data-ui>On a new installation, sign in as admin with the password in the first startup log. If the log is gone, read the password file:</p>
+  <pre translate="no"><code>docker exec quasarr cat /config/admin-password</code></pre>
+  <p data-ui>Enter the address your integrations use to reach Quasarr when setup asks for it.</p>
+  <p data-ui>When upgrading, reuse your existing Quasarr config volume to keep the API key, sites and download state. Sign in to GitHub from Quasarr to enable automatic CAPTCHA solving on this installation.</p>
   <table>
     <thead>
       <tr><th data-ui>Parameter</th><th data-ui>Description</th></tr>
     </thead>
     <tbody>
-      <tr><td data-ui><code translate="no">INTERNAL_ADDRESS</code></td><td data-ui><strong data-ui>Required.</strong> <span data-ui>Internal URL so Radarr/Sonarr/Lidarr/Magazarr can reach Quasarr.</span> <strong data-ui>Include the port.</strong></td></tr>
+      <tr><td data-ui><code translate="no">INTERNAL_ADDRESS</code></td><td data-ui><span data-ui>Overrides the address saved during setup.</span> <strong data-ui>Include the port.</strong></td></tr>
       <tr><td data-ui><code translate="no">EXTERNAL_ADDRESS</code></td><td data-ui>Optional. External URL, for example behind a reverse proxy. Always protect it with authentication.</td></tr>
-      <tr><td data-ui><code translate="no">USER</code> / <code translate="no">PASS</code></td><td data-ui>Optional, but recommended. Username and password for the web UI.</td></tr>
+      <tr><td data-ui><code translate="no">USER</code> / <code translate="no">PASS</code></td><td data-ui>Override the generated login for the web UI.</td></tr>
       <tr><td data-ui><code translate="no">AUTH</code></td><td data-ui><span data-ui>Authentication mode:</span> <code translate="no">form</code> <span data-ui>or</span> <code translate="no">basic</code>.</td></tr>
       <tr><td data-ui><code translate="no">TZ</code></td><td data-ui>Timezone. A wrong value can cause HTTPS/SSL errors.</td></tr>
       <tr><td data-ui><code translate="no">QUASARR_LANGUAGE</code></td><td data-ui><span data-ui>CLI and log language. Defaults to</span> <code translate="no">auto</code><span data-ui>, which uses</span> <code translate="no">TZ</code> <span data-ui>and falls back to English. Set</span> <code translate="no">en</code>, <code translate="no">de</code>, <code translate="no">fr</code> <span data-ui>or</span> <code translate="no">es</code> <span data-ui>to override it.</span></td></tr>
@@ -244,7 +241,7 @@ quasarr</code></pre>
       <li data-ui><span data-ui>Paste the values into</span> <strong data-ui>Pushover → Application API Token</strong> <span data-ui>and</span> <strong data-ui>User or Group Key</strong>. <span data-ui>Both are 30 letters and digits.</span></li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Pushover Test</strong>.</li>
     </ol>
-    <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert. The notice that QuasarrCompanion was switched off uses high priority, so it sounds even during quiet hours.</span></p>
+    <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert.</span></p>
   </details>
 </div>
 """)

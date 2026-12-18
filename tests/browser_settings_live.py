@@ -83,7 +83,6 @@ class SettingsLiveTests(unittest.TestCase):
         self.verified = []
         for target, replacement in (
             ("quasarr.providers.utils.is_flaresolverr_available", lambda *_: True),
-            ("quasarr.storage.setup.browser_check.check_flaresolverr", lambda *_: True),
             ("quasarr.storage.setup.radarr._verify_credentials", self.verify("Radarr")),
             ("quasarr.storage.setup.sonarr._verify_credentials", self.verify("Sonarr")),
         ):
@@ -323,7 +322,7 @@ class SettingsLiveTests(unittest.TestCase):
         )
         expect(self.page.locator("#card-crypters")).to_contain_text("All 4 used")
         expect(self.page.locator("#card-timeouts")).to_contain_text("Normal wait times")
-        expect(self.page.locator("#card-flaresolverr")).to_contain_text("Not needed")
+        expect(self.page.locator("#card-flaresolverr")).to_have_count(0)
         expect(self.page.locator("#card-arr-connection .status-light")).to_have_count(0)
 
     # --- instant save: change, reload, still there ---------------------------------------
@@ -386,30 +385,6 @@ class SettingsLiveTests(unittest.TestCase):
             ("me@example.invalid", "secret", "pc"),
             (config.get("user"), config.get("password"), config.get("device")),
         )
-
-    def test_flaresolverr_connects_and_disconnects_with_undo(self):
-        self.open("/settings/flaresolverr")
-        expect(self.page.locator("#page-status")).to_contain_text("Not needed")
-        self.page.fill("#fsUrl", "http://fs.invalid:8191/v1")
-        self.page.locator("#fsSubmitBtn").click()
-        expect(self.page.locator("#fs-status")).to_have_text("Saved")
-        expect(self.page.locator("#page-status")).to_contain_text("Ready")
-        self.assertEqual("http://fs.invalid:8191/v1", Config("FlareSolverr").get("url"))
-        self.page.locator("#fsClearBtn").click()
-        expect(self.page.locator("#undo-toast")).to_contain_text(
-            "FlareSolverr disconnected"
-        )
-        self.assertEqual("", Config("FlareSolverr").get("url") or "")
-        self.page.locator("#undo-toast button").click()
-        expect(self.page.locator("#fsUrl")).to_have_value("http://fs.invalid:8191/v1")
-        self.assertEqual("http://fs.invalid:8191/v1", Config("FlareSolverr").get("url"))
-
-    def test_flaresolverr_address_is_checked_before_it_is_sent(self):
-        self.open("/settings/flaresolverr")
-        self.page.fill("#fsUrl", "http://fs.invalid:8191")
-        self.page.locator("#fsSubmitBtn").click()
-        expect(self.page.locator("#fs-status")).to_contain_text("must end with /v1")
-        self.assertEqual("", Config("FlareSolverr").get("url") or "")
 
     def test_radarr_and_sonarr_connect_and_disconnect_with_undo(self):
         for name in ("radarr", "sonarr"):
@@ -559,7 +534,6 @@ class SettingsLiveTests(unittest.TestCase):
     def test_old_overview_anchors_lead_to_the_new_pages(self):
         for old, page, field in (
             ("arrDetails", "radarr", "#radarrUrl"),
-            ("fsUrl", "flaresolverr", "#fsUrl"),
             ("jdDetails", "jdownloader", "#jd-user"),
             (
                 "crypterDetails",
@@ -575,8 +549,8 @@ class SettingsLiveTests(unittest.TestCase):
                 expect(self.page.locator(field)).to_be_visible()
 
     def test_a_missing_service_links_straight_to_its_field(self):
-        self.open("/settings/flaresolverr#fsUrl")
-        expect(self.page.locator("#fsUrl")).to_be_focused()
+        self.open("/settings/radarr#radarrUrl")
+        expect(self.page.locator("#radarrUrl")).to_be_focused()
 
     def test_german_is_applied_to_board_pages_and_status_lines(self):
         self.open("/settings")

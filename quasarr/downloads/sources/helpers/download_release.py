@@ -12,7 +12,7 @@ class DownloadRelease(TypedDict, total=False):
     - `links`: list of [url, mirror] or [url, mirror, state_url]
     - `title` / `password` / `imdb_id`: optional source overrides
     - `protected`: source page requires manual decryption
-    - `source_data`: extra package fields for QuasarrCompanion or userscript
+    - `source_data`: extra package fields for SponsorsHelper or userscript
     - `terminal` / `error`: final failure persisted without trying another source
     """
 

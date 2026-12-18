@@ -29,13 +29,13 @@ def render_centered_html(inner_content, footer_content=""):
         except Exception:
             api_key = ""
 
-    # Determine QuasarrCompanion status
+    # Expire stale automation status
     if shared_state.values.get("helper_active", False):
         last_seen = shared_state.values.get("helper_last_seen", 0)
         if time.time() - last_seen > 300:
             warn(
                 translate(
-                    "QuasarrCompanion last seen more than 5 minutes ago. Deactivating..."
+                    "Automatic CAPTCHA solving has been inactive for five minutes."
                 )
             )
             shared_state.update("helper_active", False)

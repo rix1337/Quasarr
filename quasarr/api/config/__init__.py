@@ -15,6 +15,7 @@ from quasarr.api.config.pages import (
     settings_status_api,
     settings_ui,
 )
+from quasarr.api.config.sponsors import setup_sponsors_settings
 from quasarr.i18n import translate
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import info
@@ -28,16 +29,13 @@ from quasarr.storage.categories import (
 )
 from quasarr.storage.setup import (
     check_credentials,
-    delete_skip_flaresolverr_preference,
     get_crypter_settings_data,
-    get_flaresolverr_status_data,
     get_notification_settings_data,
     get_radarr_settings_data,
     get_sonarr_settings_data,
     get_timeout_slow_mode_settings_data,
     import_hostnames_from_url,
     save_crypter_settings,
-    save_flaresolverr_url,
     save_jdownloader_settings,
     save_notification_settings,
     save_radarr_settings,
@@ -71,6 +69,7 @@ def setup_config(app, shared_state):
 
     app.get("/help", callback=lambda: render_help())
     app.get("/settings", callback=settings_ui)
+    setup_sponsors_settings(app)
     app.get("/settings/<slug>", callback=settings_section)
 
     @app.get("/api/settings/status")
@@ -91,24 +90,6 @@ def setup_config(app, shared_state):
     @require_api_key
     def import_hostnames_route():
         return import_hostnames_from_url()
-
-    @app.post("/api/flaresolverr")
-    @require_api_key
-    def set_flaresolverr_url():
-        """Save FlareSolverr URL from web UI."""
-        return save_flaresolverr_url(shared_state)
-
-    @app.get("/api/flaresolverr/status")
-    @require_api_key
-    def get_flaresolverr_status():
-        """Return FlareSolverr configuration status."""
-        return get_flaresolverr_status_data(shared_state)
-
-    @app.delete("/api/skip-flaresolverr")
-    @require_api_key
-    def clear_skip_flaresolverr():
-        """Clear skip FlareSolverr preference."""
-        return delete_skip_flaresolverr_preference()
 
     @app.post("/api/restart")
     @require_api_key

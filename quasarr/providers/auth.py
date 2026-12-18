@@ -10,10 +10,13 @@ import os
 import secrets
 import time
 from functools import wraps
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from bottle import abort, redirect, request, response
 
+from quasarr.i18n import translate
 from quasarr.providers.version import get_version
 from quasarr.storage.config import Config, browser_action_secret
 from quasarr.web.login import render_login
@@ -38,6 +41,47 @@ _AUTH_MODE_API_KEY = "api_key"
 
 # The folder chooser runs before there is a database.
 _BROWSER_ACTION_SECRET = secrets.token_bytes(32)
+
+
+def initialize_container_admin(config_path, *, existing=False):
+    """Keep legacy access and print a new Docker password only on creation."""
+    global _AUTH_USER, _AUTH_PASS, _SECRET_KEY
+    user = os.environ.get("USER") or "admin"
+    password = os.environ.get("PASS")
+    if not password:
+        path = Path(config_path) / "admin-password"
+        if existing and not path.exists():
+            print(
+                translate(
+                    "Keeping existing passwordless access. Set USER and PASS to enable login and GitHub settings."
+                ),
+                flush=True,
+            )
+            return
+        if not path.exists():
+            with NamedTemporaryFile(mode="w", dir=config_path) as candidate:
+                candidate.write(secrets.token_urlsafe(32) + "\n")
+                candidate.flush()
+                try:
+                    os.link(candidate.name, path)
+                    print(
+                        translate(
+                            "Quasarr first login | User: {user} | Password: {password}",
+                            user=user,
+                            password=path.read_text().strip(),
+                        ),
+                        flush=True,
+                    )
+                except FileExistsError:
+                    pass
+        password = path.read_text().strip()
+        if not password:
+            raise RuntimeError(
+                "The admin-password file is empty. Set PASS to restore access."
+            )
+    _AUTH_USER = user
+    _AUTH_PASS = password
+    _SECRET_KEY = hashlib.sha256(password.encode("utf-8")).digest()
 
 
 def initialize_browser_actions():
@@ -214,7 +258,14 @@ def _normalize_next_url(next_url):
 def _render_login_page(error=None):
     """Render login form page using Quasarr styling."""
     next_url = _normalize_next_url(request.query.get("next", "/"))
-    return render_login(next_url, error, get_version())
+    return render_login(
+        next_url,
+        error,
+        get_version(),
+        generated_password=bool(
+            os.environ.get("DOCKER") and not os.environ.get("PASS")
+        ),
+    )
 
 
 def _handle_login_post():
