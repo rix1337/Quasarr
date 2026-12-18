@@ -431,13 +431,26 @@ def run():
             sys.exit(0)
 
 
+BROWSER_STARTUP_WAIT_SECONDS = 30
+
+
+def wait_for_browser_solver(url, timeout=BROWSER_STARTUP_WAIT_SECONDS, interval=1):
+    # The embedded browser starts alongside Quasarr and can take a moment to answer.
+    deadline = time.monotonic() + timeout
+    while not check_browser_solver(shared_state, url):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(interval)
+    return True
+
+
 def browser_solver_checker(shared_state_dict, shared_state_lock):
     try:
         shared_state.set_state(shared_state_dict, shared_state_lock)
         configure_error_log(os.path.dirname(shared_state.values["configfile"]))
 
         url = embedded_solver_url()
-        if url and not check_browser_solver(shared_state, url):
+        if url and not wait_for_browser_solver(url):
             warn(translate("Browser unavailable."))
     except KeyboardInterrupt:
         pass
