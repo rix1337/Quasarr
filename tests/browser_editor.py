@@ -393,7 +393,7 @@ class EditorBrowserTests(unittest.TestCase):
                 "needs_login": False,
                 "needs_account": False,
                 "invite_only": False,
-                "needs_flaresolverr": False,
+                "needs_browser_solver": False,
             }
             for key in ("AB", "CD", "EF")
         ]
@@ -605,7 +605,7 @@ class EditorBrowserTests(unittest.TestCase):
         crumb = self.page.locator(".crumb-up")
         expect(crumb).to_be_visible()
         expect(crumb).to_have_attribute("href", "/sites")
-        expect(self.page.locator("#w-flaresolverr")).to_have_count(0)
+        expect(self.page.locator("#w-browser-solver")).to_have_count(0)
 
     def test_editor_retries_a_browser_check_without_setup_links(self):
         self.pending = 0
@@ -613,12 +613,12 @@ class EditorBrowserTests(unittest.TestCase):
 
         def page(route):
             payload = route.request.post_data_json
-            requests.append(bool(payload.get("flaresolverr")))
+            requests.append(bool(payload.get("browser_solver")))
             route.fulfill(
                 json={
                     "success": False,
                     "error": "Unavailable",
-                    "suggest_flaresolverr": not payload.get("flaresolverr"),
+                    "suggest_browser_solver": not payload.get("browser_solver"),
                 }
             )
 
@@ -629,7 +629,9 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.get_by_text("Unavailable").wait_for()
         self.assertEqual(requests, [False, True])
         self.assertEqual(
-            self.page.locator('#site-notes a[href^="/settings/flaresolverr"]').count(),
+            self.page.locator(
+                '#site-notes a[href^="/settings/browser_solver"]'
+            ).count(),
             0,
         )
         notes = self.page.locator("#site-notes").inner_text()

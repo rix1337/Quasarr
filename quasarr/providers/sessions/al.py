@@ -20,8 +20,8 @@ from quasarr.providers.hostname_issues import (
     mark_hostname_issue,
 )
 from quasarr.providers.log import debug, info, trace
-from quasarr.providers.solver_transport import solver_request
-from quasarr.providers.utils import is_flaresolverr_available, is_site_usable
+from quasarr.providers.solver_transport import embedded_solver_url, solver_request
+from quasarr.providers.utils import is_browser_solver_available, is_site_usable
 from quasarr.providers.version import get_client_user_agent
 
 
@@ -31,8 +31,8 @@ class SkippedSiteError(Exception):
     pass
 
 
-class FlareSolverrNotAvailableError(Exception):
-    """Raised when FlareSolverr is required but not available."""
+class BrowserSolverNotAvailableError(Exception):
+    """Raised when the browser is required but not available."""
 
     pass
 
@@ -41,15 +41,15 @@ hostname = "al"
 
 
 def create_and_persist_session(shared_state):
-    # AL requires FlareSolverr - check availability first
-    if not is_flaresolverr_available(shared_state):
+    # AL requires the browser - check availability first
+    if not is_browser_solver_available(shared_state):
         info(
             translate(
-                "FlareSolverr is not configured, configure FlareSolverr in the web UI to use this site."
+                "The browser is unavailable. Run the official Quasarr Docker image to use this site."
             )
         )
         mark_hostname_issue(
-            hostname, "session", LogMessage("FlareSolverr required but not configured")
+            hostname, "session", LogMessage("Browser required but unavailable")
         )
         return None
 
@@ -59,13 +59,13 @@ def create_and_persist_session(shared_state):
     user = credentials_cfg.get("user")
     pw = credentials_cfg.get("password")
 
-    flaresolverr_url = shared_state.values["config"]("FlareSolverr").get("url")
+    browser_solver_url = embedded_solver_url()
 
     sess = requests.Session()
 
-    # Prime cookies via FlareSolverr
+    # Prime cookies via the browser
     try:
-        debug(translate("Priming session via FlareSolverr..."))
+        debug(translate("Priming session via the browser..."))
         fs_headers = {
             "Content-Type": "application/json",
             "User-Agent": get_client_user_agent(),
@@ -78,40 +78,40 @@ def create_and_persist_session(shared_state):
 
         try:
             fs_resp = solver_request(
-                flaresolverr_url,
+                browser_solver_url,
                 headers=fs_headers,
                 json=fs_payload,
                 timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
             )
             fs_resp.raise_for_status()
         except Timeout as e:
-            info(translate("FlareSolverr request timed out"))
+            info(translate("Browser request timed out"))
             mark_hostname_issue(hostname, "session", e)
             return None
         except RequestException as e:
             # This covers HTTP errors and connection issues *other than* timeout
-            info(translate("FlareSolverr server error: {e}", e=e))
+            info(translate("Browser server error: {e}", e=e))
             mark_hostname_issue(hostname, "session", e)
             return None
 
         fs_json = fs_resp.json()
-        # Check if FlareSolverr actually solved the challenge
+        # Check if the browser actually solved the challenge
         if fs_json.get("status") != "ok" or "solution" not in fs_json:
-            info(translate("FlareSolverr did not return a valid solution"))
+            info(translate("The browser did not return a valid solution"))
             mark_hostname_issue(
                 hostname,
                 "session",
-                SiteUnreachableError("FlareSolverr did not return a valid solution"),
+                SiteUnreachableError("The browser did not return a valid solution"),
             )
             return None
 
         solution = fs_json["solution"]
-        # store FlareSolverr's UA into our requests.Session
+        # store the browser's UA into our requests.Session
         fl_ua = solution.get("userAgent")
         if fl_ua:
             sess.headers.update({"User-Agent": fl_ua})
 
-        # Extract any cookies returned by FlareSolverr and add them into our session
+        # Extract any cookies returned by the browser and add them into our session
         for ck in solution.get("cookies", []):
             name = ck.get("name")
             value = ck.get("value")
@@ -121,7 +121,7 @@ def create_and_persist_session(shared_state):
             sess.cookies.set(name, value, domain=domain, path=path)
 
     except Exception as e:
-        debug(translate("Could not prime session via FlareSolverr: {e}", e=e))
+        debug(translate("Could not prime session via the browser: {e}", e=e))
         mark_hostname_issue(hostname, "session", e)
         return None
 
@@ -163,10 +163,10 @@ def retrieve_and_validate_session(shared_state):
     if not is_site_usable(shared_state, hostname):
         return None
 
-    # AL requires FlareSolverr - check availability
-    if not is_flaresolverr_available(shared_state):
-        info(translate("Requires FlareSolverr which is not configured"))
-        mark_hostname_issue(hostname, "session", LogMessage("FlareSolverr required"))
+    # AL requires the browser - check availability
+    if not is_browser_solver_available(shared_state):
+        info(translate("Browser unavailable"))
+        mark_hostname_issue(hostname, "session", LogMessage("Browser required"))
         return None
 
     db = shared_state.values["database"]("sessions")
@@ -225,9 +225,9 @@ def _persist_session_to_db(shared_state, sess):
     shared_state.values["database"]("sessions").update_store(hostname, session_data)
 
 
-def _load_session_cookies_for_flaresolverr(sess):
+def _load_session_cookies_for_browser_solver(sess):
     """
-    Convert a requests.Session's cookies into FlareSolverr-style list of dicts.
+    Convert a requests.Session's cookies into a browser-style list of dicts.
     """
     cookie_list = []
     for ck in sess.cookies:
@@ -242,7 +242,7 @@ def _load_session_cookies_for_flaresolverr(sess):
     return cookie_list
 
 
-def unwrap_flaresolverr_body(raw_text: str) -> str:
+def unwrap_browser_solver_body(raw_text: str) -> str:
     """
     Use BeautifulSoup to remove any HTML tags and return the raw text.
     If raw_text is:
@@ -258,7 +258,7 @@ def unwrap_flaresolverr_body(raw_text: str) -> str:
     return text
 
 
-def fetch_via_flaresolverr(
+def fetch_via_browser_solver(
     shared_state,
     method: str,
     target_url: str,
@@ -269,26 +269,26 @@ def fetch_via_flaresolverr(
 ):
     """
     Load (or recreate) the requests.Session from DB.
-    Package its cookies into FlareSolverr payload.
-    Ask FlareSolverr to do a request.get or request.post on target_url.
-    Replace the Session's cookies with FlareSolverr's new cookies.
+    Package its cookies into a browser payload.
+    Ask the browser to do a request.get or request.post on target_url.
+    Replace the Session's cookies with the browser's new cookies.
     Re-persist the updated session to the DB.
     Return a dict with "status_code", "headers", "json" (parsed - if available), "text" and "cookies".
 
     - method: "GET" or "POST"
     - post_data: dict of form-fields if method=="POST"
-    - timeout: seconds (FlareSolverr's internal maxTimeout = timeout*1000 ms)
-    - session_id: optional FlareSolverr browser session to reuse for stateful flows
+    - timeout: seconds (the browser's internal maxTimeout = timeout*1000 ms)
+    - session_id: optional browser session to reuse for stateful flows
     - request_headers: optional headers for the browser request
     """
     if timeout is None:
         timeout = SESSION_REQUEST_TIMEOUT_SECONDS
 
-    # Check if FlareSolverr is available
-    if not is_flaresolverr_available(shared_state):
+    # Check if the browser is available
+    if not is_browser_solver_available(shared_state):
         info(
             translate(
-                "Requires FlareSolverr which is not configured. Please configure FlareSolverr in the web UI."
+                "The browser is unavailable. Run the official Quasarr Docker image to use it."
             )
         )
         return {
@@ -297,10 +297,12 @@ def fetch_via_flaresolverr(
             "json": None,
             "text": "",
             "cookies": [],
-            "error": "FlareSolverr is not configured",
+            "error": translate(
+                "The browser is unavailable. Run the official Quasarr Docker image to use this site."
+            ),
         }
 
-    flaresolverr_url = shared_state.values["config"]("FlareSolverr").get("url")
+    browser_solver_url = embedded_solver_url()
 
     sess = retrieve_and_validate_session(shared_state)
     if not sess:
@@ -319,8 +321,8 @@ def fetch_via_flaresolverr(
         "cmd": cmd,
         "url": target_url,
         "maxTimeout": timeout * 1000,
-        # Inject every cookie from our Python session into FlareSolverr
-        "cookies": _load_session_cookies_for_flaresolverr(sess),
+        # Inject every cookie from our Python session into the browser
+        "cookies": _load_session_cookies_for_browser_solver(sess),
     }
     if session_id:
         fs_payload["session"] = session_id
@@ -328,23 +330,28 @@ def fetch_via_flaresolverr(
         fs_payload["headers"] = request_headers
 
     if method.upper() == "POST":
-        # FlareSolverr expects postData as urlencoded string
+        # The browser expects postData as urlencoded string
         encoded = urllib.parse.urlencode(post_data or {})
         fs_payload["postData"] = encoded
 
-    # Send the JSON request to FlareSolverr
+    # Send the JSON request to the browser
     fs_headers = {
         "Content-Type": "application/json",
         "User-Agent": get_client_user_agent(),
     }
     try:
         resp = solver_request(
-            flaresolverr_url, headers=fs_headers, json=fs_payload, timeout=timeout + 10
+            browser_solver_url,
+            headers=fs_headers,
+            json=fs_payload,
+            timeout=timeout + 10,
         )
     except requests.exceptions.RequestException as e:
-        info(translate("Could not reach FlareSolverr: {e}", e=e))
+        info(translate("Could not reach the browser: {e}", e=e))
         mark_hostname_issue(
-            hostname, "session", SiteUnreachableError(f"FlareSolverr error: {e}")
+            hostname,
+            "session",
+            SiteUnreachableError(translate("Browser error: {e}", e=e)),
         )
         return {
             "status_code": None,
@@ -352,10 +359,10 @@ def fetch_via_flaresolverr(
             "json": None,
             "text": "",
             "cookies": [],
-            "error": f"FlareSolverr request failed: {e}",
+            "error": translate("Browser request failed: {e}", e=e),
         }
     except Exception as e:
-        raise RuntimeError(f"Could not reach FlareSolverr: {e}") from e
+        raise RuntimeError(f"Could not reach the browser: {e}") from e
 
     if resp.status_code >= 400:
         mark_hostname_issue(
@@ -368,7 +375,7 @@ def fetch_via_flaresolverr(
     fs_json = resp.json()
     if fs_json.get("status") != "ok" or "solution" not in fs_json:
         raise RuntimeError(
-            f"FlareSolverr did not return a valid solution: {fs_json.get('message', '<no message>')}"
+            f"The browser did not return a valid solution: {fs_json.get('message', '<no message>')}"
         )
 
     solution = fs_json["solution"]
@@ -376,10 +383,10 @@ def fetch_via_flaresolverr(
     if user_agent:
         sess.headers.update({"User-Agent": user_agent})
 
-    # Extract the raw HTML/JSON body that FlareSolverr fetched
+    # Extract the raw HTML/JSON body that the browser fetched
     raw_body = solution.get("response", "")
     # Get raw body as text, since it might contain JSON
-    unwrapped = unwrap_flaresolverr_body(raw_body)
+    unwrapped = unwrap_browser_solver_body(raw_body)
 
     # Attempt to parse it as JSON
     try:
@@ -387,7 +394,7 @@ def fetch_via_flaresolverr(
     except ValueError:
         parsed_json = None
 
-    # Replace our requests.Session cookies with whatever FlareSolverr solved
+    # Replace our requests.Session cookies with whatever the browser solved
     sess.cookies.clear()
     for ck in solution.get("cookies", []):
         sess.cookies.set(

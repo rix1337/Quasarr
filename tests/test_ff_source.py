@@ -8,8 +8,8 @@ from email.utils import parsedate_to_datetime
 from unittest.mock import ANY, MagicMock, patch
 
 from quasarr.providers.cloudflare import (
-    FlareSolverrResponse,
-    LazyFlareSolverrSession,
+    BrowserSolverResponse,
+    LazyBrowserSolverSession,
     _clear_cloudflare_gate_cache,
 )
 from quasarr.providers.hostname_issues import SiteUnreachableError
@@ -247,7 +247,7 @@ class FfSourceTests(unittest.TestCase):
           <h2><span><a href="/first-movie/{release_title}">{release_title}</a></span></h2>
         </div>
         """
-        rate_response = FlareSolverrResponse(
+        rate_response = BrowserSolverResponse(
             next_feed_url,
             200,
             {"Content-Type": "text/html"},
@@ -378,12 +378,14 @@ class FfSourceTests(unittest.TestCase):
                 return_value=FakeSession(),
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available"
+                "quasarr.providers.cloudflare.is_browser_solver_available"
             ) as is_available,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session"
+                "quasarr.providers.cloudflare.browser_solver_create_session"
             ) as create_session,
-            patch("quasarr.providers.cloudflare.flaresolverr_get") as flaresolverr_get,
+            patch(
+                "quasarr.providers.cloudflare.browser_solver_get"
+            ) as browser_solver_get,
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
                 return_value=None,
@@ -404,7 +406,7 @@ class FfSourceTests(unittest.TestCase):
         self.assertEqual([(external_url, False)], requested_urls)
         is_available.assert_not_called()
         create_session.assert_not_called()
-        flaresolverr_get.assert_not_called()
+        browser_solver_get.assert_not_called()
 
 
 class FfSfCloudflareTests(unittest.TestCase):
@@ -419,11 +421,11 @@ class FfSfCloudflareTests(unittest.TestCase):
     def tearDown(self):
         _clear_cloudflare_gate_cache()
 
-    def test_flaresolverr_response_supports_json_api_payloads(self):
+    def test_browser_solver_response_supports_json_api_payloads(self):
         payload = '{"result": [{"url_id": "synthetic-id"}]}'
         for body in (payload, f"<html><body><pre>{payload}</pre></body></html>"):
             with self.subTest(wrapped=body.startswith("<html>")):
-                response = FlareSolverrResponse(
+                response = BrowserSolverResponse(
                     "https://source.invalid/api",
                     200,
                     {"Content-Type": "application/json"},
@@ -486,7 +488,7 @@ class FfSfCloudflareTests(unittest.TestCase):
             "SF API error for series 'synthetic-id'", warn_log.call_args.args[0]
         )
 
-    def test_search_keeps_plain_response_without_flaresolverr(self):
+    def test_search_keeps_plain_response_without_browser_solver(self):
         for initials, source_class in self.source_cases:
             with self.subTest(source=initials):
                 host = f"host-{initials}.invalid"
@@ -500,16 +502,16 @@ class FfSfCloudflareTests(unittest.TestCase):
                         return_value=response,
                     ) as plain_get,
                     patch(
-                        "quasarr.providers.cloudflare.is_flaresolverr_available"
+                        "quasarr.providers.cloudflare.is_browser_solver_available"
                     ) as is_available,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_create_session"
+                        "quasarr.providers.cloudflare.browser_solver_create_session"
                     ) as create_session,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_get"
-                    ) as flaresolverr_get,
+                        "quasarr.providers.cloudflare.browser_solver_get"
+                    ) as browser_solver_get,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                        "quasarr.providers.cloudflare.browser_solver_destroy_session"
                     ) as destroy_session,
                 ):
                     result = source_class().search(
@@ -523,10 +525,10 @@ class FfSfCloudflareTests(unittest.TestCase):
                 plain_get.assert_called_once()
                 is_available.assert_not_called()
                 create_session.assert_not_called()
-                flaresolverr_get.assert_not_called()
+                browser_solver_get.assert_not_called()
                 destroy_session.assert_not_called()
 
-    def test_search_retries_cloudflare_challenge_with_flaresolverr(self):
+    def test_search_retries_cloudflare_challenge_with_browser_solver(self):
         challenge_html = """
         <html>
           <title>Just a moment...</title>
@@ -549,19 +551,19 @@ class FfSfCloudflareTests(unittest.TestCase):
                         return_value=challenged,
                     ) as plain_get,
                     patch(
-                        "quasarr.providers.cloudflare.is_flaresolverr_available",
+                        "quasarr.providers.cloudflare.is_browser_solver_available",
                         return_value=True,
                     ),
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_create_session",
+                        "quasarr.providers.cloudflare.browser_solver_create_session",
                         return_value="test-session",
                     ) as create_session,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_get",
+                        "quasarr.providers.cloudflare.browser_solver_get",
                         return_value=solved,
-                    ) as flaresolverr_get,
+                    ) as browser_solver_get,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                        "quasarr.providers.cloudflare.browser_solver_destroy_session"
                     ) as destroy_session,
                 ):
                     result = source_class().search(
@@ -573,14 +575,14 @@ class FfSfCloudflareTests(unittest.TestCase):
 
                 self.assertEqual([], result)
                 plain_get.assert_called_once()
-                flaresolverr_get.assert_called_once()
+                browser_solver_get.assert_called_once()
                 create_session.assert_called_once()
                 self.assertEqual(
-                    "test-session", flaresolverr_get.call_args.kwargs["session_id"]
+                    "test-session", browser_solver_get.call_args.kwargs["session_id"]
                 )
                 destroy_session.assert_called_once_with(ANY, "test-session")
 
-    def test_blocked_search_without_flaresolverr_reports_normal_failure(self):
+    def test_blocked_search_without_browser_solver_reports_normal_failure(self):
         challenge_html = "<title>Just a moment...</title>"
         for initials, source_class in self.source_cases:
             with self.subTest(source=initials):
@@ -596,17 +598,17 @@ class FfSfCloudflareTests(unittest.TestCase):
                         return_value=challenged,
                     ),
                     patch(
-                        "quasarr.providers.cloudflare.is_flaresolverr_available",
+                        "quasarr.providers.cloudflare.is_browser_solver_available",
                         return_value=False,
                     ),
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_create_session"
+                        "quasarr.providers.cloudflare.browser_solver_create_session"
                     ) as create_session,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_get"
-                    ) as flaresolverr_get,
+                        "quasarr.providers.cloudflare.browser_solver_get"
+                    ) as browser_solver_get,
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                        "quasarr.providers.cloudflare.browser_solver_destroy_session"
                     ) as destroy_session,
                     patch(
                         f"quasarr.search.sources.templates.{initials}.search.mark_hostname_issue"
@@ -622,10 +624,10 @@ class FfSfCloudflareTests(unittest.TestCase):
                 self.assertEqual([], result)
                 mark_issue.assert_called_once()
                 create_session.assert_not_called()
-                flaresolverr_get.assert_not_called()
+                browser_solver_get.assert_not_called()
                 destroy_session.assert_not_called()
 
-    def test_lazy_session_reuses_one_flaresolverr_session(self):
+    def test_lazy_session_reuses_one_browser_solver_session(self):
         shared_state = _build_shared_state({})
         headers = {"User-Agent": "UnitTestAgent/1.0"}
         challenged = FakeResponse(
@@ -638,22 +640,22 @@ class FfSfCloudflareTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="reused-session",
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 return_value=solved,
-            ) as flaresolverr_get,
+            ) as browser_solver_get,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
         ):
-            session = LazyFlareSolverrSession(shared_state)
+            session = LazyBrowserSolverSession(shared_state)
             try:
                 session.get(
                     "https://source.invalid/first",
@@ -671,10 +673,10 @@ class FfSfCloudflareTests(unittest.TestCase):
                 session.close()
 
         create_session.assert_called_once()
-        self.assertEqual(2, flaresolverr_get.call_count)
+        self.assertEqual(2, browser_solver_get.call_count)
         self.assertEqual(
             ["reused-session", "reused-session"],
-            [call.kwargs["session_id"] for call in flaresolverr_get.call_args_list],
+            [call.kwargs["session_id"] for call in browser_solver_get.call_args_list],
         )
         destroy_session.assert_called_once_with(shared_state, "reused-session")
 
@@ -694,19 +696,19 @@ class FfSfCloudflareTests(unittest.TestCase):
                 return_value=challenged,
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="download-session",
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 return_value=solved,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
         ):
             result = FfDownloadSource().get_download_links(
@@ -760,8 +762,8 @@ class FfSfCloudflareTests(unittest.TestCase):
                 body = ""
                 final_url = protected_url
             else:
-                raise AssertionError(f"Unexpected FlareSolverr URL: {url}")
-            return FlareSolverrResponse(final_url, 200, {}, body)
+                raise AssertionError(f"Unexpected browser solver URL: {url}")
+            return BrowserSolverResponse(final_url, 200, {}, body)
 
         with (
             patch(
@@ -773,19 +775,19 @@ class FfSfCloudflareTests(unittest.TestCase):
                 return_value=FakeSession(),
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="shared-download-session",
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=solved_get,
-            ) as flaresolverr_get,
+            ) as browser_solver_get,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
@@ -804,7 +806,7 @@ class FfSfCloudflareTests(unittest.TestCase):
         create_session.assert_called_once()
         self.assertEqual(
             ["shared-download-session"] * 3,
-            [call.kwargs["session_id"] for call in flaresolverr_get.call_args_list],
+            [call.kwargs["session_id"] for call in browser_solver_get.call_args_list],
         )
         destroy_session.assert_called_once_with(ANY, "shared-download-session")
 
@@ -849,8 +851,8 @@ class FfSfCloudflareTests(unittest.TestCase):
                 )
                 final_url = protected_url
             else:
-                raise AssertionError(f"Unexpected FlareSolverr URL: {url}")
-            return FlareSolverrResponse(final_url, 200, {}, body)
+                raise AssertionError(f"Unexpected browser solver URL: {url}")
+            return BrowserSolverResponse(final_url, 200, {}, body)
 
         with (
             patch(
@@ -862,19 +864,19 @@ class FfSfCloudflareTests(unittest.TestCase):
                 return_value=FakeSession(),
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="shared-download-session",
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=solved_get,
-            ) as flaresolverr_get,
+            ) as browser_solver_get,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
@@ -893,7 +895,7 @@ class FfSfCloudflareTests(unittest.TestCase):
         create_session.assert_called_once()
         self.assertEqual(
             ["shared-download-session"] * 3,
-            [call.kwargs["session_id"] for call in flaresolverr_get.call_args_list],
+            [call.kwargs["session_id"] for call in browser_solver_get.call_args_list],
         )
         destroy_session.assert_called_once_with(ANY, "shared-download-session")
 
@@ -911,19 +913,19 @@ class FfSfCloudflareTests(unittest.TestCase):
                 return_value=challenged,
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="failed-session",
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=RuntimeError("synthetic solver failure"),
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
             patch("quasarr.search.sources.templates.sf.search.mark_hostname_issue"),
         ):
@@ -993,7 +995,7 @@ class NavigationChainResolutionTests(unittest.TestCase):
                 document_start_js=None,
                 execute_js=None,
             ):
-                return FlareSolverrResponse(
+                return BrowserSolverResponse(
                     url="https://www.aliexpress.com/p/popular-landing/aliexpress.html",
                     status_code=200,
                     headers={},

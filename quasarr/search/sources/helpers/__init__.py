@@ -47,7 +47,7 @@ def get_source_metadata():
             "requires_login": bool(source.requires_login),
             "requires_account": bool(getattr(source, "requires_account", False)),
             "invite_only": bool(getattr(source, "invite_only", False)),
-            "requires_flaresolverr": bool(source.requires_flaresolverr),
+            "requires_browser_solver": bool(source.requires_browser_solver),
             "requires_radarr": bool(source.requires_radarr),
             "requires_sonarr": bool(source.requires_sonarr),
         }

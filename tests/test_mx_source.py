@@ -836,24 +836,24 @@ class MxDownloadTests(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.is_flaresolverr_available",
+                    "quasarr.search.sources.templates.mx.download.is_browser_solver_available",
                     return_value=True,
                 )
             )
             create = stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_create_session",
+                    "quasarr.search.sources.templates.mx.download.browser_solver_create_session",
                     return_value="sid-1",
                 )
             )
             destroy = stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_destroy_session"
+                    "quasarr.search.sources.templates.mx.download.browser_solver_destroy_session"
                 )
             )
             fs_get = stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_get",
+                    "quasarr.search.sources.templates.mx.download.browser_solver_get",
                     return_value=fs_response,
                 )
             )
@@ -885,11 +885,11 @@ class MxDownloadTests(unittest.TestCase):
         self.assertEqual(post_calls[0][2], {"turnstileToken": "ts-tok-123"})
         clear.assert_called_once_with("mx")
 
-    def test_deferred_decode_skips_flaresolverr_when_host_hint_not_in_mirrors(self):
+    def test_deferred_decode_skips_browser_solver_when_host_hint_not_in_mirrors(self):
         ss = make_shared_state()
         decode_url = "https://api.source.invalid/api/darkiworld/decode/900001?title_id=222&host=1Fichier"
         with patch(
-            "quasarr.search.sources.templates.mx.download.flaresolverr_create_session"
+            "quasarr.search.sources.templates.mx.download.browser_solver_create_session"
         ) as create:
             result = DownloadSource().get_download_links(
                 ss, decode_url, ["rapidgator"], "Some.Movie", None
@@ -897,30 +897,30 @@ class MxDownloadTests(unittest.TestCase):
         self.assertEqual(result, {"links": []})
         create.assert_not_called()
 
-    def test_deferred_decode_destroys_session_when_flaresolverr_raises(self):
+    def test_deferred_decode_destroys_session_when_browser_solver_raises(self):
         ss = make_shared_state()
         decode_url = "https://api.source.invalid/api/darkiworld/decode/900001?title_id=222&host=1Fichier"
         with ExitStack() as stack:
             stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.is_flaresolverr_available",
+                    "quasarr.search.sources.templates.mx.download.is_browser_solver_available",
                     return_value=True,
                 )
             )
             stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_create_session",
+                    "quasarr.search.sources.templates.mx.download.browser_solver_create_session",
                     return_value="sid-err",
                 )
             )
             destroy = stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_destroy_session"
+                    "quasarr.search.sources.templates.mx.download.browser_solver_destroy_session"
                 )
             )
             stack.enter_context(
                 patch(
-                    "quasarr.search.sources.templates.mx.download.flaresolverr_get",
+                    "quasarr.search.sources.templates.mx.download.browser_solver_get",
                     side_effect=RuntimeError("browser crash"),
                 )
             )

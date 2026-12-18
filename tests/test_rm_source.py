@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 
 from quasarr.constants import SEARCH_CAT_MOVIES, SEARCH_CAT_SHOWS
 from quasarr.providers.cloudflare import (
-    FlareSolverrResponse,
+    BrowserSolverResponse,
     _clear_cloudflare_gate_cache,
 )
 from quasarr.search.sources.templates.rm import download as rm_downloads
@@ -361,12 +361,14 @@ class SecurityCheckTests(unittest.TestCase):
             "quasarr.search.sources.templates.rm.download",
             "quasarr.providers.cloudflare",
         ):
-            available = patch(f"{target}.is_flaresolverr_available", return_value=True)
+            available = patch(
+                f"{target}.is_browser_solver_available", return_value=True
+            )
             available.start()
             self.addCleanup(available.stop)
         for name, value in (
-            ("flaresolverr_create_session", "session"),
-            ("flaresolverr_destroy_session", None),
+            ("browser_solver_create_session", "session"),
+            ("browser_solver_destroy_session", None),
         ):
             helper = patch(f"quasarr.providers.cloudflare.{name}", return_value=value)
             helper.start()
@@ -384,9 +386,11 @@ class SecurityCheckTests(unittest.TestCase):
             self.passed.set()
             cookies = requests.cookies.RequestsCookieJar()
             cookies.set("clearance", "x", domain="source.invalid", path="/")
-            return FlareSolverrResponse(url, status, {}, "solved", cookies=cookies)
+            return BrowserSolverResponse(url, status, {}, "solved", cookies=cookies)
 
-        return patch("quasarr.providers.cloudflare.flaresolverr_get", side_effect=fake)
+        return patch(
+            "quasarr.providers.cloudflare.browser_solver_get", side_effect=fake
+        )
 
     def test_parallel_requests_share_one_solve(self):
         results = []
@@ -430,11 +434,11 @@ class SecurityCheckTests(unittest.TestCase):
         self.assertEqual({"links": [], "imdb_id": None}, result)
         mark.assert_not_called()
 
-    def test_missing_flaresolverr_names_the_security_check(self):
+    def test_missing_browser_solver_names_the_security_check(self):
         with (
             patch.object(rm_downloads._SESSION, "get", side_effect=self.plain_get),
             patch(
-                "quasarr.search.sources.templates.rm.download.is_flaresolverr_available",
+                "quasarr.search.sources.templates.rm.download.is_browser_solver_available",
                 return_value=False,
             ),
         ):

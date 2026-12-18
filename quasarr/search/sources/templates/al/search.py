@@ -45,7 +45,7 @@ class Source(AbstractSearchSource):
     initials = "al"
     language = "de"
     requires_account = True
-    requires_flaresolverr = True
+    requires_browser_solver = True
     supports_imdb = True
     supports_phrase = False
     supports_date_numbering = False

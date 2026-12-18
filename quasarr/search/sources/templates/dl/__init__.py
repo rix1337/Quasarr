@@ -28,7 +28,7 @@ TEMPLATE = {
         "requires_login": True,
         "requires_account": True,
         "invite_only": False,
-        "requires_flaresolverr": False,
+        "requires_browser_solver": False,
     },
     "hooks": {"feed": "search", "search": "search", "download": "download"},
 }

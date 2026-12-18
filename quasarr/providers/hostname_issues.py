@@ -24,7 +24,7 @@ UNREACHABLE_HTTP_STATUSES = frozenset({429, 502, 503, 504, 520, 521, 522, 523, 5
 
 class SiteUnreachableError(Exception):
     """The site could not be reached or served: an IP ban, a rate limit, or
-    FlareSolverr not solving in time. Not something Quasarr can fix."""
+    the browser not solving in time. Not something Quasarr can fix."""
 
 
 # a trial run of a site's code (checking a pasted hostname) records no issues

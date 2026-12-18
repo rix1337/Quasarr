@@ -20,7 +20,6 @@ SETTINGS_JS = ("settings", "overview", "settings-status")
 # Names of services and products: shown as they are in every language.
 NAMES = {
     "JDownloader",
-    "FlareSolverr",
     "QuasarrCompanion",
     "Radarr",
     "Sonarr",
@@ -31,7 +30,7 @@ NAMES = {
 CODE_WORDS = {
     "-silent", "-status", "-save-status", "ApiKey", "ClearBtn", "SaveBtn", "Url", "center",
     "application/x-www-form-urlencoded", "confirmRegenerateApiKey", "crypter-status",
-    "crypters", "flaresolverr", "fs-status", "fsClearBtn", "fsUrl", "jd-pass", "jd-save-status",
+    "crypters", "fs-status", "fsClearBtn", "fsUrl", "jd-pass", "jd-save-status",
     "jd-status", "jd-user", "notification-discord-webhook", "notification-pushover-token",
     "notification-pushover-user-key", "notification-save-status",
     "notification-telegram-chat-id", "notification-telegram-token", "notifications",
@@ -47,8 +46,6 @@ def status_keys():
         "jd_status": {"connected": False, "device_name": ""},
         "jd_user": "",
         "requirements": [],
-        "flaresolverr_url": "",
-        "is_flaresolverr_skipped": False,
         "radarr_ok": False,
         "sonarr_ok": False,
         "crypters_enabled": {},
@@ -59,8 +56,8 @@ def status_keys():
         {},
         {"jd_user": "user", "crypters_enabled": {"fc": False}},
         {"jd_status": {"connected": True, "device_name": "box"}},
-        {"flaresolverr_url": "http://fs.invalid/v1", "radarr_ok": True},
-        {"is_flaresolverr_skipped": True, "sonarr_ok": True},
+        {"radarr_ok": True},
+        {"sonarr_ok": True},
         {"notification_settings": {"discord_webhook": "https://hook.invalid"}},
         {"timeout_slow_mode_settings": {"search": True}},
         {"timeout_slow_mode_settings": {"search": True, "feed": True}},

@@ -31,10 +31,14 @@ def _read_timeout_slow_mode_settings():
 
     settings = {}
     for timeout_key in TIMEOUT_SLOW_MODE_DEFINITIONS:
-        settings[timeout_key] = _coerce_bool(
-            timeout_settings_db.retrieve(timeout_key),
-            default=False,
-        )
+        value = timeout_settings_db.retrieve(timeout_key)
+        if value is None and timeout_key == "browser_solver":
+            # Older versions stored this switch under a solver-specific key.
+            legacy = timeout_settings_db.retrieve("flaresolverr")
+            if legacy is not None:
+                timeout_settings_db.update_store("browser_solver", legacy)
+                value = legacy
+        settings[timeout_key] = _coerce_bool(value, default=False)
 
     return settings
 

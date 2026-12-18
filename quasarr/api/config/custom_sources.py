@@ -372,7 +372,7 @@ def setup_custom_source_routes(app, shared_state):
                 body,
                 source.kind_path(category) if data.get("step") == "search" else None,
             )
-            suggest |= bool(fetched.blocked and not spec["flaresolverr"])
+            suggest |= bool(fetched.blocked and not spec["browser_solver"])
             if fetched.error:
                 errors.append(fetched.error)
                 continue
@@ -385,7 +385,7 @@ def setup_custom_source_routes(app, shared_state):
                 "success": False,
                 "url": url,
                 "error": errors[0],
-                "suggest_flaresolverr": suggest,
+                "suggest_browser_solver": suggest,
             }
         report = reports[0]
         if data.get("step") == "search":
@@ -407,7 +407,7 @@ def setup_custom_source_routes(app, shared_state):
             }
         payload = {
             "url": url,
-            "suggest_flaresolverr": suggest,
+            "suggest_browser_solver": suggest,
             **_report_payload(report),
             "table": table,
         }
@@ -453,14 +453,14 @@ def setup_custom_source_routes(app, shared_state):
         ):
             return _fail("The page must be on the site's hostname")
 
-        use_flaresolverr = bool(data.get("flaresolverr"))
+        use_browser_solver = bool(data.get("browser_solver", data.get("flaresolverr")))
         fetched = fetch_markup(
-            shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_flaresolverr
+            shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_browser_solver
         )
         result = {
             "url": url,
             "builtin": builtin_matches(hostname),
-            "suggest_flaresolverr": fetched.blocked and not use_flaresolverr,
+            "suggest_browser_solver": fetched.blocked and not use_browser_solver,
         }
         if fetched.error:
             return {**result, "success": False, "error": fetched.error}
@@ -506,14 +506,14 @@ def setup_custom_source_routes(app, shared_state):
         except DefinitionError as e:
             return _fail(str(e))
         purpose = data.get("purpose", "listing")
-        use_flaresolverr = bool(data.get("flaresolverr"))
+        use_browser_solver = bool(data.get("browser_solver", data.get("flaresolverr")))
         fetched = fetch_markup(
-            shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_flaresolverr, form
+            shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_browser_solver, form
         )
         result = {
             "url": url,
             "builtin": builtin_matches(hostname),
-            "suggest_flaresolverr": fetched.blocked and not use_flaresolverr,
+            "suggest_browser_solver": fetched.blocked and not use_browser_solver,
         }
         if fetched.error:
             return {**result, "success": False, "error": fetched.error}

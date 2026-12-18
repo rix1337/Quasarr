@@ -13,13 +13,13 @@ import requests
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.i18n import translate
 from quasarr.providers.cloudflare import (
-    flaresolverr_create_session,
-    flaresolverr_destroy_session,
-    flaresolverr_get,
+    browser_solver_create_session,
+    browser_solver_destroy_session,
+    browser_solver_get,
 )
 from quasarr.providers.log import debug, info
 from quasarr.providers.statistics import StatsHelper
-from quasarr.providers.utils import is_flaresolverr_available
+from quasarr.providers.utils import is_browser_solver_available
 
 EPISODE_NOT_PRESENT = "Episode not present in link container"
 
@@ -113,9 +113,9 @@ def confirm_hide_episode_selection(links, confirmation):
 
 def _native_episode_link_ids(shared_state, container_id, selection):
     """Ask Hide's own frontend to select the episode; never parse filenames here."""
-    if not is_flaresolverr_available(shared_state):
+    if not is_browser_solver_available(shared_state):
         raise HideEpisodeBrowserUnavailable(
-            "Hide episode selection requires FlareSolverr"
+            "Hide episode selection needs the browser. Run the official Quasarr Docker image to use it."
         )
     token = f"S{selection[0]:02d}E{selection[1]:02d}"
     # Hide's live Vue container view owns extractedEpisodes, selectedEpisode,
@@ -158,14 +158,14 @@ def _native_episode_link_ids(shared_state, container_id, selection):
     })();""".replace("TOKEN", json.dumps(token)).replace(
         "CONTAINER_ID", json.dumps(container_id)
     )
-    session_id = flaresolverr_create_session(shared_state)
+    session_id = browser_solver_create_session(shared_state)
     if not session_id:
         raise HideEpisodeBrowserUnavailable(
             "Could not create Hide episode selection session"
         )
     try:
         try:
-            response = flaresolverr_get(
+            response = browser_solver_get(
                 shared_state,
                 f"https://hide.cx/container/{container_id}?{urlencode({'season': selection[0], 'episode': selection[1]})}",
                 timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
@@ -194,7 +194,7 @@ def _native_episode_link_ids(shared_state, container_id, selection):
     except Exception as exc:
         raise HideEpisodeError(f"Hide episode selection failed: {exc}") from exc
     finally:
-        flaresolverr_destroy_session(shared_state, session_id)
+        browser_solver_destroy_session(shared_state, session_id)
 
 
 def unhide_links(shared_state, url, session):

@@ -11,8 +11,8 @@ import requests
 from bs4 import BeautifulSoup, UnicodeDammit
 
 from quasarr.constants import (
+    BROWSER_SOLVER_REQUEST_TIMEOUT_SECONDS,
     DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
-    FLARESOLVERR_REQUEST_TIMEOUT_SECONDS,
     IMDB_REGEX,
     SEARCH_FANOUT_DEADLINE_SECONDS,
     SHARE_HOSTERS_LOWERCASE,
@@ -21,12 +21,12 @@ from quasarr.downloads.mirror_filters import normalize_mirror_token
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
-    LazyFlareSolverrSession,
+    LazyBrowserSolverSession,
     is_cloudflare_challenge,
 )
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
 from quasarr.providers.log import info
-from quasarr.providers.utils import escape_unclosed_openers, is_flaresolverr_available
+from quasarr.providers.utils import escape_unclosed_openers, is_browser_solver_available
 from quasarr.search.sources.templates import site_url
 
 _URL_REGEX = re.compile(r"https?://\S+")
@@ -163,10 +163,12 @@ def _is_security_check(response):
 
 def _pass_security_check(shared_state, url, timeout, checked_response):
     """Pass the site's security check once and reuse its cookie for plain requests."""
-    if not is_flaresolverr_available(shared_state):
+    if not is_browser_solver_available(shared_state):
         raise ValueError(
-            "The site shows a security check to this server; "
-            "configure FlareSolverr to pass it"
+            translate(
+                "The site shows a security check to this server. "
+                "Run the official Quasarr Docker image to pass it."
+            )
         )
 
     global _security_checks_passed
@@ -181,13 +183,13 @@ def _pass_security_check(shared_state, url, timeout, checked_response):
             if not _is_security_check(checked_response):
                 return checked_response
 
-        solver = LazyFlareSolverrSession(shared_state)
+        solver = LazyBrowserSolverSession(shared_state)
         try:
             response = solver.get(
                 url,
                 headers=_build_headers(shared_state),
-                timeout=max(timeout, FLARESOLVERR_REQUEST_TIMEOUT_SECONDS),
-                # the check was just seen; go straight to FlareSolverr
+                timeout=max(timeout, BROWSER_SOLVER_REQUEST_TIMEOUT_SECONDS),
+                # the check was just seen; go straight to the browser
                 request_get=lambda *_args, **_kwargs: checked_response,
             )
         finally:

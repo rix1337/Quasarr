@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, warn
-from quasarr.providers.solver_transport import solver_request
+from quasarr.providers.solver_transport import embedded_solver_url, solver_request
 from quasarr.providers.version import get_client_user_agent
 
 
@@ -22,13 +22,6 @@ def _get_db(table_name):
     from quasarr.storage.sqlite_database import DataBase
 
     return DataBase(table_name)
-
-
-def _get_config(section):
-    """Lazy import to avoid circular dependency."""
-    from quasarr.storage.config import Config
-
-    return Config(section)
 
 
 class TitleCleaner:
@@ -128,16 +121,16 @@ class IMDbHTML:
             debug(translate("IMDb HTML request failed for {url}: {e}", url=url, e=e))
 
         # Browser fallback preserves the old AKA parsing path when direct HTML
-        # is unavailable. FlareSolverr cannot reliably set localization headers.
+        # is unavailable. The browser cannot reliably set localization headers.
         if deadline is not None and time.time() >= deadline:
             # It allows 60s on its own and the caller stopped waiting, so this
             # is the one stage worth giving up rather than starting.
-            debug(translate("Skipped IMDb FlareSolverr fallback: caller out of time"))
+            debug(translate("Skipped IMDb browser fallback: caller out of time"))
             return None
 
-        flaresolverr_url = _get_config("FlareSolverr").get("url")
+        browser_solver_url = embedded_solver_url()
 
-        if not flaresolverr_url:
+        if not browser_solver_url:
             return None
 
         try:
@@ -148,7 +141,7 @@ class IMDbHTML:
             }
 
             response = solver_request(
-                flaresolverr_url,
+                browser_solver_url,
                 json=post_data,
                 headers={
                     "Content-Type": "application/json",
@@ -164,13 +157,9 @@ class IMDbHTML:
                     )
                     if IMDbHTML._parse_localized_title(solution_html, language):
                         return solution_html
-                    debug(
-                        translate(
-                            "IMDb FlareSolverr HTML had no proven localized title"
-                        )
-                    )
+                    debug(translate("IMDb browser HTML had no proven localized title"))
         except Exception as e:
-            debug(translate("FlareSolverr request failed for {url}: {e}", url=url, e=e))
+            debug(translate("Browser request failed for {url}: {e}", url=url, e=e))
 
         return None
 
@@ -641,7 +630,7 @@ def get_localized_title(
     """Resolve a localized title, optionally within a caller's wall-clock budget.
 
     ``deadline`` is an absolute time. Cache hits always answer; the Arr refresh
-    and the IMDb HTML/FlareSolverr fallbacks are skipped once it has passed,
+    and the IMDb HTML/browser fallbacks are skipped once it has passed,
     because those cost real requests (the browser fallback alone allows 70s) and
     would otherwise run long after the caller stopped waiting for them.
     """

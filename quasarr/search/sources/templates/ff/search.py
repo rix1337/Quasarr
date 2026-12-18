@@ -21,7 +21,7 @@ from quasarr.constants import (
 )
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers import shared_state
-from quasarr.providers.cloudflare import LazyFlareSolverrSession
+from quasarr.providers.cloudflare import LazyBrowserSolverSession
 from quasarr.providers.hostname_issues import (
     SiteUnreachableError,
     clear_hostname_issue,
@@ -60,7 +60,7 @@ class Source(AbstractSearchSource):
     def feed(
         self, shared_state: shared_state, start_time: float, search_category: str
     ) -> list[SearchRelease]:
-        cf_session = LazyFlareSolverrSession(shared_state)
+        cf_session = LazyBrowserSolverSession(shared_state)
         try:
             return self._feed(shared_state, start_time, search_category, cf_session)
         finally:
@@ -182,7 +182,7 @@ class Source(AbstractSearchSource):
         episode_month: int = None,
         episode_day: int = None,
     ) -> list[SearchRelease]:
-        cf_session = LazyFlareSolverrSession(shared_state)
+        cf_session = LazyBrowserSolverSession(shared_state)
         try:
             return self._search(
                 shared_state,
@@ -425,7 +425,7 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
 
 def _report_rate_limit(response, initials, operation):
     if response.status_code != 429:
-        # The rate-limit JSON can arrive with HTTP 200, including via FlareSolverr.
+        # The rate-limit JSON can arrive with HTTP 200, including via the browser.
         if '"limit reached"' not in response.text:
             return False
         try:

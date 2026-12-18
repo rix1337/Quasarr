@@ -30,10 +30,11 @@ from quasarr.providers.log import (
 )
 from quasarr.providers.notifications import send_notification
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.solver_transport import embedded_solver_url
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.utils import (
     Unbuffered,
-    check_flaresolverr,
+    check_browser_solver,
     check_ip,
     extract_allowed_keys,
     validate_address,
@@ -414,12 +415,12 @@ def run():
                 )
             )
 
-        flaresolverr = multiprocessing.Process(
-            target=flaresolverr_checker,
+        browser_solver = multiprocessing.Process(
+            target=browser_solver_checker,
             args=(shared_state_dict, shared_state_lock),
             daemon=True,
         )
-        flaresolverr.start()
+        browser_solver.start()
 
         jdownloader = multiprocessing.Process(
             target=jdownloader_connection,
@@ -441,18 +442,18 @@ def run():
             sys.exit(0)
 
 
-def flaresolverr_checker(shared_state_dict, shared_state_lock):
+def browser_solver_checker(shared_state_dict, shared_state_lock):
     try:
         shared_state.set_state(shared_state_dict, shared_state_lock)
         configure_error_log(os.path.dirname(shared_state.values["configfile"]))
 
-        url = Config("FlareSolverr").get("url")
-        if url and not check_flaresolverr(shared_state, url):
-            warn(translate("Embedded browser unavailable."))
+        url = embedded_solver_url()
+        if url and not check_browser_solver(shared_state, url):
+            warn(translate("Browser unavailable."))
     except KeyboardInterrupt:
         pass
     except Exception as e:
-        error(translate("Embedded browser check failed: {e}", e=e))
+        error(translate("Browser check failed: {e}", e=e))
 
 
 def update_checker(shared_state_dict, shared_state_lock):

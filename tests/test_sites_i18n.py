@@ -16,7 +16,7 @@ LANGUAGES = ("de", "fr", "es")
 CODE = {
     "GET", "POST", "PUT", "DELETE", "HEAD", "Content-Type", "application/json",
     "Enter", "Escape", "Tab", "use strict", "T12:00:00", "px", "no-store",
-    "FlareSolverr", "Radarr", "Sonarr", "Radarr or Sonarr", "Login", "JUNKIES",
+    "Radarr", "Sonarr", "Radarr or Sonarr", "Login", "JUNKIES",
     "Cache-Control", "Error: ",
     "Last ", " failed: ",  # the compatible English status sentence of the API
     "Hostnames", "Settings", "Docs",

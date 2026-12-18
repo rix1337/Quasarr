@@ -88,7 +88,7 @@ class SLTemplateTests(unittest.TestCase):
         self.assertEqual(
             [2000, 3000, 5000, 5070, 7000], self.source.supported_categories
         )
-        self.assertTrue(self.source.requires_flaresolverr)
+        self.assertTrue(self.source.requires_browser_solver)
         self.assertTrue(self.source.supports_imdb)
         self.assertTrue(self.source.supports_phrase)
         self.assertTrue(self.source.supports_date_numbering)

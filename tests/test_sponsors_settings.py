@@ -122,6 +122,20 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertFalse(Config("SponsorsHelper").get("github_token"))
         self.assertFalse(shared_state.values["helper_active"])
 
+    def test_legacy_deathbycaptcha_can_be_added_to_the_ini(self):
+        self.ini.write_text(
+            "[SponsorsHelper]\ndeathbycaptcha = synthetic-legacy-credential\n",
+            encoding="utf-8",
+        )
+        from quasarr.api.config.sponsors import runtime_settings
+
+        self.assertEqual(
+            runtime_settings()["deathbycaptcha"], "synthetic-legacy-credential"
+        )
+        stored = self.ini.read_text(encoding="utf-8")
+        self.assertIn("deathbycaptcha = secret|", stored)
+        self.assertNotIn("synthetic-legacy-credential", stored)
+
     def test_account_status_referral_and_hidden_legacy_credential(self):
         import time
 
@@ -129,7 +143,7 @@ class SponsorsSettingsTests(unittest.TestCase):
 
         config = Config("SponsorsHelper")
         config.save("deathbycaptcha", "synthetic-legacy-credential")
-        self.assertEqual(github_status()[0], "none")
+        self.assertEqual(github_status()[:2], ("none", "Not signed in"))
         config.save("github_token", "synthetic-github-token")
         self.assertEqual(github_status()[0], "warn")
         shared_state.update("helper_active", True)
@@ -142,23 +156,38 @@ class SponsorsSettingsTests(unittest.TestCase):
         shared_state.update(
             "helper_entitlement", {"kind": "contributor", "days_left": 24}
         )
-        self.assertIn("Contributor · 24 days left", self.call()[1])
+        self.assertIn("24 days left", self.call()[1])
         shared_state.update("helper_entitlement", {"kind": "monthly_sponsor"})
-        self.assertIn("Active monthly sponsor", self.call()[1])
+        self.assertIn("While Sponsoring Monthly", self.call()[1])
         shared_state.update("helper_entitlement", {"kind": "owner"})
-        self.assertEqual(github_status()[1], "Owner")
-        self.assertIn("Owner", self.call()[1])
+        self.assertEqual(github_status()[1], "Permanent")
+        self.assertIn("Permanent", self.call()[1])
         shared_state.update("helper_entitlement", {"kind": "guest"})
-        self.assertEqual(github_status()[1], "VIP access")
+        self.assertEqual(github_status()[1], "Permanent")
         guest_page = self.call()[1]
-        self.assertIn("VIP access", guest_page)
-        self.assertNotIn("VIP access until", guest_page)
+        self.assertIn("Permanent", guest_page)
+        self.assertNotIn("Until", guest_page)
         self.assertNotIn("Sign in to GitHub", page)
         self.assertNotIn("DeathByCaptcha", page)
         self.assertNotIn("synthetic-legacy-credential", page)
         self.assertEqual(
             runtime_settings()["deathbycaptcha"], "synthetic-legacy-credential"
         )
+
+    def test_missing_runtime_explains_the_official_docker_image(self):
+        with patch.dict("os.environ", {"QUASARR_HELPER_SOCKET": ""}):
+            status, page = self.call()
+        self.assertEqual(200, status)
+        self.assertIn('href="/settings"', page)
+        self.assertIn("status-light warn", page)
+        self.assertIn('data-msg="Needs the official Docker image"', page)
+        self.assertIn(
+            "GitHub sign-in and automatic CAPTCHA solving need the official "
+            "Quasarr Docker image. They are unavailable in this installation.",
+            page,
+        )
+        self.assertNotIn("Sign in to GitHub", page)
+        self.assertNotIn('name="csrf"', page)
 
     def test_requires_admin_auth_and_csrf(self):
         self.assertEqual(self.call(authenticated=False)[0], 401)
@@ -247,10 +276,10 @@ class SponsorsSettingsTests(unittest.TestCase):
         with patch("time.time", return_value=expiry - 1) as time:
             self.assertEqual(dispatch(activation)[0], 200)
             self.assertEqual(dispatch(credentials)[0], 404)
-            self.assertIn("VIP access until 2030-08-02", self.call()[1])
+            self.assertIn("Until 2030-08-02", self.call()[1])
             time.return_value = expiry
             self.assertEqual(dispatch(credentials)[0], 402)
-            self.assertIn("VIP access expired on 2030-08-02", self.call()[1])
+            self.assertIn("Expired on 2030-08-02", self.call()[1])
             activation["payload"]["activate"] = False
             self.assertEqual(dispatch(activation)[0], 200)
             self.assertFalse(shared_state.values["helper_active"])

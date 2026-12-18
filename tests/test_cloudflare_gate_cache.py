@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import requests
 
 from quasarr.providers.cloudflare import (
-    LazyFlareSolverrSession,
+    LazyBrowserSolverSession,
     _clear_cloudflare_gate_cache,
     is_cloudflare_challenge,
 )
@@ -64,20 +64,20 @@ class CloudflareGateCacheTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="solved-session",
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 return_value=solved,
             ),
-            patch("quasarr.providers.cloudflare.flaresolverr_destroy_session"),
+            patch("quasarr.providers.cloudflare.browser_solver_destroy_session"),
         ):
-            session = LazyFlareSolverrSession(_build_shared_state())
+            session = LazyBrowserSolverSession(_build_shared_state())
             try:
                 response = session.get(
                     url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get
@@ -115,20 +115,22 @@ class CloudflareGateCacheTests(unittest.TestCase):
                 plain_get = MagicMock(return_value=FakeResponse(url, status_code=403))
                 with (
                     patch(
-                        "quasarr.providers.cloudflare.is_flaresolverr_available",
+                        "quasarr.providers.cloudflare.is_browser_solver_available",
                         return_value=True,
                     ),
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_create_session",
+                        "quasarr.providers.cloudflare.browser_solver_create_session",
                         return_value="rejected-session",
                     ),
                     patch(
-                        "quasarr.providers.cloudflare.flaresolverr_get",
+                        "quasarr.providers.cloudflare.browser_solver_get",
                         return_value=solved,
                     ),
-                    patch("quasarr.providers.cloudflare.flaresolverr_destroy_session"),
+                    patch(
+                        "quasarr.providers.cloudflare.browser_solver_destroy_session"
+                    ),
                 ):
-                    session = LazyFlareSolverrSession(_build_shared_state())
+                    session = LazyBrowserSolverSession(_build_shared_state())
                     try:
                         with self.assertRaises(requests.RequestException):
                             session.get(
@@ -157,37 +159,37 @@ class CloudflareGateCacheTests(unittest.TestCase):
                 side_effect=lambda: now[0],
             ),
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="cache-session",
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 return_value=solved,
-            ) as flaresolverr_get,
+            ) as browser_solver_get,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
             patch("quasarr.providers.cloudflare.debug") as debug_log,
         ):
-            first = LazyFlareSolverrSession(shared_state)
+            first = LazyBrowserSolverSession(shared_state)
             try:
                 first.get(url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get)
             finally:
                 first.close()
 
             now[0] = 200.0
-            second = LazyFlareSolverrSession(shared_state)
+            second = LazyBrowserSolverSession(shared_state)
             try:
                 second.get(url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get)
             finally:
                 second.close()
 
             now[0] = 100.0 + (24 * 60 * 60)
-            third = LazyFlareSolverrSession(shared_state)
+            third = LazyBrowserSolverSession(shared_state)
             try:
                 response = third.get(
                     url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get
@@ -198,7 +200,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
         self.assertIs(plain_after_expiry, response)
         self.assertEqual(2, plain_get.call_count)
         self.assertEqual(2, create_session.call_count)
-        self.assertEqual(2, flaresolverr_get.call_count)
+        self.assertEqual(2, browser_solver_get.call_count)
         self.assertEqual(2, destroy_session.call_count)
         debug_log.assert_called_once()
 
@@ -220,22 +222,22 @@ class CloudflareGateCacheTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="isolated-session",
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=lambda shared_state, url, timeout, session_id: FakeResponse(
                     url, text="<html>solved</html>"
                 ),
-            ) as flaresolverr_get,
-            patch("quasarr.providers.cloudflare.flaresolverr_destroy_session"),
+            ) as browser_solver_get,
+            patch("quasarr.providers.cloudflare.browser_solver_destroy_session"),
         ):
-            session = LazyFlareSolverrSession(_build_shared_state())
+            session = LazyBrowserSolverSession(_build_shared_state())
             try:
                 session.get(
                     gated_url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get
@@ -256,7 +258,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
         self.assertEqual([gated_url, other_url], requested_urls)
         self.assertEqual(
             [gated_url, gated_api_url],
-            [call.args[1] for call in flaresolverr_get.call_args_list],
+            [call.args[1] for call in browser_solver_get.call_args_list],
         )
 
     def test_same_operation_skips_plain_api_and_external_requests(self):
@@ -266,25 +268,25 @@ class CloudflareGateCacheTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="operation-session",
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=lambda shared_state, url, timeout, session_id: FakeResponse(
                     url, text="<html>solved</html>"
                 ),
-            ) as flaresolverr_get,
+            ) as browser_solver_get,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_destroy_session"
+                "quasarr.providers.cloudflare.browser_solver_destroy_session"
             ) as destroy_session,
             patch("quasarr.providers.cloudflare.debug") as debug_log,
         ):
-            session = LazyFlareSolverrSession(_build_shared_state())
+            session = LazyBrowserSolverSession(_build_shared_state())
             try:
                 for url in urls:
                     session.get(url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get)
@@ -294,11 +296,11 @@ class CloudflareGateCacheTests(unittest.TestCase):
         plain_get.assert_called_once()
         create_session.assert_called_once()
         self.assertEqual(
-            urls, [call.args[1] for call in flaresolverr_get.call_args_list]
+            urls, [call.args[1] for call in browser_solver_get.call_args_list]
         )
         self.assertEqual(
             ["operation-session"] * 3,
-            [call.kwargs["session_id"] for call in flaresolverr_get.call_args_list],
+            [call.kwargs["session_id"] for call in browser_solver_get.call_args_list],
         )
         destroy_session.assert_called_once()
         debug_log.assert_called_once()
@@ -309,20 +311,20 @@ class CloudflareGateCacheTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 return_value="timeout-session",
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 return_value=FakeResponse(url, text="<html>solved</html>"),
-            ) as flaresolverr_get,
-            patch("quasarr.providers.cloudflare.flaresolverr_destroy_session"),
+            ) as browser_solver_get,
+            patch("quasarr.providers.cloudflare.browser_solver_destroy_session"),
         ):
-            session = LazyFlareSolverrSession(_build_shared_state())
+            session = LazyBrowserSolverSession(_build_shared_state())
             try:
                 session.get(
                     url,
@@ -333,7 +335,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
             finally:
                 session.close()
 
-        self.assertEqual(30, flaresolverr_get.call_args.kwargs["timeout"])
+        self.assertEqual(30, browser_solver_get.call_args.kwargs["timeout"])
 
     def test_concurrent_detection_logs_once_and_leaves_host_gated(self):
         url = "https://threaded-source.invalid/page"
@@ -348,7 +350,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
         shared_state = _build_shared_state()
 
         def run_operation():
-            session = LazyFlareSolverrSession(shared_state)
+            session = LazyBrowserSolverSession(shared_state)
             try:
                 return session.get(
                     url, {"User-Agent": "UnitTestAgent/1.0"}, 10, plain_get
@@ -358,20 +360,20 @@ class CloudflareGateCacheTests(unittest.TestCase):
 
         with (
             patch(
-                "quasarr.providers.cloudflare.is_flaresolverr_available",
+                "quasarr.providers.cloudflare.is_browser_solver_available",
                 return_value=True,
             ),
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_create_session",
+                "quasarr.providers.cloudflare.browser_solver_create_session",
                 side_effect=lambda shared_state, requested_id: requested_id,
             ) as create_session,
             patch(
-                "quasarr.providers.cloudflare.flaresolverr_get",
+                "quasarr.providers.cloudflare.browser_solver_get",
                 side_effect=lambda shared_state, url, timeout, session_id: FakeResponse(
                     url, text="<html>solved</html>"
                 ),
-            ) as flaresolverr_get,
-            patch("quasarr.providers.cloudflare.flaresolverr_destroy_session"),
+            ) as browser_solver_get,
+            patch("quasarr.providers.cloudflare.browser_solver_destroy_session"),
             patch("quasarr.providers.cloudflare.debug") as debug_log,
         ):
             with ThreadPoolExecutor(max_workers=2) as executor:
@@ -380,7 +382,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
             cached_plain_get = MagicMock(
                 side_effect=AssertionError("Gated host retried plain HTTP")
             )
-            cached = LazyFlareSolverrSession(shared_state)
+            cached = LazyBrowserSolverSession(shared_state)
             try:
                 cached_response = cached.get(
                     url,
@@ -396,7 +398,7 @@ class CloudflareGateCacheTests(unittest.TestCase):
         self.assertEqual(2, plain_get.call_count)
         cached_plain_get.assert_not_called()
         self.assertEqual(3, create_session.call_count)
-        self.assertEqual(3, flaresolverr_get.call_count)
+        self.assertEqual(3, browser_solver_get.call_count)
         debug_log.assert_called_once()
 
 
