@@ -110,7 +110,7 @@ def run():
         )
         print(
             translate(
-                "Automatic CAPTCHA solving for monthly sponsors and contributors."
+                "👉 Automatic CAPTCHA solving for monthly sponsors and contributors. 👈"
             )
         )
 
