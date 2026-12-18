@@ -84,7 +84,6 @@ def _describe(source):
         "needs_login": bool(source.requires_login),
         "needs_account": bool(source.requires_account),
         "invite_only": bool(source.invite_only),
-        "needs_flaresolverr": bool(source.requires_flaresolverr),
     }
 
 
@@ -142,12 +141,9 @@ def sites_overview(shared_state, onboarding=False, include_days=False):
     sonarr_required = set(get_sonarr_required_hostnames())
     radarr_ok = is_radarr_configured(shared_state)
     sonarr_ok = is_sonarr_configured(shared_state)
-    flaresolverr_ready = _flaresolverr_ready(shared_state)
 
     def requirements(key, about):
         missing = []
-        if about.get("needs_flaresolverr") and not flaresolverr_ready:
-            missing.append("FlareSolverr")
         client = missing_arr_client_requirement(
             key, radarr_required, sonarr_required, radarr_ok, sonarr_ok
         )
@@ -157,7 +153,7 @@ def sites_overview(shared_state, onboarding=False, include_days=False):
 
     def depends_on(key, about):
         """The services the site works through, whether or not they are set up."""
-        needed = ["FlareSolverr"] if about.get("needs_flaresolverr") else []
+        needed = []
         in_radarr, in_sonarr = key in radarr_required, key in sonarr_required
         if in_radarr and in_sonarr:
             needed.append("Radarr or Sonarr")
@@ -244,15 +240,6 @@ def sites_overview(shared_state, onboarding=False, include_days=False):
             }
         )
     return {"sites": sites, "catalog": catalog}
-
-
-def _flaresolverr_ready(shared_state):
-    try:
-        from quasarr.providers.utils import is_flaresolverr_available
-
-        return is_flaresolverr_available(shared_state)
-    except Exception:
-        return False
 
 
 # apply_sites records the configured sites once, not once per address

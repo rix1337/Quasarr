@@ -137,10 +137,6 @@ def settings_status(ctx):
             else ("warn", "Not set up", None)
         )
 
-    flaresolverr = (
-        ("ok", "Ready", None) if ctx["flaresolverr_url"] else unused("FlareSolverr")
-    )
-
     def arr(name, configured):
         return ("ok", "Connected", None) if configured else unused(name)
 
@@ -176,7 +172,6 @@ def settings_status(ctx):
     rows = {
         "arr-connection": (None, "Radarr, Sonarr, Lidarr", None),
         "jdownloader": jdownloader,
-        "flaresolverr": flaresolverr,
         "radarr": arr("Radarr", ctx["radarr_ok"]),
         "sonarr": arr("Sonarr", ctx["sonarr_ok"]),
         # preferences, not states: they get words and no light
@@ -784,10 +779,7 @@ def _notifications(ctx):
 def _script_config(ctx):
     return {
         "jd_connected": bool(ctx["jd_status"]["connected"]),
-        "required_by": {
-            name: _dependents(ctx, name)
-            for name in ("Radarr", "Sonarr", "FlareSolverr")
-        },
+        "required_by": {name: _dependents(ctx, name) for name in ("Radarr", "Sonarr")},
         "notification_cases": [
             notification_type.value
             for notification_type in get_user_configurable_notification_types()

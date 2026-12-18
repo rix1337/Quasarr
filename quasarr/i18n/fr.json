@@ -943,6 +943,6 @@
   "🗞️ Feeds": "🗞️ Flux",
   "🚪 Exit": "🚪 Quitter",
   "🧪 Test All Hostnames": "🧪 Tester tous les noms d’hôtes",
-  "Keeping existing passwordless access. Set USER and PASS to enable login and GitHub settings.": "Accès sans mot de passe conservé. Définissez USER et PASS pour activer la connexion et les paramètres GitHub.",
+  "Keeping existing passwordless access. Set USER and PASS to enable login.": "Accès sans mot de passe conservé. Définissez USER et PASS pour activer la connexion.",
   "Quasarr first login | User: {user} | Password: {password}": "Première connexion à Quasarr | Utilisateur: {user} | Mot de passe: {password}"
 }

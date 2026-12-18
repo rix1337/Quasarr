@@ -53,7 +53,7 @@ def initialize_container_admin(config_path, *, existing=False):
         if existing and not path.exists():
             print(
                 translate(
-                    "Keeping existing passwordless access. Set USER and PASS to enable login and GitHub settings."
+                    "Keeping existing passwordless access. Set USER and PASS to enable login."
                 ),
                 flush=True,
             )

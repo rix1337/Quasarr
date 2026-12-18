@@ -45,7 +45,6 @@ def settings_context():
 
     jd_config = Config("JDownloader")
     sites = sites_overview(shared_state)["sites"]
-    flaresolverr_url = Config("FlareSolverr").get("url") or ""
     radarr_config = Config("Radarr")
     sonarr_config = Config("Sonarr")
     notification_settings = shared_state.values.get("notification_settings", {})
@@ -70,7 +69,6 @@ def settings_context():
             for site in sites
             if site.get("requires")
         ],
-        "flaresolverr_url": flaresolverr_url,
         "radarr_url": radarr_config.get("url") or "",
         "radarr_api_key": radarr_config.get("api_key") or "",
         "radarr_ok": is_radarr_configured(shared_state),

@@ -47,10 +47,6 @@ dev = [
     "questionary>=2.1.1",
     "rich>=14.3.2",
 ]
-build = [
-    "pyinstaller>=6.18.0",
-    "pillow>=12.3.0",
-]
 
 [tool.ruff]
 # F   = Pyflakes (Critical: F821 catches undefined names)

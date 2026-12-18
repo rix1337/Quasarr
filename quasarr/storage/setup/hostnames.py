@@ -279,9 +279,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 DataBase("skip_login").delete("dj")
 
             if sh_lower == "al":
-                error_message = (
-                    "Check your login details and make sure FlareSolverr is running."
-                )
+                error_message = "Check your login details and try again."
                 if quasarr.providers.sessions.al.create_and_persist_session(
                     shared_state
                 ):
