@@ -36,7 +36,7 @@ def _template():
         requires_login=False,
         requires_account=False,
         invite_only=False,
-        requires_flaresolverr=False,
+        requires_browser_solver=False,
     )
 
 
@@ -49,7 +49,7 @@ class SiteRequirementsTests(unittest.TestCase):
         )
         overview = {
             "sites": [
-                {"state": "warn", "missing": ["Login", "FlareSolverr"]},
+                {"state": "warn", "missing": ["Login", "Radarr"]},
                 {"state": "error", "missing": []},
                 {"state": "warn", "missing": []},
                 {"state": "ok", "missing": []},
@@ -110,8 +110,8 @@ class SiteRequirementsTests(unittest.TestCase):
             builtin, custom, disabled = self.overview(onboarding=onboarding)
             self.assertEqual(builtin["missing"], ["Radarr or Sonarr", "Login"])
             self.assertEqual(custom["missing"], ["Radarr"])
-            self.assertNotIn("FlareSolverr", builtin["requires"])
-            self.assertNotIn("FlareSolverr", custom["requires"])
+            self.assertNotIn("Browser", builtin["requires"])
+            self.assertNotIn("Browser", custom["requires"])
             self.assertEqual(disabled["missing"], [])
             self.assertEqual(builtin["state"], "warn")
             self.assertEqual(custom["state"], "warn")

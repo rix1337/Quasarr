@@ -20,7 +20,7 @@ TABLE = "template_overrides"
 # what a user may change on a built-in site; name, language, capabilities and
 # the code hooks always come from the shipped template
 EDITABLE_PARTS = (
-    "flaresolverr",
+    "browser_solver",
     "urls",
     "feeds",
     "feed_validate",
@@ -38,6 +38,17 @@ def _override_db():
     return DataBase(TABLE)
 
 
+def _normalize_changes(changes):
+    """Accept the former solver field name in stored changes."""
+    if not isinstance(changes, dict):
+        return changes
+    normalized = dict(changes)
+    if "flaresolverr" in normalized:
+        legacy = normalized.pop("flaresolverr")
+        normalized.setdefault("browser_solver", legacy)
+    return normalized
+
+
 def load_overrides():
     """Changed parts of built-in sites, keyed by source key."""
     overrides = {}
@@ -45,7 +56,7 @@ def load_overrides():
         return overrides
     for key, value in _override_db().retrieve_all_titles() or []:
         try:
-            overrides[key] = json.loads(value)
+            overrides[key] = _normalize_changes(json.loads(value))
         except Exception as e:
             error(
                 translate(
@@ -65,6 +76,7 @@ def save_override(key, changes):
         raise ValueError("Unknown built-in site")
     if not isinstance(changes, dict):
         raise ValueError("The changes must be an object")
+    changes = _normalize_changes(changes)
     unknown = sorted(set(changes) - set(EDITABLE_PARTS))
     if unknown:
         raise ValueError(

@@ -78,7 +78,7 @@ class SourceMetadataTests(unittest.TestCase):
             "requires_login",
             "requires_account",
             "invite_only",
-            "requires_flaresolverr",
+            "requires_browser_solver",
             "requires_radarr",
             "requires_sonarr",
         }
@@ -100,17 +100,17 @@ class SourceMetadataTests(unittest.TestCase):
                 self.assertEqual(meta["requires_account"], source.requires_account)
                 self.assertEqual(meta["invite_only"], source.invite_only)
                 self.assertEqual(
-                    meta["requires_flaresolverr"], source.requires_flaresolverr
+                    meta["requires_browser_solver"], source.requires_browser_solver
                 )
                 self.assertEqual(meta["requires_radarr"], source.requires_radarr)
                 self.assertEqual(meta["requires_sonarr"], source.requires_sonarr)
 
-    def test_metadata_marks_clear_flaresolverr_required_sources(self):
+    def test_metadata_marks_clear_browser_solver_sources(self):
         metadata = get_source_metadata()
-        self.assertTrue(metadata["al"]["requires_flaresolverr"])
-        self.assertTrue(metadata["rm"]["requires_flaresolverr"])
-        self.assertTrue(metadata["sl"]["requires_flaresolverr"])
-        self.assertTrue(metadata["wd"]["requires_flaresolverr"])
+        self.assertTrue(metadata["al"]["requires_browser_solver"])
+        self.assertTrue(metadata["rm"]["requires_browser_solver"])
+        self.assertTrue(metadata["sl"]["requires_browser_solver"])
+        self.assertTrue(metadata["wd"]["requires_browser_solver"])
 
     def test_movie_and_tv_categories_derive_arr_requirements(self):
         for key, source in get_sources().items():

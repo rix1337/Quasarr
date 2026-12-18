@@ -23,7 +23,7 @@ from quasarr.downloads.sources.helpers.anime_title import (
 )
 from quasarr.i18n import translate
 from quasarr.providers.log import info, trace
-from quasarr.providers.utils import is_flaresolverr_available
+from quasarr.providers.utils import is_browser_solver_available
 
 
 class Source(AbstractDownloadSource):
@@ -36,10 +36,10 @@ class Source(AbstractDownloadSource):
 
         The 'password' parameter carries the AL release ID from the search result.
         """
-        if not is_flaresolverr_available(shared_state):
+        if not is_browser_solver_available(shared_state):
             info(
                 translate(
-                    "This source requires FlareSolverr which is not configured. Please configure FlareSolverr in the web UI to use this site."
+                    "This source needs the built-in browser. Run the official Quasarr Docker image to use this site."
                 )
             )
             return {}

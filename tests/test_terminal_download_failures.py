@@ -168,7 +168,7 @@ class TerminalDownloadFailureTests(unittest.TestCase):
                 return_value={
                     "status": "error",
                     "results": [],
-                    "reason": "Hide episode selection requires FlareSolverr",
+                    "reason": "Hide episode selection needs the browser. Run the official Quasarr Docker image to use it.",
                     "terminal": False,
                 },
             ),

@@ -43,7 +43,7 @@ from quasarr.constants import (
 from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import crit, debug, trace, warn
-from quasarr.providers.solver_transport import solver_request
+from quasarr.providers.solver_transport import embedded_solver_url, solver_request
 from quasarr.providers.version import get_client_user_agent
 from quasarr.search.sources.helpers import (
     get_login_required_hostnames,
@@ -134,11 +134,11 @@ def check_ip():
     return ip
 
 
-def check_flaresolverr(shared_state, flaresolverr_url):
-    if flaresolverr_url.startswith("unix+json://"):
+def check_browser_solver(shared_state, browser_solver_url):
+    if browser_solver_url.startswith("unix+json://"):
         try:
             response = solver_request(
-                flaresolverr_url.rsplit("/", 1)[0] + "/health",
+                browser_solver_url.rsplit("/", 1)[0] + "/health",
                 method="get",
                 timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
             )
@@ -151,11 +151,11 @@ def check_flaresolverr(shared_state, flaresolverr_url):
             return False
 
     # Ensure it ends with /v<digit+>
-    if not re.search(r"/v\d+$", flaresolverr_url):
+    if not re.search(r"/v\d+$", browser_solver_url):
         warn(
             translate(
-                "FlareSolverr URL does not end with /v#: {flaresolverr_url}",
-                flaresolverr_url=flaresolverr_url,
+                "Browser URL does not end with /v#: {browser_solver_url}",
+                browser_solver_url=browser_solver_url,
             )
         )
         return False
@@ -169,7 +169,7 @@ def check_flaresolverr(shared_state, flaresolverr_url):
 
     try:
         response = solver_request(
-            flaresolverr_url,
+            browser_solver_url,
             headers=headers,
             json=data,
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
@@ -177,32 +177,28 @@ def check_flaresolverr(shared_state, flaresolverr_url):
         response.raise_for_status()
         json_data = response.json()
 
-        # Check if the structure looks like a valid FlareSolverr response
+        # Check if the structure looks like a valid browser response
         if "status" in json_data and json_data["status"] == "ok":
             solution = json_data["solution"]
             solution_ua = solution.get("userAgent", None)
             if solution_ua:
                 shared_state.update("user_agent", solution_ua)
             try:
-                flaresolverr_version = json_data.get("version")
+                browser_solver_version = json_data.get("version")
             except Exception as e:
-                warn(
-                    translate(
-                        "Could not grab Flaresolverr version: {error}", error=str(e)
-                    )
-                )
+                warn(translate("Could not read browser version: {error}", error=str(e)))
                 return False
-            return flaresolverr_version
+            return browser_solver_version
         else:
             warn(
                 translate(
-                    "Unexpected FlareSolverr response: {json_data}", json_data=json_data
+                    "Unexpected browser response: {json_data}", json_data=json_data
                 )
             )
             return False
 
     except Exception as e:
-        warn(translate("Failed to connect to FlareSolverr: {e}", e=e))
+        warn(translate("Failed to connect to the browser: {e}", e=e))
         return False
 
 
@@ -230,9 +226,9 @@ def validate_address(address, name):
         sys.exit(1)
 
 
-def is_flaresolverr_available(shared_state):
+def is_browser_solver_available(shared_state):
     """Report whether this installation has the embedded browser transport."""
-    return bool(shared_state.values["config"]("FlareSolverr").get("url"))
+    return bool(embedded_solver_url())
 
 
 def is_site_usable(shared_state, shorthand):
@@ -403,7 +399,7 @@ def first_crypter_in_chain(execute_js_result):
     ``NAVIGATION_CHAIN_READ_JS`` (the browser's ordered list of visited URLs). The
     first entry whose ``detect_crypter_type`` is not None is the real container link;
     anything after it (e.g. a hostile ad redirect) is ignored. Returns None when no
-    chain is available (non-browser resolution / FlareSolverr build without support)
+    chain is available (non-browser resolution / browser build without support)
     or no crypter was walked, so callers keep their existing behavior.
     """
     try:

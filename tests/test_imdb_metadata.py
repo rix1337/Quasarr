@@ -720,8 +720,8 @@ class IMDbMetadataTests(unittest.TestCase):
                 return_value=solver_response,
             ) as solver_request,
             patch(
-                "quasarr.providers.imdb_metadata._get_config",
-                return_value={"url": "https://solver.invalid"},
+                "quasarr.providers.imdb_metadata.embedded_solver_url",
+                return_value="https://solver.invalid",
             ),
             patch("quasarr.providers.imdb_metadata._get_db", return_value=database),
         ):

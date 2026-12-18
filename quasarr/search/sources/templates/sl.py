@@ -9,7 +9,7 @@ TEMPLATE = {
     "language": "en",
     "categories": [7000, 2000, 5000, 5070, 3000],
     "capabilities": {
-        "requires_flaresolverr": True,
+        "requires_browser_solver": True,
         "supports_date_numbering": True,
         "supports_phrase": True,
     },

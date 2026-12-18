@@ -94,7 +94,7 @@ class HeCaptchaRoutingTests(unittest.TestCase):
         self.assertTrue(result["protected"])
         self.assertEqual([[SOURCE_URL, "he"]], result["links"])
 
-    def test_standard_strategy_keeps_flaresolverr_fallback_after_form_submission_without_links(
+    def test_standard_strategy_keeps_browser_solver_fallback_after_form_submission_without_links(
         self,
     ):
         session = Session(NORMAL_FORM_HTML, "<html><body>No links</body></html>")
@@ -105,60 +105,62 @@ class HeCaptchaRoutingTests(unittest.TestCase):
         self.assertEqual({"links": [], "imdb_id": None, "inconclusive": True}, result)
         session.post.assert_called_once()
 
-    def test_flaresolverr_parks_captcha_returned_after_post(self):
+    def test_browser_solver_parks_captcha_returned_after_post(self):
         shared_state = SimpleNamespace()
 
         with (
-            patch.object(he, "is_flaresolverr_available", return_value=True),
-            patch.object(he, "flaresolverr_create_session", return_value="session"),
+            patch.object(he, "is_browser_solver_available", return_value=True),
+            patch.object(he, "browser_solver_create_session", return_value="session"),
             patch.object(
-                he, "flaresolverr_get", return_value=Response(NORMAL_FORM_HTML)
+                he, "browser_solver_get", return_value=Response(NORMAL_FORM_HTML)
             ),
             patch.object(
-                he, "flaresolverr_post", return_value=Response(CAPTCHA_FORM_HTML)
-            ) as flaresolverr_post,
-            patch.object(he, "flaresolverr_destroy_session"),
+                he, "browser_solver_post", return_value=Response(CAPTCHA_FORM_HTML)
+            ) as browser_solver_post,
+            patch.object(he, "browser_solver_destroy_session"),
         ):
-            result = he._strategy_flaresolverr_loop(shared_state, SOURCE_URL)
+            result = he._strategy_browser_loop(shared_state, SOURCE_URL)
 
         self.assertTrue(result["protected"])
         self.assertEqual([[SOURCE_URL, "he"]], result["links"])
-        flaresolverr_post.assert_called_once()
+        browser_solver_post.assert_called_once()
 
-    def test_flaresolverr_keeps_automatic_unlock_path(self):
+    def test_browser_solver_keeps_automatic_unlock_path(self):
         shared_state = SimpleNamespace()
 
         with (
-            patch.object(he, "is_flaresolverr_available", return_value=True),
-            patch.object(he, "flaresolverr_create_session", return_value="session"),
+            patch.object(he, "is_browser_solver_available", return_value=True),
+            patch.object(he, "browser_solver_create_session", return_value="session"),
             patch.object(
-                he, "flaresolverr_get", return_value=Response(NORMAL_FORM_HTML)
+                he, "browser_solver_get", return_value=Response(NORMAL_FORM_HTML)
             ),
-            patch.object(he, "flaresolverr_post", return_value=Response(UNLOCKED_HTML)),
-            patch.object(he, "flaresolverr_destroy_session"),
+            patch.object(
+                he, "browser_solver_post", return_value=Response(UNLOCKED_HTML)
+            ),
+            patch.object(he, "browser_solver_destroy_session"),
         ):
-            result = he._strategy_flaresolverr_loop(shared_state, SOURCE_URL)
+            result = he._strategy_browser_loop(shared_state, SOURCE_URL)
 
         self.assertEqual(
             {"links": [[HOSTER_URL, "hoster"]], "imdb_id": None},
             result,
         )
 
-    def test_flaresolverr_parks_exhausted_form_submissions_without_links(self):
+    def test_browser_solver_parks_exhausted_form_submissions_without_links(self):
         shared_state = SimpleNamespace()
 
         with (
-            patch.object(he, "is_flaresolverr_available", return_value=True),
-            patch.object(he, "flaresolverr_create_session", return_value="session"),
+            patch.object(he, "is_browser_solver_available", return_value=True),
+            patch.object(he, "browser_solver_create_session", return_value="session"),
             patch.object(
-                he, "flaresolverr_get", return_value=Response(NORMAL_FORM_HTML)
+                he, "browser_solver_get", return_value=Response(NORMAL_FORM_HTML)
             ),
             patch.object(
-                he, "flaresolverr_post", return_value=Response(NORMAL_FORM_HTML)
-            ) as flaresolverr_post,
-            patch.object(he, "flaresolverr_destroy_session"),
+                he, "browser_solver_post", return_value=Response(NORMAL_FORM_HTML)
+            ) as browser_solver_post,
+            patch.object(he, "browser_solver_destroy_session"),
         ):
-            result = he._strategy_flaresolverr_loop(shared_state, SOURCE_URL)
+            result = he._strategy_browser_loop(shared_state, SOURCE_URL)
 
         self.assertEqual(
             {
@@ -168,26 +170,26 @@ class HeCaptchaRoutingTests(unittest.TestCase):
             },
             result,
         )
-        self.assertEqual(2, flaresolverr_post.call_count)
+        self.assertEqual(2, browser_solver_post.call_count)
 
-    def test_flaresolverr_missing_initial_form_remains_failure(self):
+    def test_browser_solver_missing_initial_form_remains_failure(self):
         shared_state = SimpleNamespace()
 
         with (
-            patch.object(he, "is_flaresolverr_available", return_value=True),
-            patch.object(he, "flaresolverr_create_session", return_value="session"),
+            patch.object(he, "is_browser_solver_available", return_value=True),
+            patch.object(he, "browser_solver_create_session", return_value="session"),
             patch.object(
                 he,
-                "flaresolverr_get",
+                "browser_solver_get",
                 return_value=Response("<html><body>Blocked</body></html>"),
             ),
-            patch.object(he, "flaresolverr_post") as flaresolverr_post,
-            patch.object(he, "flaresolverr_destroy_session"),
+            patch.object(he, "browser_solver_post") as browser_solver_post,
+            patch.object(he, "browser_solver_destroy_session"),
         ):
-            result = he._strategy_flaresolverr_loop(shared_state, SOURCE_URL)
+            result = he._strategy_browser_loop(shared_state, SOURCE_URL)
 
         self.assertEqual({"links": [], "imdb_id": None}, result)
-        flaresolverr_post.assert_not_called()
+        browser_solver_post.assert_not_called()
 
     def test_source_keeps_protected_page_despite_mirror_filter(self):
         protected_result = {
@@ -199,7 +201,7 @@ class HeCaptchaRoutingTests(unittest.TestCase):
 
         with (
             patch.object(he, "_strategy_standard", return_value=protected_result),
-            patch.object(he, "_strategy_flaresolverr_loop") as flaresolverr_loop,
+            patch.object(he, "_strategy_browser_loop") as browser_loop,
         ):
             result = he.Source().get_download_links(
                 shared_state,
@@ -210,9 +212,9 @@ class HeCaptchaRoutingTests(unittest.TestCase):
             )
 
         self.assertEqual(protected_result, result)
-        flaresolverr_loop.assert_not_called()
+        browser_loop.assert_not_called()
 
-    def test_source_uses_flaresolverr_before_parking_inconclusive_standard_post(self):
+    def test_source_uses_browser_solver_before_parking_inconclusive_standard_post(self):
         protected_result = {
             "links": [[SOURCE_URL, "he"]],
             "imdb_id": None,
@@ -223,8 +225,8 @@ class HeCaptchaRoutingTests(unittest.TestCase):
         with (
             patch.object(he, "_strategy_standard", return_value=None),
             patch.object(
-                he, "_strategy_flaresolverr_loop", return_value=protected_result
-            ) as flaresolverr_loop,
+                he, "_strategy_browser_loop", return_value=protected_result
+            ) as browser_loop,
         ):
             result = he.Source().get_download_links(
                 shared_state,
@@ -235,9 +237,9 @@ class HeCaptchaRoutingTests(unittest.TestCase):
             )
 
         self.assertEqual(protected_result, result)
-        flaresolverr_loop.assert_called_once_with(shared_state, SOURCE_URL)
+        browser_loop.assert_called_once_with(shared_state, SOURCE_URL)
 
-    def test_source_parks_inconclusive_standard_post_when_flaresolverr_unavailable(
+    def test_source_parks_inconclusive_standard_post_when_browser_solver_unavailable(
         self,
     ):
         shared_state = SimpleNamespace(values={"user_agent": "test-agent"})
@@ -245,8 +247,8 @@ class HeCaptchaRoutingTests(unittest.TestCase):
 
         with (
             patch.object(he, "_strategy_standard", return_value=inconclusive_result),
-            patch.object(he, "is_flaresolverr_available", return_value=False),
-            patch.object(he, "_strategy_flaresolverr_loop") as flaresolverr_loop,
+            patch.object(he, "is_browser_solver_available", return_value=False),
+            patch.object(he, "_strategy_browser_loop") as browser_loop,
         ):
             result = he.Source().get_download_links(
                 shared_state,
@@ -258,9 +260,9 @@ class HeCaptchaRoutingTests(unittest.TestCase):
 
         self.assertTrue(result["protected"])
         self.assertEqual([[SOURCE_URL, "he"]], result["links"])
-        flaresolverr_loop.assert_not_called()
+        browser_loop.assert_not_called()
 
-    def test_source_parks_inconclusive_standard_post_when_flaresolverr_cannot_start(
+    def test_source_parks_inconclusive_standard_post_when_browser_solver_cannot_start(
         self,
     ):
         shared_state = SimpleNamespace(values={"user_agent": "test-agent"})
@@ -268,10 +270,10 @@ class HeCaptchaRoutingTests(unittest.TestCase):
 
         with (
             patch.object(he, "_strategy_standard", return_value=inconclusive_result),
-            patch.object(he, "is_flaresolverr_available", return_value=True),
+            patch.object(he, "is_browser_solver_available", return_value=True),
             patch.object(
                 he,
-                "_strategy_flaresolverr_loop",
+                "_strategy_browser_loop",
                 return_value={"links": [], "imdb_id": None},
             ),
         ):

@@ -57,8 +57,8 @@ class AbstractSearchSource(ABC):
         return False
 
     @property
-    def requires_flaresolverr(self) -> bool:
-        """The source needs FlareSolverr to be usable."""
+    def requires_browser_solver(self) -> bool:
+        """The source needs the browser to be usable."""
         return False
 
     @property

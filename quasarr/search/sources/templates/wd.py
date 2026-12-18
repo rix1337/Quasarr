@@ -12,9 +12,9 @@ from bs4 import BeautifulSoup
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import (
-    flaresolverr_create_session,
-    flaresolverr_destroy_session,
-    flaresolverr_get,
+    browser_solver_create_session,
+    browser_solver_destroy_session,
+    browser_solver_get,
     is_cloudflare_challenge,
 )
 from quasarr.providers.hostname_issues import mark_hostname_issue
@@ -24,7 +24,7 @@ from quasarr.providers.utils import (
     NAVIGATION_CHAIN_RECORDER_JS,
     detect_crypter_type,
     first_crypter_in_chain,
-    is_flaresolverr_available,
+    is_browser_solver_available,
 )
 
 SECTIONS = {7000: "Ebooks", 2000: "Movies", 5000: "Serien", 3000: "Music/Audio"}
@@ -49,7 +49,7 @@ TEMPLATE = {
     "name": "WD",
     "language": "de",
     "capabilities": {
-        "requires_flaresolverr": True,
+        "requires_browser_solver": True,
         "supports_date_numbering": True,
         "supports_phrase": True,
     },
@@ -103,31 +103,31 @@ def download(site, shared_state, url, mirrors, title, password):
         text = r.text
         status_code = r.status_code
     except Exception as e:
-        # If blocked or failed, try FlareSolverr
-        if is_flaresolverr_available(shared_state):
+        # If blocked or failed, try the browser
+        if is_browser_solver_available(shared_state):
             debug(
-                translate("Encountered Cloudflare on download. Trying FlareSolverr...")
+                translate("Encountered Cloudflare on download. Trying the browser...")
             )
-            # Create a temporary FlareSolverr session for this download attempt
+            # Create a temporary browser session for this download attempt
             session_id = str(uuid.uuid4())
-            created_session = flaresolverr_create_session(shared_state, session_id)
+            created_session = browser_solver_create_session(shared_state, session_id)
             if not created_session:
                 info(
                     translate(
-                        "Could not create FlareSolverr session. Proceeding without session..."
+                        "Could not create a browser session. Proceeding without session..."
                     )
                 )
                 session_id = None
             else:
                 debug(
                     translate(
-                        "Created FlareSolverr session: {session_id}",
+                        "Created browser session: {session_id}",
                         session_id=session_id,
                     )
                 )
 
             try:
-                r = flaresolverr_get(
+                r = browser_solver_get(
                     shared_state,
                     url,
                     timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
@@ -136,7 +136,7 @@ def download(site, shared_state, url, mirrors, title, password):
                 if r.status_code == 403 or is_cloudflare_challenge(r.text):
                     info(
                         translate(
-                            "Could not bypass Cloudflare protection with FlareSolverr!"
+                            "Could not bypass Cloudflare protection with the browser!"
                         )
                     )
                     mark_hostname_issue(
@@ -145,16 +145,16 @@ def download(site, shared_state, url, mirrors, title, password):
                         LogMessage("Cloudflare challenge failed"),
                     )
                     if session_id:
-                        flaresolverr_destroy_session(shared_state, session_id)
+                        browser_solver_destroy_session(shared_state, session_id)
                     return {"links": [], "imdb_id": None}
                 text = r.text
                 status_code = r.status_code
             except RuntimeError as fs_err:
                 info(
-                    translate("Access failed via FlareSolverr: {fs_err}", fs_err=fs_err)
+                    translate("Access failed via the browser: {fs_err}", fs_err=fs_err)
                 )
                 if session_id:
-                    flaresolverr_destroy_session(shared_state, session_id)
+                    browser_solver_destroy_session(shared_state, session_id)
                 return {"links": [], "imdb_id": None}
         else:
             info(
@@ -272,21 +272,21 @@ def download(site, shared_state, url, mirrors, title, password):
         if session_id:
             debug(
                 translate(
-                    "Destroying FlareSolverr session: {session_id}",
+                    "Destroying browser session: {session_id}",
                     session_id=session_id,
                 )
             )
-            flaresolverr_destroy_session(shared_state, session_id)
+            browser_solver_destroy_session(shared_state, session_id)
 
 
 def _resolve_wd_redirect(shared_state, url, session_id=None):
     """
     Follow redirects for a WD mirror URL and return the final destination.
     """
-    # Try FlareSolverr first if available and session_id is provided
-    if session_id and is_flaresolverr_available(shared_state):
+    # Try the browser first if available and session_id is provided
+    if session_id and is_browser_solver_available(shared_state):
         try:
-            r = flaresolverr_get(
+            r = browser_solver_get(
                 shared_state,
                 url,
                 timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
@@ -315,16 +315,16 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
         except Exception as e:
             info(
                 translate(
-                    "FlareSolverr error fetching redirected URL for {url}: {e}",
+                    "Browser error fetching redirected URL for {url}: {e}",
                     url=url,
                     e=e,
                 )
             )
-            # Fallback to requests if FlareSolverr fails?
+            # Fallback to requests if the browser fails?
             # For now, let's assume if FS is configured we should rely on it or fail.
             # But the user asked to reconsider "without cloudflare".
 
-    # Fallback to regular requests if FlareSolverr not used or failed/not configured
+    # Fallback to regular requests if the browser was not used or failed
     try:
         user_agent = shared_state.values["user_agent"]
         current_url = url

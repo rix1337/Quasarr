@@ -60,8 +60,8 @@ class FeedBudgetSpent(Exception):
 class Source(AbstractSearchSource):
     initials = "mx"
     language = "fr"
-    # downloads solve a Turnstile check through FlareSolverr
-    requires_flaresolverr = True
+    # downloads solve a Turnstile check through the browser
+    requires_browser_solver = True
     supports_imdb = True
     supports_phrase = False
     supports_date_numbering = False
@@ -277,7 +277,7 @@ class Source(AbstractSearchSource):
         title_deadline=None,
     ):
         # Title resolution runs before any MX request and can reach IMDb and
-        # FlareSolverr, so a feed run hands it the same budget the rest obeys.
+        # browser, so a feed run hands it the same budget the rest obeys.
         title = get_localized_title(
             shared_state, imdb_id, "fr", search_category, deadline=title_deadline
         )
