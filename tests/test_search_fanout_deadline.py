@@ -1,8 +1,8 @@
 import time
 import unittest
-from threading import Barrier, Event, Thread
+from threading import Barrier, Event
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from quasarr.constants import SEARCH_CAT_MOVIES
 from quasarr.search import SearchExecutor, get_search_results
@@ -66,13 +66,18 @@ class SearchFanoutDeadlineTests(unittest.TestCase):
         executor.add(FakeSource("fa", release), (None, 0.0, 2000), {})
         executor.add(FakeSource("sl", release), (None, 0.0, 2000), {})
 
-        def make_thread(*args, **kwargs):
-            thread = Thread(*args, **kwargs)
-            if threads.call_count == 2:
-                thread.start = Mock(side_effect=RuntimeError("can't start new thread"))
-            return thread
+        from quasarr.search import _search_pool
 
-        with patch("quasarr.search.Thread", side_effect=make_thread) as threads:
+        submit = _search_pool.submit
+
+        def submit_with_failure(func, *args):
+            if mocked_submit.call_count == 2:
+                raise RuntimeError("can't start new thread")
+            return submit(func, *args)
+
+        with patch.object(
+            _search_pool, "submit", side_effect=submit_with_failure
+        ) as mocked_submit:
             results, bar, all_cached, _ = executor.run_all()
 
         self.assertEqual([{"details": {"title": "Fast.Release"}}], results)
