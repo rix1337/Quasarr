@@ -210,6 +210,9 @@ body .inner { --btn-primary-bg: var(--primary); }
 /* Back to the parent page, at the top of a sub-page. */
 .crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; min-height: 44px; align-items: center; }
 .crumbs a { color: var(--link-color); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.crumbs .crumb-up { max-width: 100%; min-width: 0; text-align: start; }
+.crumb-up > [aria-hidden=true] { flex: 0 0 auto; align-self: center; font-size: 1.4em; line-height: 1; }
+.crumb-up > [data-ui] { min-width: 0; overflow-wrap: anywhere; }
 .crumbs a:hover { text-decoration: underline; }
 .inner .section-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .inner .section-tools :is(h2,h3) { margin: 0; }

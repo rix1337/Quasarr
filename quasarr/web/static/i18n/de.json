@@ -1303,5 +1303,16 @@
   "Quasarr address saved.": "Quasarr-Adresse gespeichert.",
   "Find the generated password in the Docker config volume.": "Das generierte Passwort steht im Docker-Konfigurationsvolume.",
   "Check the first startup log or the password file in your Docker volume.": "Siehe erstes Startprotokoll oder Passwortdatei im Docker-Volume.",
-  "On a new installation, sign in as admin with the password in the first startup log. If the log is gone, read the password file:": "Melde dich bei einer Neuinstallation als admin mit dem Passwort aus dem ersten Startprotokoll an. Alternativ lies die Passwortdatei:"
+  "On a new installation, sign in as admin with the password in the first startup log. If the log is gone, read the password file:": "Melde dich bei einer Neuinstallation als admin mit dem Passwort aus dem ersten Startprotokoll an. Alternativ lies die Passwortdatei:",
+  "Quasarr checks your GitHub account for sponsor or contributor access to automatic CAPTCHA solving.": "Quasarr prüft über dein GitHub-Konto, ob du als Sponsor oder Mitwirkender CAPTCHAs automatisch lösen lassen kannst.",
+  "Get a 2Captcha key": "2Captcha-Schlüssel holen",
+  "Copy code": "Code kopieren",
+  "Open GitHub": "GitHub öffnen",
+  "Contributor · 1 day left": "Mitwirkender · noch 1 Tag",
+  "Contributor · {days} days left": "Mitwirkender · noch {days} Tage",
+  "Active monthly sponsor": "Aktiver monatlicher Sponsor",
+  "VIP access until {date}": "VIP-Zugang bis {date}",
+  "VIP access expired on {date}": "VIP-Zugang am {date} abgelaufen",
+  "Owner": "Besitzer",
+  "VIP access": "VIP-Zugang"
 }

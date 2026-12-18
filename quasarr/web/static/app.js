@@ -140,21 +140,30 @@ function showCountdown(label, seconds, complete) {
     sync();
 })();
 
-// The top-left back link returns to the page the user came from when that is another
-// page of this app; the rendered href stays the fallback for direct visits.
+// Use history for an in-app arrival. Direct visits go up to the link's parent
+// without adding the detail page to a new pair of history entries.
 (() => {
     const crumb = document.querySelector('.crumb-up');
-    if (!crumb || !document.referrer) return;
-    let from;
-    try { from = new URL(document.referrer); } catch (e) { return; }
-    if (from.origin !== location.origin) return;
+    if (!crumb) return;
+
+    const parent = crumb.href;
     const here = location.pathname + location.search;
-    if (from.pathname + from.search === here) return;
-    let fallback;
-    try { fallback = new URL(crumb.getAttribute('href') || '/', location.href); } catch (e) { return; }
-    // keep a fallback that points at the same page (it may carry its filters or hash)
-    if (from.pathname + from.search === fallback.pathname + fallback.search) return;
-    crumb.setAttribute('href', from.pathname + from.search + from.hash);
-    const label = crumb.querySelector('[data-ui]');
-    if (label && typeof window.setMessage === 'function') window.setMessage(label, 'Back');
+    const from = document.referrer ? new URL(document.referrer) : null;
+    const canGoBack = from?.origin === location.origin
+        && from.pathname + from.search !== here
+        && history.length > 1;
+
+    if (canGoBack && from.pathname + from.search !== new URL(parent).pathname + new URL(parent).search) {
+        crumb.href = from.href;
+        const label = crumb.querySelector('[data-ui]');
+        if (label && typeof window.setMessage === 'function') window.setMessage(label, 'Back');
+    }
+
+    crumb.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey
+            || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (canGoBack) history.back();
+        else location.replace(parent);
+    });
 })();
