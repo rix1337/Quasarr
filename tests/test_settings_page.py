@@ -461,11 +461,11 @@ class SettingsPageTests(unittest.TestCase):
             ("sites", "/sites"),
             ("captchas", "/captcha"),
             ("packages", "/packages"),
-            ("flaresolverr", "/help#browser-checks"),
             ("radarr", "/settings/radarr"),
             ("sonarr", "/settings/sonarr"),
         ):
             self.assertRegex(main, rf'<a class="tile" id="tile-{tile}" href="{href}"')
+        self.assertNotIn('id="tile-flaresolverr"', main)
         self.assertIn('id="tile-quasarr"', main)
         self.assertIn("Update available: 99.0.0", main.replace("v.99.0.0", "99.0.0"))
         self.assertIn('data-started="2023-11-14T22:13:20+00:00"', main)
@@ -487,15 +487,14 @@ class SettingsPageTests(unittest.TestCase):
             return json.loads(body)["status"]
 
         before = status()
-        self.assertEqual(set(SLUGS) | {"flaresolverr"}, set(before))
+        self.assertEqual(set(SLUGS), set(before))
         self.assertEqual(
             ("none", "Not needed"), (before["radarr"]["state"], before["radarr"]["key"])
         )
         self.assertEqual("Off", before["notifications"]["key"])
         self.values["timeout_slow_mode"] = {"search": True, "feed": True}
         self.values["crypters_enabled"] = {next(iter(LINK_PROTECTION_NAMES)): False}
-        with patch.dict("os.environ", {"QUASARR_BROWSER_SOCKET": "/tmp/browser.sock"}):
-            after = status()
+        after = status()
         self.assertEqual(
             {
                 "state": None,
@@ -508,10 +507,6 @@ class SettingsPageTests(unittest.TestCase):
         # a preference is words and no light
         self.assertIsNone(after["crypters"]["state"])
         self.assertEqual("{count} of {total} used", after["crypters"]["key"])
-        self.assertEqual(
-            {"state": "ok", "key": "Ready", "values": None, "page_key": "Ready"},
-            after["flaresolverr"],
-        )
 
     def test_the_status_api_needs_the_api_key(self):
         headers, _ = self.call("/api/settings/status")
@@ -535,11 +530,7 @@ class SettingsStatusTests(unittest.TestCase):
         return settings_status({**base, **changes})
 
     def test_a_missing_service_is_amber_only_when_a_site_needs_it(self):
-        needed = [
-            {"key": "AB", "name": "AB", "missing": ["FlareSolverr", "Radarr or Sonarr"]}
-        ]
-        self.assertEqual("none", self.ctx()["flaresolverr"]["state"])
-        self.assertEqual("warn", self.ctx(requirements=needed)["flaresolverr"]["state"])
+        needed = [{"key": "AB", "name": "AB", "missing": ["Radarr or Sonarr"]}]
         for name in ("radarr", "sonarr"):
             self.assertEqual("none", self.ctx()[name]["state"])
             self.assertEqual("warn", self.ctx(requirements=needed)[name]["state"])
@@ -563,13 +554,11 @@ class SettingsStatusTests(unittest.TestCase):
         self.assertEqual(("warn", "Not set up"), (fresh["state"], fresh["key"]))
 
     def test_an_unused_service_says_so_and_a_needed_one_counts_its_sites(self):
-        one = [{"key": "AB", "name": "AB", "missing": ["FlareSolverr"]}]
-        two = one + [{"key": "CD", "name": "CD", "missing": ["FlareSolverr"]}]
-        skipped = self.ctx(is_flaresolverr_skipped=True)["flaresolverr"]
-        self.assertEqual(("none", "Not needed"), (skipped["state"], skipped["key"]))
-        entry = self.ctx(requirements=one)["flaresolverr"]
+        one = [{"key": "AB", "name": "AB", "missing": ["Radarr"]}]
+        two = one + [{"key": "CD", "name": "CD", "missing": ["Radarr"]}]
+        entry = self.ctx(requirements=one)["radarr"]
         self.assertEqual(("warn", "Needed by 1 site"), (entry["state"], entry["key"]))
-        entry = self.ctx(requirements=two)["flaresolverr"]
+        entry = self.ctx(requirements=two)["radarr"]
         self.assertEqual("Needed by {count} sites", entry["key"])
         self.assertEqual({"count": 2}, entry["values"])
         # one either-or need is said once, as either-or, for both apps

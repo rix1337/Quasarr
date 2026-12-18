@@ -14,7 +14,6 @@ from bottle import abort, redirect, request, response
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     browser_action_token,
-    is_auth_enabled,
     require_browser_action,
 )
 from quasarr.providers.html_templates import render_centered_html
@@ -100,7 +99,7 @@ def runtime_settings():
 
 
 def settings_available():
-    return bool(os.environ.get("QUASARR_HELPER_SOCKET")) and is_auth_enabled()
+    return bool(os.environ.get("QUASARR_HELPER_SOCKET"))
 
 
 def vip_expiry(entitlement):
@@ -179,7 +178,7 @@ def setup_sponsors_settings(app):
                         config.delete(action)
                     else:
                         value = request.forms.get("credential", "").strip()
-                        if value:
+                        if value and value != "***":
                             config.save(action, value)
                 if flow.pending and time.monotonic() >= flow.pending["expires"]:
                     flow.pending = None
@@ -189,6 +188,7 @@ def setup_sponsors_settings(app):
             if code and not notice:
                 notice = "Waiting for GitHub authorization."
 
+        config = Config("SponsorsHelper")
         token = browser_action_token()
 
         def form(rows, title, foot="", action=""):
@@ -218,9 +218,9 @@ def setup_sponsors_settings(app):
                     f'<code id="github-device-code">{code}</code></div>',
                     f'<div class="row github-device-actions">'
                     f'<button type="button" class="row-button" id="github-device-copy">{message("Copy code")}</button>'
-                    f'<a class="row-button github-device-open" href="{DEVICE_URL}">{message("Open GitHub")}</a>'
+                    f'<a class="row-button github-device-open" href="{DEVICE_URL}" target="_blank" '
+                    f'rel="noopener noreferrer">{message("Open GitHub")}</a>'
                     "</div>",
-                    submit("check", "Check authorization"),
                 ]
             )
         elif not connected:
@@ -233,6 +233,7 @@ def setup_sponsors_settings(app):
             _field(
                 "github-twocaptcha-key",
                 message("API Key"),
+                value="***" if stored == "Saved" else "",
                 kind="password",
                 extra=' name="credential" autocomplete="new-password"',
             ),

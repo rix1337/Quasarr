@@ -49,7 +49,7 @@ body:
       value: |
         - Quasarr version:
         - Last working version:
-        - Type: [Docker/Windows-Exe/Manual]
+        - Type: [Docker/Manual]
         - OS: [Docker/Windows/Linux/macOS]
       render: markdown
     validations:

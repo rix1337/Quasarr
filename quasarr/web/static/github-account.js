@@ -23,13 +23,12 @@
     });
 
     const account = document.getElementById('github-account');
-    const submit = account?.querySelector('button[name="action"][value="check"]');
-    const form = submit?.form;
-    if (!form) return;
+    const code = document.getElementById('github-device-code');
+    if (!account || !code) return;
 
     const copyButton = document.getElementById('github-device-copy');
-    const code = document.getElementById('github-device-code');
     const copyStatus = document.getElementById('github-copy-status');
+    const openLink = account.querySelector('.github-device-open');
 
     function fallbackCopy() {
         const selection = window.getSelection();
@@ -59,28 +58,60 @@
             copied ? 'Copied!' : 'Copy failed. Please copy manually.');
     });
 
-    async function poll() {
+    const POLL_INTERVAL = 2000;
+    const POLL_WINDOW = 120000;
+    let deadline = Date.now() + POLL_WINDOW;
+    let polling = false;
+
+    async function checkOnce() {
         try {
-            const response = await fetch(form.action, {
+            const response = await fetch('/settings/github', {
                 method: 'POST',
-                body: new URLSearchParams(new FormData(form, submit)),
+                body: new URLSearchParams({
+                    csrf: account.querySelector('input[name="csrf"]')?.value || '',
+                    action: 'check',
+                }),
             });
-            if (!response.ok || response.redirected) return;
+            if (!response.ok || response.redirected) return false;
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
             const updated = page.getElementById('github-account');
-            if (!updated) return;
-            account.querySelector('[role="status"]').replaceWith(
-                updated.querySelector('[role="status"]'),
-            );
-            if (!updated.querySelector('button[name="action"][value="check"]')) {
+            if (!updated) return false;
+            if (!updated.querySelector('#github-device-code')) {
                 account.replaceChildren(...updated.childNodes);
-                return;
+                return true;
             }
+            const notice = updated.querySelector('[role="status"]');
+            const current = account.querySelector('[role="status"]');
+            if (notice && current) current.replaceWith(notice);
         } catch {
             // Retry brief network interruptions while the authorization page is open.
         }
-        window.setTimeout(poll, 5000);
+        return false;
     }
 
-    window.setTimeout(poll, 5000);
+    async function poll() {
+        if (polling) return;
+        polling = true;
+        try {
+            while (Date.now() < deadline) {
+                if (await checkOnce()) return;
+                if (Date.now() >= deadline) break;
+                await new Promise(resolve => window.setTimeout(resolve, POLL_INTERVAL));
+            }
+        } finally {
+            polling = false;
+        }
+    }
+
+    function startPolling() {
+        deadline = Date.now() + POLL_WINDOW;
+        poll();
+    }
+
+    openLink?.addEventListener('click', startPolling);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() < deadline) poll();
+    });
+
+    startPolling();
 })();

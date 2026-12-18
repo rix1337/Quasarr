@@ -1,10 +1,10 @@
-<img src="Quasarr.png" alt="Quasarr" width="96">
+<img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/Quasarr.png" alt="Quasarr" width="96">
 
 # Quasarr
 
 Search across dozens of built-in sites from Radarr, Sonarr, Lidarr or Magazarr and let JDownloader 2 handle the downloads. Missing a site? Add it with the built-in template editor, no Python required.
 
-Solve CAPTCHAs manually in your browser or let Quasarr handle supported ones automatically. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → GitHub account**. Contributors get a year of access from their latest contribution merged into main.
+Quasarr solves all CAPTCHAs automatically. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → GitHub account**. Contributors get a year of access from their latest contribution merged into main.
 
 ```sh
 docker run -d --name quasarr --restart unless-stopped \

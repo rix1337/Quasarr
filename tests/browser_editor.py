@@ -188,7 +188,7 @@ class EditorBrowserTests(unittest.TestCase):
             "AB",
             state="warn",
             needs_login=True,
-            missing=["Login", "FlareSolverr", "Radarr or Sonarr"],
+            missing=["Login", "Radarr or Sonarr"],
             login_user="",
         )
         configured = []
@@ -295,7 +295,7 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertTrue(page.locator("#plan").is_hidden())
         self.assertEqual(
             card.locator(".fix-text a").evaluate_all("links => links.map(a => a.hash)"),
-            ["#fsUrl", "#radarrUrl"],
+            ["#radarrUrl"],
         )
         self.assertEqual(card.locator("a.need-head").get_attribute("href"), "/sites/ab")
         # undo goes back to the previous address, which was none
@@ -607,27 +607,34 @@ class EditorBrowserTests(unittest.TestCase):
         expect(crumb).to_have_attribute("href", "/sites")
         expect(self.page.locator("#w-flaresolverr")).to_have_count(0)
 
-    def test_editor_explains_when_a_browser_check_needs_setup(self):
+    def test_editor_retries_a_browser_check_without_setup_links(self):
         self.pending = 0
-        self.page.route(
-            "**/api/custom-sources/page",
-            lambda route: route.fulfill(
+        requests = []
+
+        def page(route):
+            payload = route.request.post_data_json
+            requests.append(bool(payload.get("flaresolverr")))
+            route.fulfill(
                 json={
                     "success": False,
                     "error": "Unavailable",
-                    "suggest_flaresolverr": not route.request.post_data_json.get(
-                        "flaresolverr"
-                    ),
-                    "missing_flaresolverr": True,
+                    "suggest_flaresolverr": not payload.get("flaresolverr"),
                 }
-            ),
-        )
+            )
+
+        self.page.route("**/api/custom-sources/page", page)
         self.render_fixture(custom_source_wizard_page)
         self.page.fill("#w-hostname", "demo.invalid")
         self.page.click("#site-next")
-        link = self.page.locator('#site-notes a[href="/settings/flaresolverr#fsUrl"]')
-        link.wait_for()
-        self.assertEqual(link.get_attribute("target"), "_blank")
+        self.page.get_by_text("Unavailable").wait_for()
+        self.assertEqual(requests, [False, True])
+        self.assertEqual(
+            self.page.locator('#site-notes a[href^="/settings/flaresolverr"]').count(),
+            0,
+        )
+        notes = self.page.locator("#site-notes").inner_text()
+        self.assertNotIn("browser", notes.lower())
+        self.assertNotIn("Docker", notes)
         self.assertEqual(self.page.input_value("#w-hostname"), "demo.invalid")
 
     def test_site_issues_and_captchas_have_independent_navigation_counts(self):
