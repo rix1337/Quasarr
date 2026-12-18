@@ -14,4 +14,7 @@ docker run -d --name quasarr --restart unless-stopped \
 
 Open the Quasarr WebUI from your Docker host’s container manager, or visit `http://<docker-host>:8080` using the host’s IP address or hostname. If you published a different host port, use that port instead. For a fresh install, use `admin` and the password shown in the first startup log. See **Help** for setup and integrations.
 
-To change your Docker login, set the container’s `USER` environment variable for the username and `PASS` for the password. Recreate the container with the same config volume. You can set `USER` alone to keep using the automatically generated password. For older installs that still allow passwordless access, set both variables to enable login.
+Docker login environment variables
+
+- `USER` — Login username. Defaults to `admin`.
+- `PASS` — Login password. Defaults to the password generated on first startup.
