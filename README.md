@@ -12,4 +12,11 @@ docker run -d --name quasarr --restart unless-stopped \
   ghcr.io/rix1337/quasarr:latest
 ```
 
-Open [Quasarr](http://localhost:8080) and sign in. For a fresh install, use `admin` and the password shown in the first startup log. You can change the password later by setting `PASS` and recreating the container with the same config volume. See **Help** for setup and integrations.
+Open `http://<docker-host>:8080` in your browser. If you changed the port mapping, use the published host port.
+
+Set these environment variables on the container to customize the login.
+
+- `USER` sets the username (default `admin`).
+- `PASS` sets the password. If unset, use the password printed in the first startup log.
+
+Open **Help** in Quasarr for setup and integrations.
