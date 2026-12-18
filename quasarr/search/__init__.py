@@ -34,11 +34,15 @@ from quasarr.storage.categories import get_search_category_sources
 _search_pool = ThreadPoolExecutor(max_workers=64)
 
 
-def _run_source_search(func, future):
+def _run_source_search(func, future, cache_meta):
     if not future.set_running_or_notify_cancel():
         return
     try:
-        future.set_result(func())
+        result = func()
+        if cache_meta:
+            key, ttl = cache_meta
+            search_cache.set(key, result, ttl=ttl)
+        future.set_result(result)
     except BaseException as error:
         future.set_exception(error)
 
@@ -505,28 +509,21 @@ class SearchExecutor:
                     continue
 
                 future = Future()
+                cache_meta = (key, ttl) if use_cache else None
                 try:
-                    _search_pool.submit(_run_source_search, func, future)
+                    _search_pool.submit(_run_source_search, func, future, cache_meta)
                 except RuntimeError as error:
                     # submit can enqueue the callable before starting a worker.
-                    if not future.cancel():
-                        pending_futures.append(future)
-                        future_to_meta[future] = (
-                            current_index,
-                            (key, ttl) if use_cache else None,
-                            source_name,
+                    if future.cancel():
+                        skipped_badges.append(
+                            f"<bg red><white>{source_name.upper()}</white></bg red>"
                         )
-                        current_index += 1
+                        get_source_logger(source_name).warn(
+                            translate("Search error: {e}", e=error)
+                        )
                         continue
-                    skipped_badges.append(
-                        f"<bg red><white>{source_name.upper()}</white></bg red>"
-                    )
-                    get_source_logger(source_name).warn(
-                        translate("Search error: {e}", e=error)
-                    )
-                    continue
-                cache_meta = (key, ttl) if use_cache else None
-                future_to_meta[future] = (current_index, cache_meta, source_name)
+
+                future_to_meta[future] = (current_index, source_name)
                 pending_futures.append(future)
                 current_index += 1
 
@@ -536,7 +533,7 @@ class SearchExecutor:
 
             def collect(future):
                 collected.add(future)
-                index, cache_meta, source_name = future_to_meta[future]
+                index, source_name = future_to_meta[future]
                 try:
                     res = future.result()
                     if res and len(res) > 0:
@@ -553,9 +550,6 @@ class SearchExecutor:
 
                     results_badges[index] = badge
                     results.extend(res)
-                    if cache_meta:
-                        cache_key, cache_ttl = cache_meta
-                        search_cache.set(cache_key, res, ttl=cache_ttl)
                 except Exception as e:
                     results_badges[index] = (
                         f"<bg red><white>{source_name.upper()}</white></bg red>"
@@ -580,7 +574,7 @@ class SearchExecutor:
                         collect(future)
                         continue
 
-                    index, _, source_name = future_to_meta[future]
+                    index, source_name = future_to_meta[future]
                     results_badges[index] = (
                         f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
                     )
