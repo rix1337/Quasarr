@@ -240,7 +240,7 @@ class SettingsLiveTests(unittest.TestCase):
         )
         # CAPTCHAs: a tile, no banner on top of it
         expect(self.page.locator("#captcha-action")).to_have_count(0)
-        expect(self.page.locator("#tile-flaresolverr")).to_contain_text("Not needed")
+        expect(self.page.locator("#tile-flaresolverr")).to_have_count(0)
         self.page.locator("#tile-jdownloader").click()
         expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
         self.open("/")
@@ -257,6 +257,23 @@ class SettingsLiveTests(unittest.TestCase):
         crumb.click()
         expect(self.page).to_have_url(f"{self.base}/")
 
+    def test_desktop_language_picker_keeps_space_for_the_globe(self):
+        self.page.set_viewport_size({"width": 1280, "height": 900})
+        self.open("/")
+        picker = self.page.locator("#ui-language")
+        expect(picker).to_be_visible()
+        metrics = picker.evaluate(
+            """select => {
+                const style = getComputedStyle(select);
+                const globe = select.parentElement.querySelector('svg').getBoundingClientRect();
+                const box = select.getBoundingClientRect();
+                return {paddingLeft: parseFloat(style.paddingLeft), height: box.height,
+                        globeRight: globe.right - box.left};
+            }"""
+        )
+        self.assertGreaterEqual(metrics["paddingLeft"], metrics["globeRight"] + 4)
+        self.assertGreaterEqual(metrics["height"], 39)
+
     def test_github_account_is_a_connection_at_mobile_width(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.enterContext(
@@ -264,6 +281,11 @@ class SettingsLiveTests(unittest.TestCase):
         )
         Config("SponsorsHelper").save("github_token", "synthetic-github-token")
         self.values.update(helper_active=True, helper_last_seen=time.time())
+        self.open("/")
+        tile = self.page.locator("#tile-jdownloader + #tile-github")
+        expect(tile).to_be_visible()
+        expect(tile).to_have_attribute("href", "/settings/github")
+        expect(tile.locator(".status-light")).to_have_class("status-light ok")
         self.open("/settings")
         link = self.page.locator("#card-jdownloader + #card-github")
         expect(link.locator(".status-light")).to_have_class("status-light ok")
@@ -301,19 +323,23 @@ class SettingsLiveTests(unittest.TestCase):
         key_link.click()
         expect(self.page).to_have_url(destination)
 
-    def test_github_device_actions_copy_code_and_open_github_in_the_same_tab(self):
+    def test_github_device_actions_copy_code_and_confirm_automatically(self):
         self.enterContext(
             patch("quasarr.api.config.sponsors.settings_available", return_value=True)
         )
         self.enterContext(
             patch(
                 "quasarr.api.config.sponsors.DeviceFlow._post",
-                return_value={
-                    "device_code": "synthetic-device",
-                    "user_code": "DEMO-1234",
-                    "interval": 5,
-                    "expires_in": 900,
-                },
+                side_effect=[
+                    {
+                        "device_code": "synthetic-device",
+                        "user_code": "DEMO-1234",
+                        "interval": 1,
+                        "expires_in": 900,
+                    },
+                    {"error": "authorization_pending"},
+                    {"access_token": "synthetic-token"},
+                ],
             )
         )
         self.page.context.route(
@@ -323,6 +349,9 @@ class SettingsLiveTests(unittest.TestCase):
         self.open("/settings/github")
         self.page.get_by_role("button", name="Sign in to GitHub").click()
         expect(self.page.locator("#github-device-code")).to_have_text("DEMO-1234")
+        expect(
+            self.page.get_by_role("button", name="Check authorization")
+        ).to_have_count(0)
         self.page.evaluate("""() => {
             navigator.clipboard.writeText = async code => { window.copiedCode = code; };
         }""")
@@ -332,11 +361,25 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page).to_have_url(f"{self.base}/settings/github")
 
         link = self.page.get_by_role("link", name="Open GitHub")
-        self.assertIsNone(link.get_attribute("target"))
-        link.click()
-        expect(self.page).to_have_url("https://github.com/login/device")
-        self.page.go_back()
+        expect(link).to_have_attribute("target", "_blank")
+        with self.page.expect_popup() as popup:
+            link.click()
+        expect(popup.value).to_have_url("https://github.com/login/device")
+        popup.value.close()
+        expect(self.page).to_have_url(f"{self.base}/settings/github")
         expect(self.page.locator("#github-device-code")).to_have_text("DEMO-1234")
+
+        # The original tab confirms the connection on its own, without a manual check.
+        expect(self.page.locator(".page-status")).to_contain_text(
+            "Connected", timeout=8000
+        )
+        expect(self.page.locator("#github-device-code")).to_have_count(0)
+        expect(
+            self.page.get_by_role("button", name="Disconnect GitHub")
+        ).to_be_visible()
+        self.assertEqual(
+            "synthetic-token", Config("SponsorsHelper").get("github_token")
+        )
 
     def test_back_traverses_two_settings_pages_without_revisiting_them(self):
         self.open("/settings")
@@ -1165,6 +1208,7 @@ for _name in dir(SettingsLiveTests):
         "test_removing_a_channel_is_undone_from_the_toast",
         "test_two_removals_share_one_toast_and_one_undo_takes_back_both",
         "test_secrets_are_masked_until_shown_and_examples_are_not_placeholders",
+        "test_desktop_language_picker_keeps_space_for_the_globe",
     }:
         setattr(SettingsWebKitSmoke, _name, None)
 

@@ -35,9 +35,6 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.enabled = self.enterContext(
             patch.object(auth, "is_auth_enabled", return_value=True)
         )
-        self.enterContext(
-            patch("quasarr.api.config.sponsors.is_auth_enabled", self.enabled)
-        )
         self.enterContext(patch.object(auth, "is_form_auth", return_value=False))
         self.enterContext(patch.object(auth, "_AUTH_USER", "admin"))
         self.enterContext(patch.object(auth, "_AUTH_PASS", "synthetic-password"))
@@ -113,10 +110,13 @@ class SponsorsSettingsTests(unittest.TestCase):
             self.assertIn("GitHub connected.", action("check")[1])
 
         _, page = action("twocaptcha", credential="private-provider")
+        self.assertIn('value="***"', page)
         for secret in ("private-token", "private-provider"):
             self.assertNotIn(secret, page)
             self.assertNotIn(secret, self.ini.read_text())
         self.assertEqual(Config("SponsorsHelper").get("github_token"), "private-token")
+        self.assertEqual(Config("SponsorsHelper").get("twocaptcha"), "private-provider")
+        action("twocaptcha", credential="***")
         self.assertEqual(Config("SponsorsHelper").get("twocaptcha"), "private-provider")
         action("disconnect")
         self.assertFalse(Config("SponsorsHelper").get("github_token"))
@@ -164,7 +164,7 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertEqual(self.call(authenticated=False)[0], 401)
         self.assertEqual(self.call({"action": "connect", "csrf": "forged"})[0], 403)
         self.enabled.return_value = False
-        self.assertEqual(self.call()[0], 404)
+        self.assertEqual(self.call()[0], 200)
 
     def test_runtime_secret_route_and_revision_are_private(self):
         config = Config("SponsorsHelper")

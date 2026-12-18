@@ -89,6 +89,7 @@ def render_overview(*, ctx, pending, logout):
     )
 
     captcha_key = "{count} waiting" if pending else "Nothing waiting"
+    sponsor = [service("github", "GitHub account")] if "github" in status else []
     tiles = [
         _tile(
             "quasarr",
@@ -98,6 +99,7 @@ def render_overview(*, ctx, pending, logout):
             extra=extra + uptime,
         ),
         service("jdownloader", "JDownloader"),
+        *sponsor,
         _tile(
             "sites",
             "Sites",
@@ -120,7 +122,6 @@ def render_overview(*, ctx, pending, logout):
             line("Checking…", css="tile-status packages-status"),
             "/packages",
         ),
-        service("flaresolverr", "Embedded browser", "/help#browser-checks"),
         service("radarr", "Radarr"),
         service("sonarr", "Sonarr"),
     ]

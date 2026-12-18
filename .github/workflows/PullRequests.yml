@@ -160,55 +160,8 @@ jobs:
           name: wheel
           path: ./dist/*
 
-  build-exe:
-    needs: [ quality-check, version ]
-    if: needs.quality-check.outputs.changes_pushed != 'true' && ((github.event_name == 'pull_request' && github.head_ref == 'dev' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) || ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref_name == 'dev'))
-    runs-on: windows-latest
-    timeout-minutes: 3
-    env:
-      TMP: "D:\\a\\temp"
-      TEMP: "D:\\a\\temp"
-      PYINSTALLER_CONFIG_DIR: ".pyinstaller-cache"
-    steps:
-      - run: mkdir D:\a\temp -Force
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@v10.3.0
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-suffix: "win-build"
-      - name: Cache PyInstaller Analysis
-        uses: actions/cache@v6
-        with:
-          path: |
-            build
-            .pyinstaller-cache
-          key: pyinstaller-analysis-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            pyinstaller-analysis-${{ runner.os }}-
-      - shell: powershell
-        run: |
-          echo "🛡️ Disabling Real-time Monitoring..."
-          Set-MpPreference -DisableRealtimeMonitoring $true
-      - run: |
-          echo "📥 Syncing dependencies..."
-          uv sync --group build
-      - run: |
-          echo "🪟 Starting PyInstaller build..."
-          uv run python -c "from PIL import Image; Image.open('Quasarr.png').save('Quasarr.ico')"
-          uv run python quasarr/providers/version.py --create-version-file
-          uv run pyinstaller --collect-data quasarr.web --collect-data quasarr.i18n --collect-submodules quasarr.search.sources --collect-submodules quasarr.downloads.sources --collect-submodules charset_normalizer --onefile -y --version-file "file_version_info.txt" --workpath "build" --distpath "dist" --icon "Quasarr.ico" "Quasarr.py" -n "quasarr-${{ needs.version.outputs.version }}-standalone-win64"
-          echo "✅ EXE build finished."
-      - uses: actions/upload-artifact@v7
-        with:
-          name: exe-amd64
-          path: ./dist/*.exe
-
   beta-release:
-    needs: [ version, build-wheel, build-exe ]
+    needs: [ version, build-wheel ]
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     permissions: { contents: write }
@@ -230,10 +183,6 @@ jobs:
         with:
           name: wheel
           path: ./wheel
-      - uses: actions/download-artifact@v8
-        with:
-          name: exe-amd64
-          path: ./exe-amd64
       - id: changelog
         uses: metcalfc/changelog-generator@v4.9.0
         with:
@@ -253,7 +202,7 @@ jobs:
           echo "[Attestation](https://github.com/${{ github.repository }}/attestations/${{ needs.build-wheel.outputs.attestation-id }})" >> release_body.md
       - uses: ncipollo/release-action@v1
         with:
-          artifacts: "./wheel/*.whl,./exe-amd64/*.exe"
+          artifacts: "./wheel/*.whl"
           allowUpdates: true
           removeArtifacts: true
           replacesArtifacts: true

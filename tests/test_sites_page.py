@@ -68,14 +68,12 @@ class SiteRequirementsTests(unittest.TestCase):
 
     def overview(self, radarr=False, sonarr=False, onboarding=False):
         source = _template()
-        source.requires_flaresolverr = True
         source.requires_login = True
         _Config.store = {("Hostnames", "ab"): "ab.invalid", ("AB", "user"): "example"}
         with (
             patch.object(sites, "Config", _Config),
             patch.object(sites, "DataBase") as db,
             patch.object(sites, "get_all_hostname_issues", return_value={}),
-            patch.object(sites, "_flaresolverr_ready", return_value=False),
             patch(
                 "quasarr.search.sources.templates.get_templates",
                 return_value={"ab": source},
@@ -110,10 +108,10 @@ class SiteRequirementsTests(unittest.TestCase):
     def test_all_requirements_survive_login_and_custom_site_checks(self):
         for onboarding in (False, True):
             builtin, custom, disabled = self.overview(onboarding=onboarding)
-            self.assertEqual(
-                builtin["missing"], ["FlareSolverr", "Radarr or Sonarr", "Login"]
-            )
-            self.assertEqual(custom["missing"], ["FlareSolverr", "Radarr"])
+            self.assertEqual(builtin["missing"], ["Radarr or Sonarr", "Login"])
+            self.assertEqual(custom["missing"], ["Radarr"])
+            self.assertNotIn("FlareSolverr", builtin["requires"])
+            self.assertNotIn("FlareSolverr", custom["requires"])
             self.assertEqual(disabled["missing"], [])
             self.assertEqual(builtin["state"], "warn")
             self.assertEqual(custom["state"], "warn")
@@ -122,7 +120,7 @@ class SiteRequirementsTests(unittest.TestCase):
     def test_either_metadata_client_satisfies_dual_site_only(self):
         for radarr, sonarr in [(True, False), (False, True)]:
             builtin, custom, _ = self.overview(radarr, sonarr)
-            self.assertEqual(builtin["missing"], ["FlareSolverr", "Login"])
+            self.assertEqual(builtin["missing"], ["Login"])
             self.assertEqual("Radarr" in custom["missing"], not radarr)
 
 
@@ -802,14 +800,13 @@ class DaysTests(unittest.TestCase):
         }
         templates = {"ab": _template(), "cd": _template()}
         for key in needy:
-            templates[key].requires_flaresolverr = True
+            templates[key].requires_login = True
         stats = Mock()
         stats.return_value.get_history.return_value = self.HISTORY
         with (
             patch.object(sites, "Config", _Config),
             patch.object(sites, "DataBase"),
             patch.object(sites, "get_all_hostname_issues", return_value={}),
-            patch.object(sites, "_flaresolverr_ready", return_value=ready),
             patch("quasarr.providers.statistics.StatsHelper", stats),
             patch(
                 "quasarr.search.sources.templates.get_templates", return_value=templates
@@ -887,7 +884,7 @@ class DaysTests(unittest.TestCase):
             ready=False, needy=("ab",), definitions={}, include_days=True
         )
         ab, cd = result
-        self.assertEqual(["FlareSolverr"], ab["missing"])
+        self.assertEqual(["Login"], ab["missing"])
         self.assertNotIn("ok", {day["state"] for day in ab["days"]})
         self.assertEqual("error", ab["days"][3]["state"])
         self.assertIn("ok", {day["state"] for day in cd["days"]})
