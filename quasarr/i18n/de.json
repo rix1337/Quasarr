@@ -944,5 +944,8 @@
   "Browser unavailable.": "Browser nicht verfügbar.",
   "Could not read browser version: {error}": "Browser-Version nicht abrufbar: {error}",
   "The browser is unavailable. Run the official Quasarr Docker image to bypass Cloudflare protection.": "Der Browser ist nicht verfügbar. Starte das offizielle Quasarr-Docker-Image, um den Cloudflare-Schutz zu umgehen.",
-  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Diese Seite zeigt diesem Server eine Sicherheitsprüfung. Starte das offizielle Quasarr-Docker-Image, um sie zu bestehen."
+  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Diese Seite zeigt diesem Server eine Sicherheitsprüfung. Starte das offizielle Quasarr-Docker-Image, um sie zu bestehen.",
+  "Retrying download <y>{title}</y>": "Download wird erneut versucht: <y>{title}</y>",
+  "Native API request failed: {e} {format_exc}": "Anfrage an die native API fehlgeschlagen: {e} {format_exc}",
+  "Skipping release without a usable release reference": "Release ohne verwendbare Release-Referenz wird übersprungen"
 }

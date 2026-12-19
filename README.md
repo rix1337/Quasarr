@@ -23,6 +23,15 @@ Set these environment variables on the container to customize the login.
 
 Open **Help** in Quasarr for setup and integrations.
 
+## Native API
+
+Quasarr also offers a JSON API at `/api/v2`, next to the unchanged Newznab and SABnzbd APIs. Those keep answering at `/api` and are also available at `/api/v1`. It uses the same API key, sent in the `X-Api-Key` header. It returns releases with stable IDs and downloads with explicit states, including CAPTCHAs waiting to be solved.
+
+Native Quasarr support in Sonarr and Radarr is a proposed upstream change and not released yet. Until it is, keep using Quasarr as a Newznab indexer and SABnzbd download client there.
+
+- [Native API guide](docs/native-api.md)
+- [OpenAPI specification](docs/native-api.openapi.yaml)
+
 ## Screenshots
 
 <p>

@@ -635,6 +635,7 @@ def download(
     password,
     imdb_id,
     source_key,
+    checked_package_id=None,
 ):
     """
     Main download entry point.
@@ -650,6 +651,9 @@ def download(
         imdb_id: IMDb ID (optional)
         source_key: Hostname shorthand from search. If not provided,
                     will be derived from URL matching against configured hostnames.
+        checked_package_id: Package ID the caller already confirmed does not
+                    exist yet; skips the repeated duplicate lookup if the
+                    package ID generated here is the same.
     """
     package_id = None
     package_identity = None
@@ -785,7 +789,9 @@ def download(
         )
 
         # Skip Download if package_id already exists
-        if package_id_exists(shared_state, package_id):
+        if package_id != checked_package_id and package_id_exists(
+            shared_state, package_id
+        ):
             warn(
                 translate(
                     "Package {package_id} already exists. Skipping download!",
