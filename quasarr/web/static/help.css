@@ -1,6 +1,9 @@
 /* The built-in guide: same 760px column, card shapes and type scale as the other pages. */
 .help { line-height: 1.6; }
 .help > :first-child { margin-top: 0; }
+.help-diagram { display: block; margin: .85rem 0 .4rem; }
+.help-diagram img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.help .help-diagram-note { margin: 0 0 1.4rem; font-size: .88rem; color: var(--text-muted); }
 .help h3 { margin: 28px 0 8px; font-size: 1.22rem; line-height: 1.25; letter-spacing: -.025em; font-weight: 680; }
 .help h4 { margin: 20px 0 6px; font-size: 1.02rem; letter-spacing: -.01em; font-weight: 660; }
 .help p { margin: .65rem 0; }

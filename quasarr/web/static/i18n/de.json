@@ -1083,6 +1083,8 @@
   "Get your chat ID:": "Chat-ID abrufen:",
   "Get your user key:": "Benutzerschlüssel abrufen:",
   "Help": "Hilfe",
+  "Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, which downloads the files for your apps to import.": "Deine Apps nutzen Quasarr wie einen Usenet-Indexer und Downloadclient. Quasarr findet die Releases auf deinen Seiten und übergibt ihre Links an JDownloader, der die Dateien für den Import durch deine Apps herunterlädt.",
+  "Click the diagram to open it full size.": "Klicke auf das Diagramm, um es in voller Größe zu öffnen.",
   "If a crypter stops working for a while, switch it off under": "Wenn ein Linkschutz-Dienst vorübergehend nicht funktioniert, schalte ihn unter",
   "If it runs stable for you, please open a pull request with it, so the site becomes built-in for everyone.": "Wenn es bei dir stabil läuft, öffne bitte einen Pull Request dazu, damit die Seite für alle integriert wird.",
   "If using Docker:": "Bei Verwendung von Docker:",

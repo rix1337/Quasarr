@@ -13,6 +13,12 @@ def render_help():
 <div class="dash groups help">
   <h2 class="dash-title" data-ui>Help</h2>
 
+  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, which downloads the files for your apps to import.</p>
+  <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
+    <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
+  </a>
+  <p class="help-diagram-note" data-ui>Click the diagram to open it full size.</p>
+
   <ol>
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>.</li>
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
