@@ -261,7 +261,8 @@ def send_notification_test(shared_state):
             info(translate("Discord test notification error: {e}", e=e))
             return {
                 "success": False,
-                "message": f"Failed to send Discord test message: {e}",
+                "message": "Failed to send Discord test message: {error}",
+                "values": {"error": str(e)},
             }
         if sent:
             return {"success": True, "message": "Discord test message sent"}
@@ -297,7 +298,8 @@ def send_notification_test(shared_state):
             info(translate("Pushover test notification error: {e}", e=e))
             return {
                 "success": False,
-                "message": f"Failed to send Pushover test message: {e}",
+                "message": "Failed to send Pushover test message: {error}",
+                "values": {"error": str(e)},
             }
         if sent:
             return {"success": True, "message": "Pushover test message sent"}
@@ -332,7 +334,8 @@ def send_notification_test(shared_state):
         info(translate("Telegram test notification error: {e}", e=e))
         return {
             "success": False,
-            "message": f"Failed to send Telegram test message: {e}",
+            "message": "Failed to send Telegram test message: {error}",
+            "values": {"error": str(e)},
         }
     if sent:
         return {"success": True, "message": "Telegram test message sent"}
@@ -341,6 +344,7 @@ def send_notification_test(shared_state):
     if destination_message:
         return {
             "success": False,
-            "message": f"Failed to send Telegram test message: {destination_message}",
+            "message": "Failed to send Telegram test message: {error}",
+            "values": {"error": str(destination_message)},
         }
     return {"success": False, "message": "Failed to send Telegram test message"}

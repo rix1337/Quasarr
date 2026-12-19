@@ -555,7 +555,7 @@ function setupNotifications() {
                     const test = await send('/api/notifications/test', {provider});
                     if (!test.ok) {
                         await post(before);
-                        note(status, 'error', failure(test.data, 'Failed to send test message'));
+                        note(status, 'error', failure(test.data, 'Failed to send test message'), test.data.values);
                         return;
                     }
                     stored = trial;

@@ -27,6 +27,7 @@
     {name: 'size', label: 'Size', attrs: ['text'], labelled: true},
     {name: 'date', label: 'Date', attrs: ['text', 'datetime'], labelled: true}
   ];
+  function linkCount(count) { return uiText(count === 1 ? '{count} link' : '{count} links', {count: count}); }
   var ATTR_NAMES = {text: 'text', title: 'title text', href: 'link address', datetime: 'date attribute'};
   var ORDER = ['site', 'feed', 'search', 'download', 'save'];
   var state = {feedByKind: {}, sentQueries: {}, step: 'site', reached: config.definition ? 4 : 0, feedRows: [], feedOk: !!config.definition && !config.imported,
@@ -373,14 +374,14 @@
       if (candidate) { itemInput.value = candidate.selector; picker.index = -1; edited(); }
     };
     function shown(name, value) {
-      if (value === undefined || value === null || value === '') return '(nothing in this release)';
+      if (value === undefined || value === null || value === '') return uiText('(nothing in this release)');
       if (name === 'size') return sizeText(Number(value));
       return name === 'date' ? dateText(value) : String(value);
     }
     function share(values) {
       var count = (values || []).length;
       var read = (values || []).filter(function(value) { return value !== null; }).length;
-      return count ? Math.round(read / count * 100) + '% of releases' : '';
+      return count ? uiText('{percent}% of releases', {percent: Math.round(read / count * 100)}) : '';
     }
     function sameSpec(a, b) {
       if (Array.isArray(a) || Array.isArray(b)) {
@@ -408,8 +409,9 @@
       var itemIndex = (picker.items || []).map(function(c) { return c.selector; }).indexOf(itemInput.value.trim());
       var found = (picker.marked.items || []).length;
       fill(itemChoice, (picker.items || []).map(function(candidate) {
-        return candidate.selector + ' · ' + (candidate.count + candidate.mixed + candidate.empty) + ' blocks';
-      }), itemIndex, itemInput.value.trim() ? 'Your pick · ' + found + ' blocks' : 'Not chosen yet: click Pick');
+        var blocks = candidate.count + candidate.mixed + candidate.empty;
+        return candidate.selector + ' · ' + uiText(blocks === 1 ? '{count} block' : '{count} blocks', {count: blocks});
+      }), itemIndex, itemInput.value.trim() ? uiText(found === 1 ? 'Your pick · {count} block' : 'Your pick · {count} blocks', {count: found}) : 'Not chosen yet: click Pick');
       FIELDS.forEach(function(field) {
         var r = rows[field.name];
         var spec = readSpec(field.name);
@@ -424,9 +426,9 @@
         fill(r.choice, r.suggestions.map(function(candidate, i) {
           var read = options[i] || [];
           return shown(field.name, read[picker.index]) + ' · ' + share(read);
-        }), index, itself ? 'The release block itself · ' + shown(field.name, (values || [])[picker.index]) + ' · ' + share(values)
+        }), index, itself ? uiText('The release block itself · {value} · {share}', {value: shown(field.name, (values || [])[picker.index]), share: share(values)})
           : !set ? 'Not chosen yet: click Pick'
-          : 'Your pick · ' + shown(field.name, (values || [])[picker.index]) + ' · ' + share(values));
+          : uiText('Your pick · {value} · {share}', {value: shown(field.name, (values || [])[picker.index]), share: share(values)}));
       });
     }
     picker.load = function(page) {
@@ -738,8 +740,8 @@
         if (requestedHost !== host()) return;
         clear('site-matches');
         if (data.builtin && data.builtin.length) {
-          note('site-matches', 'warn', ['Quasarr already reads this hostname as ' + data.builtin.join(', ') +
-            '. Adding it again would list every release twice. See ', el('a', {href: config.sites_url, text: 'your sites'}), '.']);
+          note('site-matches', 'warn', [uiMessage('Quasarr already reads this hostname as'), ' ' + data.builtin.join(', ') + '. ',
+            uiMessage('Adding it again would list every release twice. See'), ' ', el('a', {href: config.sites_url, text: 'your sites'}), '.']);
         }
         if (data.templates && data.templates.length) {
           offerTemplates(data.templates.map(function(match) {
@@ -905,7 +907,7 @@
       var url = ensureSlash(feedUrls[category.id] || '/');
       var known = pages.filter(function(page) { return page[0] === url; })[0];
       if (known) known[1] += ', ' + category.name;
-      else pages.push([url, category.name + (url === '/' ? ' (main page)' : ' (' + url + ')')]);
+      else pages.push([url, category.name + ' (' + (url === '/' ? uiText('main page') : url) + ')']);
     });
     pages.forEach(function(page) { select.appendChild(el('option', {value: page[0], text: page[1]})); });
     // the first kind's page unless another one was chosen
@@ -1216,8 +1218,8 @@
         state.autoRun = true;
         lockStep('feed', true);
         $('feed-test').click();
-        state.offsetNote = 'The newest releases were dated ' + shift + (shift === 1 ? ' hour' : ' hours') +
-          ' in the future, so Quasarr reads the site\'s times as UTC+' + shift + '.';
+        state.offsetNote = uiText(shift === 1 ? 'The newest releases were dated {count} hour in the future, so Quasarr reads the site\'s times as UTC+{count}.'
+          : 'The newest releases were dated {count} hours in the future, so Quasarr reads the site\'s times as UTC+{count}.', {count: shift});
         return;
       }
       setFeedTested(allGood);
@@ -1913,9 +1915,8 @@
     // would collect the links of all of them
     state.directLinks = state.feedOk && state.feedRows.length > 0 && pages.length <= state.feedRows.length / 3;
     if (state.directLinks) {
-      note('download-notes', 'ok', 'The releases link straight to their download containers, so there is nothing to set up here.' +
-        (pages.length ? ' ' + pages.length + ' of ' + state.feedRows.length + ' link a page on the site instead; ' +
-          'check the release block on the Feed step if that is wrong.' : ''));
+      note('download-notes', 'ok', [uiMessage('The releases link straight to their download containers, so there is nothing to set up here.')].concat(pages.length
+        ? [' ', uiMessage('{count} of {total} link a page on the site instead; check the release block on the Feed step if that is wrong.', {count: pages.length, total: state.feedRows.length})] : []));
       $('download-setup').hidden = true;
       return;
     }
@@ -1953,12 +1954,12 @@
     dl.candidates.forEach(function(candidate, i) {
       if (candidate.spec.selector === current) index = i;
       var example = candidate.names[candidate.spec.mirror] || candidate.names.text || '';
-      select.appendChild(el('option', {value: String(i), text: candidate.known + (candidate.known === 1 ? ' link' : ' links') +
-        (example ? ' · first: ' + example : '')}));
+      select.appendChild(el('option', {value: String(i), text: linkCount(candidate.known) +
+        (example ? ' · ' + uiText('first: {example}', {example: example}) : '')}));
     });
     if (index === -1) {
       select.appendChild(el('option', {value: 'own', text: !current ? 'Not chosen yet: click Pick'
-        : 'Your pick' + (dl.own ? ' · ' + dl.own.known + (dl.own.known === 1 ? ' link' : ' links') : '')}));
+        : uiText('Your pick') + (dl.own ? ' · ' + linkCount(dl.own.known) : '')}));
     }
     select.value = index === -1 ? 'own' : String(index);
   }
@@ -2242,7 +2243,7 @@
       return;
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      note('template-notes', 'error', 'The template must be a JSON object.');
+      note('template-notes', 'error', 'The reader must be a JSON object.');
       return;
     }
     // the steps read the template again; addresses keep {host}, and the hostname and key stay
@@ -2250,7 +2251,7 @@
     if (builtin) {
       var other = Object.keys(parsed).filter(function(part) { return part !== 'key' && builtin.parts.indexOf(part) < 0; });
       if (other.length) {
-        note('template-notes', 'error', other.join(', ') + ' cannot be changed. Only ' + builtin.parts.join(', ') + ' can.');
+        note('template-notes', 'error', uiText('{parts} cannot be changed. Only {allowed} can.', {parts: other.join(', '), allowed: builtin.parts.join(', ')}));
         return;
       }
       // a part left out of the JSON goes back to the shipped version
