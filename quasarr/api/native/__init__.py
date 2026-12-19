@@ -36,7 +36,6 @@ from quasarr.constants import (
     SEARCH_FANOUT_DEADLINE_SECONDS,
 )
 from quasarr.downloads import download, generate_deterministic_package_id
-from quasarr.downloads import package_id_exists as _package_id_exists
 from quasarr.downloads.packages import delete_package, is_quasarr_package
 from quasarr.downloads.sources import get_sources as get_download_sources
 from quasarr.i18n import translate
@@ -569,10 +568,11 @@ def _run_grab(release_id, reference, category, request_from):
     client_type = extract_client_type(request_from)
     expected_id = _expected_package_id(reference, client_type, category)
     with _grab_lock(expected_id):
-        if _package_id_exists(shared_state, expected_id):
-            existing = _find_download(expected_id, max_age=0)
-            if existing is not None:
-                return existing, False
+        # One fresh snapshot answers both "does it exist?" and "what state is
+        # it in?" and is reused by the next GET /downloads.
+        existing = _find_download(expected_id, max_age=0)
+        if existing is not None:
+            return existing, False
         info(
             translate(
                 "Attempting download for <y>{title}</y>", title=reference["title"]
@@ -666,7 +666,8 @@ def _etag(body):
 
 
 def list_downloads():
-    _require_jdownloader()
+    # Answered without JDownloader too, from its last known state: a failed
+    # queue request counts against the download client in Sonarr and Radarr.
     ids = set(_query_list("ids"))
     if len(ids) > MAX_BATCH_IDS:
         raise ApiError(
@@ -703,6 +704,7 @@ def list_downloads():
         "total": len(items),
         "offset": offset,
         "limit": limit,
+        "jdownloader_connected": native_downloads.jdownloader_connected(),
     }
     if ids:
         found = {item["id"] for item in items}
@@ -725,7 +727,6 @@ def _require_package_id(download_id):
 
 def get_download(download_id):
     _require_package_id(download_id)
-    _require_jdownloader()
     item = _find_download(download_id)
     if item is None:
         raise ApiError(

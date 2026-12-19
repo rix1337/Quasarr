@@ -460,7 +460,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
 
     # Create cache for this request - only valid for duration of this call
     if _cache is None:
-        cache = JDPackageCache(shared_state.get_device())
+        cache = JDPackageCache(shared_state.values.get("device") or None)
         trace(translate("Created new JDPackageCache"))
     else:
         cache = _cache
@@ -594,7 +594,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
             offline_mirror_linkids = link_details["offline_mirror_linkids"]
 
             # Clean up offline links if we have online mirrors
-            if offline_mirror_linkids:
+            if offline_mirror_linkids and not cache.stale:
                 debug(
                     translate(
                         "Cleaning up {count} offline links from '{package_name}'",
@@ -620,7 +620,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
                 link_details["not_downloadable_linkids"]
                 + link_details["file_error_linkids"]
             )
-            if remove_by_id:
+            if remove_by_id and not cache.stale:
                 debug(
                     translate(
                         "Removing {count} unusable links from '{package_name}'",
@@ -722,7 +722,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
                 + link_details["not_downloadable_linkids"]
                 + link_details["file_error_linkids"]
             )
-            if removable_linkids:
+            if removable_linkids and not cache.stale:
                 debug(
                     translate(
                         "Removing {count} unusable links from downloader package '{package_name}'",
@@ -799,7 +799,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
     linkgrabber_collecting = bool(cache.is_collecting)
 
     # === AUTO-START QUASARR PACKAGES ===
-    if auto_start and not linkgrabber_collecting:
+    if auto_start and not linkgrabber_collecting and not cache.stale:
         debug(
             translate("Linkgrabber not collecting, checking for packages to auto-start")
         )
@@ -867,6 +867,9 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
     return {
         "packages": packages,
         "cache": cache,
+        # True when JDownloader could not be read and its part of the
+        # packages is the last known state.
+        "stale": cache.stale,
         "linkgrabber": {
             "is_collecting": linkgrabber_collecting,
             "is_stopped": not linkgrabber_collecting,

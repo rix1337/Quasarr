@@ -582,7 +582,6 @@ class DownloadEndpointTests(NativeTestCase):
     def grab(self, body=None, exists=False, result=None):
         result = result or {"success": True, "title": self.reference["title"]}
         with (
-            mock.patch("quasarr.api.native._package_id_exists", return_value=exists),
             mock.patch(
                 "quasarr.api.native.download",
                 side_effect=lambda *args, **kwargs: {
@@ -640,7 +639,6 @@ class DownloadEndpointTests(NativeTestCase):
             }
 
         with (
-            mock.patch("quasarr.api.native._package_id_exists", return_value=False),
             mock.patch("quasarr.api.native.download", side_effect=protect),
         ):
             status, _, body = call(
@@ -668,7 +666,6 @@ class DownloadEndpointTests(NativeTestCase):
             }
 
         with (
-            mock.patch("quasarr.api.native._package_id_exists", return_value=False),
             mock.patch("quasarr.api.native.download", side_effect=failing),
         ):
             status, _, body = call(
@@ -703,8 +700,18 @@ class DownloadEndpointTests(NativeTestCase):
             (503, "jdownloader_unavailable"), (status, body["error"]["code"])
         )
         download.assert_not_called()
-        status, _, body = call(self.app, "GET", "/api/v2/downloads")
-        self.assertEqual(503, status)
+
+        # The queue stays readable from the last known JDownloader state, so
+        # Sonarr and Radarr do not count the outage against Quasarr.
+        self.records = [jd_record("downloader")]
+        with mock.patch(
+            "quasarr.api.native.downloads.collect_packages",
+            side_effect=lambda _state: {"packages": list(self.records), "stale": True},
+        ):
+            status, _, body = call(self.app, "GET", "/api/v2/downloads")
+        self.assertEqual(200, status)
+        self.assertEqual(1, body["total"])
+        self.assertFalse(body["jdownloader_connected"])
 
     def test_list_filters_and_conditional_requests(self):
         self.records = [
@@ -786,8 +793,13 @@ class DownloadEndpointTests(NativeTestCase):
                 error="Archive broken",
             )
         ]
+
+        def delete_package(*args, **kwargs):
+            self.records = []
+            return True
+
         with mock.patch(
-            "quasarr.api.native.delete_package", return_value=True
+            "quasarr.api.native.delete_package", side_effect=delete_package
         ) as delete:
             (status, _, body), download = self._retry(package_id)
         self.assertEqual(202, status)
@@ -814,7 +826,6 @@ class DownloadEndpointTests(NativeTestCase):
 
         downloads.invalidate_snapshot()
         with (
-            mock.patch("quasarr.api.native._package_id_exists", return_value=False),
             mock.patch(
                 "quasarr.api.native.download",
                 side_effect=lambda *a, **k: {

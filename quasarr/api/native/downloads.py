@@ -37,7 +37,7 @@ STATES = (
 )
 
 _snapshot_lock = threading.Lock()
-_snapshot = {"at": 0.0, "records": None}
+_snapshot = {"at": 0.0, "records": None, "stale": False}
 
 
 def invalidate_snapshot():
@@ -56,8 +56,10 @@ def package_records(max_age=SNAPSHOT_TTL_SECONDS):
         now = time.monotonic()
         if _snapshot["records"] is not None and now - _snapshot["at"] < max_age:
             return _snapshot["records"]
-        records = collect_packages(shared_state)["packages"]
+        collected = collect_packages(shared_state)
+        records = collected["packages"]
         _snapshot["records"] = records
+        _snapshot["stale"] = bool(collected.get("stale"))
         _snapshot["at"] = time.monotonic()
         return records
 
@@ -137,6 +139,13 @@ def _int(value):
         return None
 
 
+def _mb_to_bytes(value):
+    try:
+        return int(float(value) * 1024 * 1024)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _progress(total, loaded, eta=None):
     total = total if total and total > 0 else None
     if total is None:
@@ -213,7 +222,7 @@ def serialize_record(record, origins):
         data = record.get("data") or {}
         title = data.get("title") or details.get("title")
         state, stage = "awaiting_interaction", "link_decryption"
-        size_bytes = _int(float(details.get("size_mb") or 0) * 1024 * 1024)
+        size_bytes = _mb_to_bytes(details.get("size_mb"))
         progress = _progress(size_bytes, 0)
         progress["downloaded_bytes"] = None
         progress["percent"] = None
@@ -284,6 +293,12 @@ def serialize_record(record, origins):
         else None,
         "created_at": origin.get("created_at"),
     }
+
+
+def jdownloader_connected():
+    """Whether the latest snapshot was read from JDownloader itself."""
+    with _snapshot_lock:
+        return not _snapshot["stale"]
 
 
 def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):
