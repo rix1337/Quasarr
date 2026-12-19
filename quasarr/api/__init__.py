@@ -13,6 +13,7 @@ from quasarr.api.captcha import setup_captcha_routes
 from quasarr.api.companion import setup_companion_routes
 from quasarr.api.config import setup_config
 from quasarr.api.config.pages import overview
+from quasarr.api.native import setup_native_routes
 from quasarr.api.packages import setup_packages_routes
 from quasarr.api.statistics import setup_statistics
 from quasarr.providers import shared_state, web_server
@@ -84,6 +85,7 @@ def create_app():
     setup_config(app, shared_state)
     setup_statistics(app, shared_state)
     setup_packages_routes(app)
+    setup_native_routes(app)
     app.get("/", name="index", callback=overview)
 
     @app.get("/regenerate-api-key")

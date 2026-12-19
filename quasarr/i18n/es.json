@@ -944,5 +944,8 @@
   "Browser unavailable.": "Navegador integrado no disponible.",
   "Could not read browser version: {error}": "No se pudo leer la versión del navegador integrado: {error}",
   "The browser is unavailable. Run the official Quasarr Docker image to bypass Cloudflare protection.": "El navegador integrado no está disponible. Ejecuta la imagen oficial de Docker de Quasarr para superar la protección de Cloudflare.",
-  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Este sitio muestra una comprobación de seguridad a este servidor. Ejecuta la imagen oficial de Docker de Quasarr para superarla."
+  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Este sitio muestra una comprobación de seguridad a este servidor. Ejecuta la imagen oficial de Docker de Quasarr para superarla.",
+  "Retrying download <y>{title}</y>": "Reintentando la descarga <y>{title}</y>",
+  "Native API request failed: {e} {format_exc}": "La solicitud a la API nativa falló: {e} {format_exc}",
+  "Skipping release without a usable release reference": "Se omite un release sin referencia utilizable"
 }
