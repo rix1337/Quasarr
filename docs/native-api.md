@@ -58,7 +58,7 @@ How the proposed Sonarr and Radarr changes behave, so you know what to expect if
 
 - **No failure marks for outages.** Sonarr and Radarr temporarily disable an indexer or download client after errors. The Quasarr indexer returns no results instead of failing when Quasarr is unreachable, times out, or answers 5xx or 429. The download client keeps showing the last queue it read. Only a rejected API key or an unreadable answer counts as a failure.
 - **CAPTCHAs are warnings, not failures.** A download waiting for a CAPTCHA shows as a warning in the queue with a link to Quasarr's CAPTCHA page. It continues once the CAPTCHA is solved and is never blocklisted for it.
-- **Radarr priority.** Radarr does not try another download client when one refuses a grab. The Radarr indexer test therefore asks for the Quasarr download client to have a lower priority than any other Usenet client.
+- **Its own download protocol.** The changes add a third download protocol, *one-click hoster* (OCH), next to Usenet and torrents. The Quasarr indexer returns OCH releases, and only an OCH download client (Quasarr) receives them, so Usenet and torrent clients never see Quasarr releases and no client priority setup is needed. Delay profiles get an OCH switch and an OCH delay. A database migration enables OCH in existing delay profiles with no delay.
 
 ## Authentication
 
