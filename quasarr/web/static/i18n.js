@@ -12,6 +12,8 @@
             const value = values[field];
             // a value that is itself a message follows the page language too
             if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.key === 'string') return format(value.key, value.values || {});
+            // relative times are worded when shown, so a language switch rewords them too
+            if (value && typeof value === 'object' && typeof value.relative === 'number') return new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, {numeric: 'auto'}).format(value.relative, value.unit);
             if (field === 'category' && Object.hasOwn(dictionary, value)) return dictionary[value];
             if (field === 'operation' && Object.hasOwn(dictionary, value)) return dictionary[value];
             if (field === 'categories') return new Intl.ListFormat(document.documentElement.lang).format(value.map(name => format(name)));
@@ -44,7 +46,7 @@
         const phrase = text.slice(prefix.length);
         const category = phrase.match(/^(Movies|TV shows|Music|Books)(: .*| \(.*\))$/);
         if (category && dictionary[category[1]]) return value.replace(category[1],dictionary[category[1]]);
-        const template = phrase.match(/^(?:Use the |The )([A-Z]{2})(?: template| template already reads it)$/);
+        const template = phrase.match(/^(?:Use the |The )([A-Z]{2})(?: (?:template|reader)| (?:template|reader) already reads it)$/);
         if (template) {
             const pattern = dictionary[phrase.replace(template[1], '{id}')];
             if (pattern) return pattern.replace('{id}', template[1]);
