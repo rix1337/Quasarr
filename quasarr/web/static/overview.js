@@ -17,9 +17,7 @@ function showUptime() {
     const seconds = Math.max(0, (Date.now() - started) / 1000);
     const units = [['day', 86400], ['hour', 3600], ['minute', 60]];
     const [unit, size] = units.find(([, size]) => seconds >= size) || units[2];
-    const format = new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, {numeric: 'auto'});
-    const when = format.format(-Math.floor(seconds / size), unit);
-    setMessage(element, 'Started {when}', {when});
+    setMessage(element, 'Started {when}', {when: {relative: -Math.floor(seconds / size), unit}});
 }
 showUptime();
 setInterval(showUptime, 60000);

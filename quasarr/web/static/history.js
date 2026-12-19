@@ -128,7 +128,8 @@ document.querySelectorAll('.hist-card').forEach(function (card) {
         } else {
             value = values.reduce((sum, n) => sum + n, 0);
         }
-        count.textContent = value == null ? uiMessage('No data') : value.toLocaleString();
+        if (value == null) count.replaceChildren(uiMessage('No data'));
+        else count.textContent = value.toLocaleString();
         b.appendChild(count);
         b.setAttribute("aria-pressed", "true");
         b.onclick = function () { b.setAttribute("aria-pressed", String(!!off[m[0]])); off[m[0]] = !off[m[0]]; b.classList.toggle("off", !!off[m[0]]); draw(); };

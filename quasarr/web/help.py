@@ -28,7 +28,7 @@ def render_help():
 
   <blockquote>
     <p data-ui><strong data-ui>Finding your Quasarr URL and API key</strong></p>
-    <p data-ui><span data-ui>Both are shown in the console output under</span> <strong data-ui>API Information</strong> <span data-ui>and in the web UI.</span></p>
+    <p data-ui><span data-ui>The console output shows both under</span> <strong data-ui>API Information</strong>. <span data-ui>In the web UI, open</span> <a href="/settings/arr-connection"><strong data-ui>Settings → Add Quasarr to your apps</strong></a>.</p>
   </blockquote>
 
   <blockquote>
@@ -43,14 +43,14 @@ def render_help():
   <p data-ui>Quasarr needs at least one site to start. It does not provide or endorse any sources.</p>
 
   <h4 id="adding-sites" data-ui>Adding sites</h4>
-  <p data-ui><span data-ui>Add the addresses of the sites you use under</span> <strong data-ui>Sites</strong> <span data-ui>in the web UI, one per line, or load a list from a URL. Lines such as</span> <code translate="no">xy = example.org</code> <span data-ui>work too. Quasarr opens each site, tells you which built-in reader matches it and adds them in one go. Sites that need your login ask for it right in the list.</span></p>
+  <p data-ui><span data-ui>Add the addresses of the sites you use under</span> <a href="/sites"><strong data-ui>Sites</strong></a> <span data-ui>in the web UI, one per line, or load a list from a URL. Lines such as</span> <code translate="no">xy = example.org</code> <span data-ui>work too. Quasarr opens each site, tells you which built-in reader matches it and adds them in one go. Sites that need your login ask for it right in the list.</span></p>
 
   <h4 data-ui>Teach Quasarr to read a site</h4>
   <p data-ui><span data-ui>When no built-in reader matches an address, Quasarr says so and offers</span> <strong data-ui>Teach Quasarr to read it</strong><span data-ui>: a guided setup for experienced users that works on desktop and phones and needs no code.</span></p>
   <ol>
     <li data-ui><strong data-ui>Site:</strong> <span data-ui>address, a name and the language of its releases, read from the site. You can also import a reader someone shared.</span></li>
     <li data-ui><strong data-ui>Feed:</strong> <span data-ui>Quasarr finds the page for each kind in the site menu, uses its RSS feed when the page offers one, picks the release block and the release name, link, size and date, and tests every page. A kind that reads nothing is left out. A preview shows what it read; pick a dropdown entry or click the page to change it.</span></li>
-    <li data-ui><strong data-ui>Search:</strong> <span data-ui>Quasarr finds the site's search and tests it with each kind's newest release, by IMDb ID or, when the site cannot find IDs, by title. Results that only link posts are opened, and a kind the found search cannot find tries its own section and the site's other search addresses. Results laid out differently from the feed get their own fields.</span></li>
+    <li data-ui><strong data-ui>Search:</strong> <span data-ui>Quasarr finds the site's search and tests it with each kind's newest release, by IMDb ID or, when the site cannot find IDs, by title. When results only link to posts, Quasarr opens the posts. When the search misses a kind, Quasarr tries that kind's own section and the site's other search addresses. Results laid out differently from the feed get their own fields.</span></li>
     <li data-ui><strong data-ui>Downloads:</strong> <span data-ui>Quasarr opens a release page and frames its download or crypter links. When there are none, the site needs a userscript.</span></li>
     <li data-ui><strong data-ui>Save:</strong> <span data-ui>a summary of everything set up, with each kind's search test, and the reader to export.</span></li>
   </ol>
@@ -65,11 +65,11 @@ def render_help():
   </details>
 
   <h4 data-ui>Share a site</h4>
-  <p data-ui><span data-ui>Once a site of your own reads its newest releases and finds what you search for,</span> <strong data-ui>Share</strong> <span data-ui>on the sites page turns it into a reader. The address is never part of it. Others can import it under</span> <strong data-ui>Teach Quasarr to read it</strong>. <span data-ui>If it runs stable for you, please open a pull request with it, so the site becomes built-in for everyone.</span></p>
+  <p data-ui><span data-ui>Once a site of your own reads its newest releases and finds what you search for,</span> <a href="/sites"><strong data-ui>Share</strong></a> <span data-ui>on the sites page turns it into a reader. The address is never part of it. Others can import it under</span> <strong data-ui>Teach Quasarr to read it</strong>. <span data-ui>If it works reliably for you, please open a pull request so the site becomes built-in for everyone.</span></p>
 
   <h4 data-ui>Changing a built-in site</h4>
-  <p data-ui><span data-ui>When a site changes and an update is not out yet, experienced users can change its reader under</span> <strong data-ui>Sites → Edit</strong>. <span data-ui>It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.</span></p>
-  <p data-ui>A changed site is yours to maintain. Issues about it are not supported, so reset it to the shipped version before you report a problem. A changed site is reset, not removed.</p>
+  <p data-ui><span data-ui>When a site changes and an update is not out yet, experienced users can change its reader under</span> <a href="/sites"><strong data-ui>Sites → Edit</strong></a>. <span data-ui>It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.</span></p>
+  <p data-ui>A changed site is yours to maintain, and issues about it are not supported. Reset it to the shipped version before you report a problem. Resetting keeps the site and only undoes your changes.</p>
 
   <h4 data-ui>Address rules</h4>
   <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
@@ -77,7 +77,7 @@ def render_help():
   <p data-ui>These resources are independent and are not affiliated with Quasarr.</p>
   <ul>
     <li><a href="https://quasarr-hostnames.pages.dev" target="_blank" rel="noopener noreferrer" data-ui>Community hostname guide</a></li>
-    <li><a href="https://pastebin.com/search?q=hostnames+quasarr" target="_blank" rel="noopener noreferrer" data-ui>Pastebin search</a> <span data-ui>(login required)</span></li>
+    <li><a href="https://pastebin.com/search?q=hostnames+quasarr" target="_blank" rel="noopener noreferrer" data-ui>Pastebin search</a> (<span data-ui>login required</span>)</li>
   </ul>
 
   <p id="browser-checks" data-ui>The Quasarr Docker image includes a browser for sites that show a browser check. Native installs can use sites that work without the browser.</p>
@@ -93,9 +93,9 @@ def render_help():
     <li data-ui>If you use 2Captcha, save its API key on the same page.</li>
   </ol>
   <h4 data-ui>Manual CAPTCHA solving with Tampermonkey</h4>
-  <p data-ui>Open the CAPTCHA link from the console or a notification and solve it in your browser.</p>
+  <p data-ui><span data-ui>Solve waiting CAPTCHAs in your browser from</span> <a href="/captcha"><strong data-ui>CAPTCHAs</strong></a><span data-ui>, or from the CAPTCHA link in the console or a notification.</span></p>
   <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript. The CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
-  <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <strong data-ui>Settings → Link protection services</strong>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
+  <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <a href="/settings/crypters"><strong data-ui>Settings → Link protection services</strong></a>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
   <h3 id="jdownloader" data-ui>JDownloader</h3>
   <blockquote>
@@ -104,7 +104,7 @@ def render_help():
   </blockquote>
   <ol>
     <li data-ui><span data-ui>Start JDownloader and connect it to</span> <a href="https://my.jdownloader.org" target="_blank" rel="noopener noreferrer" translate="no">My JDownloader</a>.</li>
-    <li data-ui>Enter your My JDownloader credentials during Quasarr setup.</li>
+    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/jdownloader"><strong data-ui>Settings → JDownloader</strong></a>.</li>
   </ol>
 
   <details>
@@ -113,9 +113,9 @@ def render_help():
   </details>
 
   <h3 data-ui>Categories and mirrors</h3>
-  <p data-ui>Manage categories in the web UI.</p>
+  <p data-ui><span data-ui>Manage them under</span> <a href="/categories"><strong data-ui>Categories</strong></a>.</p>
   <ul>
-    <li data-ui><strong data-ui>Download categories</strong> <span data-ui>organize your downloads. Inside one you can allow only certain mirrors: downloads then fail unless the release is available from them. Every allowed mirror is used; their order sets the priority, so the first one comes first, as when solving a CAPTCHA. This affects the</span> <strong data-ui>Quasarr download client</strong> <span data-ui>in your apps, not search results.</span></li>
+    <li data-ui><strong data-ui>Download categories</strong> <span data-ui>organize your downloads. In each one you can allow only certain mirrors; a download then fails when the release is on none of them. Quasarr uses every allowed mirror in the order you set, so the first one is tried first, also when you solve a CAPTCHA. This affects the</span> <strong data-ui>Quasarr download client</strong> <span data-ui>in your apps, not search results.</span></li>
     <li data-ui><strong data-ui>Search categories</strong> <span data-ui>can be limited to certain sites. Only those sites are then searched for that category. This affects the</span> <strong data-ui>Quasarr Newznab indexer</strong> <span data-ui>in your apps.</span></li>
   </ul>
 
@@ -201,7 +201,7 @@ def render_help():
   <p data-ui><span data-ui>Keep</span> <code translate="no">/config</code> <span data-ui>on persistent storage. It holds your settings, including your own sites.</span></p>
 
   <h3 data-ui>Notifications</h3>
-  <p data-ui><span data-ui>Quasarr notifies you through Discord, Telegram or Pushover. Configure them under</span> <strong data-ui>Settings → Notifications</strong><span data-ui>: set provider credentials and choose which notifications each provider gets.</span> <em data-ui>Silent</em> <span data-ui>notifications play no sound.</span></p>
+  <p data-ui><span data-ui>Quasarr notifies you through Discord, Telegram or Pushover. Configure them under</span> <a href="/settings/notifications"><strong data-ui>Settings → Notifications</strong></a><span data-ui>: set provider credentials and choose which notifications each provider gets.</span> <em data-ui>Silent</em> <span data-ui>notifications play no sound.</span></p>
 
   <h4 data-ui>Discord</h4>
   <details>
@@ -209,7 +209,7 @@ def render_help():
     <ol>
       <li data-ui><span data-ui>In your Discord server, open</span> <strong data-ui>Server Settings → Integrations → Webhooks</strong>.</li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>New Webhook</strong><span data-ui>, choose the target channel and copy the</span> <strong data-ui>Webhook URL</strong>.</li>
-      <li data-ui><span data-ui>In Quasarr, open</span> <strong data-ui>Notifications</strong>.</li>
+      <li data-ui><span data-ui>In Quasarr, open</span> <a href="/settings/notifications"><strong data-ui>Notifications</strong></a>.</li>
       <li data-ui><span data-ui>Paste the webhook URL into</span> <strong data-ui>Discord → Webhook URL</strong>.</li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Discord Test</strong>.</li>
     </ol>
@@ -229,7 +229,7 @@ def render_help():
           <p data-ui><strong data-ui>Tip:</strong> <span data-ui>for a group chat, add the bot to the group, send a message there, then call</span> <code translate="no">getUpdates</code>.</p>
         </blockquote>
       </li>
-      <li data-ui><span data-ui>In Quasarr, open</span> <strong data-ui>Notifications</strong>.</li>
+      <li data-ui><span data-ui>In Quasarr, open</span> <a href="/settings/notifications"><strong data-ui>Notifications</strong></a>.</li>
       <li data-ui><span data-ui>Paste both values into</span> <strong data-ui>Telegram → Bot Token / Chat ID</strong>.</li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Telegram Test</strong>.</li>
     </ol>
@@ -243,7 +243,7 @@ def render_help():
       <li data-ui><strong data-ui>Get your user key:</strong> <span data-ui>sign up at</span> <a href="https://pushover.net" target="_blank" rel="noopener noreferrer" translate="no">pushover.net</a><span data-ui>, log in and copy the</span> <strong data-ui>User Key</strong> <span data-ui>shown on your dashboard. To notify several people, create a group in Pushover and use its group key instead.</span></li>
       <li data-ui><strong data-ui>Register an application:</strong> <span data-ui>open</span> <a href="https://pushover.net/apps/build" target="_blank" rel="noopener noreferrer" translate="no">pushover.net/apps/build</a><span data-ui>, name it</span> <code translate="no">Quasarr</code> (<span data-ui>an icon is optional</span>), <span data-ui>accept the terms and copy the application's API token.</span></li>
       <li data-ui><strong data-ui>Install the Pushover app</strong> <span data-ui>on your phone or computer and log in, so the device receives messages.</span></li>
-      <li data-ui><span data-ui>In Quasarr, open</span> <strong data-ui>Notifications</strong>.</li>
+      <li data-ui><span data-ui>In Quasarr, open</span> <a href="/settings/notifications"><strong data-ui>Notifications</strong></a>.</li>
       <li data-ui><span data-ui>Paste the values into</span> <strong data-ui>Pushover → Application API Token</strong> <span data-ui>and</span> <strong data-ui>User or Group Key</strong>. <span data-ui>Both are 30 letters and digits.</span></li>
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Pushover Test</strong>.</li>
     </ol>
