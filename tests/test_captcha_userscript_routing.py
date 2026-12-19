@@ -319,6 +319,9 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         self.assertEqual(button.get_text(strip=True), "Open HE")
         self.assertIn("/captcha/he.user.js", body)
         self.assertIn("quick-transfer", body)
+        # HE redirects query strings away, so the transfer context is a fragment
+        self.assertIn("/releases/synthetic#transfer_url=", button["data-destination"])
+        self.assertNotIn("synthetic?transfer_url=", button["data-destination"])
 
     def test_he_page_accepts_missing_password(self):
         package = build_package(

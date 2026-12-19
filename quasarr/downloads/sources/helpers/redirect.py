@@ -12,10 +12,10 @@ from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, warn
 from quasarr.providers.utils import (
     NAVIGATION_CHAIN_READ_JS,
-    NAVIGATION_CHAIN_RECORDER_JS,
     detect_crypter_type,
     first_crypter_in_chain,
     is_filecrypt_ban_page,
+    navigation_chain_recorder_js,
 )
 
 
@@ -48,7 +48,7 @@ def resolve_crypter_redirect(
     In the browser case the tab can be pushed *past* the real crypter container onto
     a hostile ad (Quasarr#419: an aliexpress affiliate page). The browser reports
     only its final URL, so we also read the recorded navigation chain
-    (``NAVIGATION_CHAIN_RECORDER_JS`` / ``first_crypter_in_chain``) and take the first
+    (``navigation_chain_recorder_js`` / ``first_crypter_in_chain``) and take the first
     crypter the browser walked, ignoring anything after it.
 
     ``accept_offsite`` returns a non-crypter URL that has left the source domain (a
@@ -62,6 +62,7 @@ def resolve_crypter_redirect(
     current_url = url
     visited = set()
     session = requests.Session()
+    chain_token, chain_recorder_js = navigation_chain_recorder_js()
 
     for _hop in range(8):
         if current_url in visited:
@@ -89,7 +90,7 @@ def resolve_crypter_redirect(
                     timeout=timeout,
                     headers=headers,
                 ),
-                document_start_js=NAVIGATION_CHAIN_RECORDER_JS,
+                document_start_js=chain_recorder_js,
                 execute_js=NAVIGATION_CHAIN_READ_JS,
             )
         except Exception as e:
@@ -106,7 +107,9 @@ def resolve_crypter_redirect(
         # When the request went through the solver browser (Cloudflare-gated host),
         # it may have followed the chain past the real crypter into a hostile ad.
         # Take the first crypter the browser walked and stop; ignore anything after.
-        crypter_url = first_crypter_in_chain(getattr(r, "execute_js_result", None))
+        crypter_url = first_crypter_in_chain(
+            getattr(r, "execute_js_result", None), chain_token
+        )
         if crypter_url is not None:
             debug(
                 translate(

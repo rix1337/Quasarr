@@ -21,10 +21,10 @@ from quasarr.providers.hostname_issues import mark_hostname_issue
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import (
     NAVIGATION_CHAIN_READ_JS,
-    NAVIGATION_CHAIN_RECORDER_JS,
     detect_crypter_type,
     first_crypter_in_chain,
     is_browser_solver_available,
+    navigation_chain_recorder_js,
 )
 
 SECTIONS = {7000: "Ebooks", 2000: "Movies", 5000: "Serien", 3000: "Music/Audio"}
@@ -210,8 +210,28 @@ def download(site, shared_state, url, mirrors, title, password):
         results = []
         try:
             for a in link_tags:
-                raw_href = a["href"]
-                full_link = urljoin(f"https://{wd}", raw_href)
+                # determine hoster
+                hoster = a.get_text(strip=True) or None
+                if not hoster:
+                    for cls in a.get("class", []):
+                        if cls.startswith("background-"):
+                            hoster = cls.split("-", 1)[1]
+                            break
+
+                # skip unwanted mirrors before spending a browser request on them
+                if mirrors and not any(
+                    m.lower() in (hoster or "").lower() for m in mirrors
+                ):
+                    debug(
+                        translate(
+                            'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!',
+                            hoster=hoster,
+                            mirrors=mirrors,
+                        )
+                    )
+                    continue
+
+                full_link = urljoin(f"https://{wd}", a["href"])
 
                 # resolve any redirects using the same session (or requests if no session)
                 resolved = _resolve_wd_redirect(
@@ -221,26 +241,6 @@ def download(site, shared_state, url, mirrors, title, password):
                 if resolved:
                     if resolved.endswith("/404.html"):
                         info(translate("Link {resolved} is dead!", resolved=resolved))
-                        continue
-
-                    # determine hoster
-                    hoster = a.get_text(strip=True) or None
-                    if not hoster:
-                        for cls in a.get("class", []):
-                            if cls.startswith("background-"):
-                                hoster = cls.split("-", 1)[1]
-                                break
-
-                    if mirrors and not any(
-                        m.lower() in hoster.lower() for m in mirrors
-                    ):
-                        debug(
-                            translate(
-                                'Skipping link from "{hoster}" (not in desired mirrors "{mirrors}")!',
-                                hoster=hoster,
-                                mirrors=mirrors,
-                            )
-                        )
                         continue
 
                     results.append([resolved, hoster])
@@ -285,18 +285,21 @@ def _resolve_wd_redirect(shared_state, url, session_id=None):
     """
     # Try the browser first if available and session_id is provided
     if session_id and is_browser_solver_available(shared_state):
+        chain_token, chain_recorder_js = navigation_chain_recorder_js()
         try:
             r = browser_solver_get(
                 shared_state,
                 url,
                 timeout=DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
                 session_id=session_id,
-                document_start_js=NAVIGATION_CHAIN_RECORDER_JS,
+                document_start_js=chain_recorder_js,
                 execute_js=NAVIGATION_CHAIN_READ_JS,
             )
             # The solver browser may have followed the chain past the real crypter
             # into a hostile ad; take the first crypter it walked and ignore the rest.
-            crypter_url = first_crypter_in_chain(getattr(r, "execute_js_result", None))
+            crypter_url = first_crypter_in_chain(
+                getattr(r, "execute_js_result", None), chain_token
+            )
             if crypter_url is not None:
                 return crypter_url
             if r.url.endswith("/404.html"):
