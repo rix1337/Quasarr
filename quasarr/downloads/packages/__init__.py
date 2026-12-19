@@ -436,6 +436,76 @@ def _record_failed_package(shared_state, error, effective_id):
 # =============================================================================
 
 
+def _auto_start_packages(
+    device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
+):
+    """Start the first Quasarr package waiting in the linkgrabber."""
+    if not linkgrabber_collecting:
+        debug(
+            translate("Linkgrabber not collecting, checking for packages to auto-start")
+        )
+
+        packages_to_start = []
+        links_to_start = []
+
+        for package in linkgrabber_packages:
+            package_links = grabber_groups.get(package.get("uuid"), ())
+            comment = get_links_comment(package, package_links)
+            if is_quasarr_package(comment):
+                package_uuid = package.get("uuid")
+                if package_uuid:
+                    package_link_ids = [
+                        link.get("uuid") for link in package_links if link.get("uuid")
+                    ]
+                    if package_link_ids:
+                        debug(
+                            translate(
+                                "Found Quasarr package to start: {name} with {count} links",
+                                name=package.get("name"),
+                                count=len(package_link_ids),
+                            )
+                        )
+                        packages_to_start.append(package_uuid)
+                        links_to_start.extend(package_link_ids)
+                    else:
+                        info(
+                            translate(
+                                "Package {package_uuid} has no links in linkgrabber - skipping start",
+                                package_uuid=package_uuid,
+                            )
+                        )
+                    # Only start one package at a time
+                    break
+
+        if packages_to_start and links_to_start:
+            debug(
+                translate(
+                    "Moving <g>{count}</g> packages with <g>{count_2}</g> links to download list",
+                    count=len(packages_to_start),
+                    count_2=len(links_to_start),
+                )
+            )
+            try:
+                device().linkgrabber.move_to_downloadlist(
+                    links_to_start, packages_to_start
+                )
+                debug(
+                    translate(
+                        "Started {count} package downloads from linkgrabber",
+                        count=len(packages_to_start),
+                    )
+                    if len(packages_to_start) > 1
+                    else translate(
+                        "Started {count} package download from linkgrabber",
+                        count=len(packages_to_start),
+                    )
+                )
+            except Exception as e:
+                debug(translate("Failed to move packages to download list: {e}", e=e))
+    else:
+        debug(translate("Linkgrabber is collecting, skipping auto-start"))
+
+
 def collect_packages(shared_state, _cache=None, auto_start=True, last_known=False):
     """
     Collect Quasarr package records from the protected DB, failed DB,
@@ -474,6 +544,15 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
     else:
         cache = _cache
         trace(translate("Using provided cache instance"))
+
+    # The native API must never wait for JDownloader, also not for cleanup.
+    if last_known:
+
+        def device():
+            return cache.device
+
+    else:
+        device = shared_state.get_device
 
     # === PROTECTED PACKAGES (CAPTCHA required) ===
     protected_packages = shared_state.get_db("protected").retrieve_all_titles()
@@ -612,7 +691,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
                     )
                 )
                 try:
-                    shared_state.get_device().linkgrabber.cleanup(
+                    device().linkgrabber.cleanup(
                         "DELETE_OFFLINE",
                         "REMOVE_LINKS_ONLY",
                         "SELECTED",
@@ -640,7 +719,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
                 try:
                     # package_ids must be empty: passing the package id would
                     # remove the whole package, not just the unusable links.
-                    shared_state.get_device().linkgrabber.remove_links(
+                    device().linkgrabber.remove_links(
                         remove_by_id,
                         [],
                     )
@@ -742,7 +821,7 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
                 try:
                     # package_ids must be empty: passing the package id would
                     # remove the whole package, not just the unusable links.
-                    shared_state.get_device().downloads.remove_links(
+                    device().downloads.remove_links(
                         removable_linkids,
                         [],
                     )
@@ -807,71 +886,10 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
 
     linkgrabber_collecting = bool(cache.is_collecting)
 
-    # === AUTO-START QUASARR PACKAGES ===
-    if auto_start and not linkgrabber_collecting and not cache.stale:
-        debug(
-            translate("Linkgrabber not collecting, checking for packages to auto-start")
+    if auto_start and not cache.stale:
+        _auto_start_packages(
+            device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
         )
-
-        packages_to_start = []
-        links_to_start = []
-
-        for package in linkgrabber_packages:
-            package_links = grabber_groups.get(package.get("uuid"), ())
-            comment = get_links_comment(package, package_links)
-            if is_quasarr_package(comment):
-                package_uuid = package.get("uuid")
-                if package_uuid:
-                    package_link_ids = [
-                        link.get("uuid") for link in package_links if link.get("uuid")
-                    ]
-                    if package_link_ids:
-                        debug(
-                            translate(
-                                "Found Quasarr package to start: {name} with {count} links",
-                                name=package.get("name"),
-                                count=len(package_link_ids),
-                            )
-                        )
-                        packages_to_start.append(package_uuid)
-                        links_to_start.extend(package_link_ids)
-                    else:
-                        info(
-                            translate(
-                                "Package {package_uuid} has no links in linkgrabber - skipping start",
-                                package_uuid=package_uuid,
-                            )
-                        )
-                    # Only start one package at a time
-                    break
-
-        if packages_to_start and links_to_start:
-            debug(
-                translate(
-                    "Moving <g>{count}</g> packages with <g>{count_2}</g> links to download list",
-                    count=len(packages_to_start),
-                    count_2=len(links_to_start),
-                )
-            )
-            try:
-                shared_state.get_device().linkgrabber.move_to_downloadlist(
-                    links_to_start, packages_to_start
-                )
-                debug(
-                    translate(
-                        "Started {count} package downloads from linkgrabber",
-                        count=len(packages_to_start),
-                    )
-                    if len(packages_to_start) > 1
-                    else translate(
-                        "Started {count} package download from linkgrabber",
-                        count=len(packages_to_start),
-                    )
-                )
-            except Exception as e:
-                debug(translate("Failed to move packages to download list: {e}", e=e))
-    elif auto_start:
-        debug(translate("Linkgrabber is collecting, skipping auto-start"))
 
     return {
         "packages": packages,
@@ -879,6 +897,9 @@ def collect_packages(shared_state, _cache=None, auto_start=True, last_known=Fals
         # True when JDownloader could not be read and its part of the
         # packages is the last known state.
         "stale": cache.stale,
+        "auto_start": lambda: _auto_start_packages(
+            device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
+        ),
         "linkgrabber": {
             "is_collecting": linkgrabber_collecting,
             "is_stopped": not linkgrabber_collecting,
@@ -896,7 +917,8 @@ def get_packages(shared_state, _cache=None, auto_start=True):
         auto_start: Whether to auto-start Quasarr packages from linkgrabber
                 within a single request. External callers should never pass this.
     """
-    snapshot = collect_packages(shared_state, _cache=_cache, auto_start=auto_start)
+    # Auto-start runs after the queue and history are built, as it always has.
+    snapshot = collect_packages(shared_state, _cache=_cache, auto_start=False)
     packages = snapshot["packages"]
     downloads = {
         "queue": [],
@@ -1059,6 +1081,9 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                     "Invalid package location {location}", location=package["location"]
                 )
             )
+
+    if auto_start:
+        snapshot["auto_start"]()
 
     trace(
         translate(

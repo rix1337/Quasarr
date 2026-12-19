@@ -61,6 +61,10 @@ class JDPackageCache:
         self.stale = True
         return _recall(name)
 
+    @property
+    def device(self):
+        return self._device
+
     def __init__(self, device, last_known=False):
         trace(translate("Initializing new cache instance"))
         self._device = device

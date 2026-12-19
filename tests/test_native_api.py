@@ -1016,6 +1016,7 @@ class LegacyCompatibilityTests(unittest.TestCase):
     def test_sabnzbd_queue_keeps_status_prefixes(self):
         from quasarr.downloads.packages import get_packages
 
+        auto_start = mock.Mock()
         with (
             mock.patch(
                 "quasarr.downloads.packages.get_download_category_from_package_id",
@@ -1026,11 +1027,15 @@ class LegacyCompatibilityTests(unittest.TestCase):
                 return_value={
                     "packages": [protected_record()],
                     "cache": mock.Mock(),
+                    "auto_start": auto_start,
                     "linkgrabber": {"is_collecting": False, "is_stopped": True},
                 },
-            ),
+            ) as collect,
         ):
             queue = get_packages(mock.Mock())["queue"]
+        # Legacy queues auto-start after building the queue, as before.
+        self.assertFalse(collect.call_args.kwargs["auto_start"])
+        auto_start.assert_called_once_with()
         self.assertEqual(
             "[CAPTCHA not solved!] Synthetic.Show.S01E01.1080p.WEB-GRP",
             queue[0]["filename"],
