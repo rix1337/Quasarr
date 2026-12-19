@@ -52,6 +52,8 @@ Goals:
 
 The native API itself ships with Quasarr and is usable now by any HTTP client.
 
+![Proposed native Sonarr and Radarr support: the apps talk to Quasarr's native API through a built-in indexer and download client.](images/native-integration.svg)
+
 How the proposed Sonarr and Radarr changes behave, so you know what to expect if they are released:
 
 - **No failure marks for outages.** Sonarr and Radarr temporarily disable an indexer or download client after errors. The Quasarr indexer returns no results instead of failing when Quasarr is unreachable, times out, or answers 5xx or 429. The download client keeps showing the last queue it read. Only a rejected API key or an unreadable answer counts as a failure.
