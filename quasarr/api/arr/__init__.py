@@ -41,7 +41,12 @@ def _xml_attr(value):
 
 
 def setup_arr_routes(app):
+    # The Newznab- and SABnzbd-compatible API answers at /api (existing
+    # installs) and at /api/v1, next to the native /api/v2. /api/v1/api
+    # serves clients that append "/api" to a configured URL base, as the
+    # SABnzbd client in Sonarr and Radarr does.
     @app.get("/download/")
+    @app.get("/api/v1/download/")
     @require_api_key
     def fake_nzb_file():
         payload = request.query.payload
@@ -65,6 +70,8 @@ def setup_arr_routes(app):
         )
 
     @app.post("/api")
+    @app.post("/api/v1")
+    @app.post("/api/v1/api")
     @require_api_key
     def download_fake_nzb_file():
         request_from = request.headers.get("User-Agent") or ""
@@ -142,6 +149,8 @@ def setup_arr_routes(app):
         return response
 
     @app.get("/api")
+    @app.get("/api/v1")
+    @app.get("/api/v1/api")
     @require_api_key
     def quasarr_api():
         request_from = request.headers.get("User-Agent") or ""
