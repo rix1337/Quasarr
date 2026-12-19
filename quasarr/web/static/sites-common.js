@@ -436,13 +436,11 @@ window.SitesUI = (function() {
   }
   function ago(iso) {
     const when = Date.parse(iso);
-    if (!when) return '';
+    if (!when) return null;
     const seconds = (when - Date.now()) / 1000;
-    const format = new Intl.RelativeTimeFormat(document.documentElement.lang || undefined, {numeric: 'auto'});
     const size = Math.abs(seconds);
-    if (size < 3600) return format.format(Math.round(seconds / 60), 'minute');
-    if (size < 86400) return format.format(Math.round(seconds / 3600), 'hour');
-    return format.format(Math.round(seconds / 86400), 'day');
+    const [value, unit] = size < 3600 ? [seconds / 60, 'minute'] : size < 86400 ? [seconds / 3600, 'hour'] : [seconds / 86400, 'day'];
+    return t('{when}', {when: {relative: Math.round(value), unit}});
   }
   // the sentence is built here from the structured fields, so that it follows the language
   function failureText(source) {
@@ -674,8 +672,8 @@ window.SitesUI = (function() {
       !noData ? dayHistory(days) : null, el('p', {className: 'summary-sentence'}, [activitySummary(days)])])];
     if (detail.issue) {
       const issue = detail.issue;
-      const when = issue.timestamp ? ago(issue.timestamp) : '';
-      activityRows.push(el('div', {className: 'row row-stack'}, [el('p', {className: 'problem-text'}, [failureText(issue), when ? ' · ' + when : ''])]));
+      const when = issue.timestamp ? ago(issue.timestamp) : null;
+      activityRows.push(el('div', {className: 'row row-stack'}, [el('p', {className: 'problem-text'}, [failureText(issue), ...(when ? [' · ', when] : [])])]));
       if (!hooks.onboarding) activityRows.push(rowLink('Report', '/statistics'));
     }
     article.appendChild(group('Activity · last 7 days', activityRows, (counts => counts.fine + counts.slow + counts.failed)(countDays(days)) ? t('Green is fine, amber slow, red failed, hollow no data. Today is outlined.') : null, 'activity'));
