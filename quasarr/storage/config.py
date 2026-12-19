@@ -109,6 +109,12 @@ def browser_action_secret():
     return hmac.digest(key, b"quasarr/browser-actions/v1", "sha256")
 
 
+def native_release_secret():
+    """Key for native API release identifiers, bound to this installation."""
+    key, _ = _get_encryption_params()
+    return hmac.digest(key, b"quasarr/native-releases/v1", "sha512")
+
+
 # Quasarr.ini parsed once per process and kept until the file changes; every
 # write replaces the file atomically, so its inode, mtime and size tell when
 # this or another process changed it

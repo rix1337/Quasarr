@@ -14,6 +14,11 @@ TTL_SECONDS = 30 * 24 * 60 * 60
 TABLE = "fallback_publish_dates"
 
 
+class EstimatedDate(str):
+    """A fallback date: behaves like the RFC 822 string it carries, but lets
+    the native API report that the source did not provide the date."""
+
+
 def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=None):
     """Return a stable fallback date and refresh its 30-day sliding expiry."""
     raw_identity = f"{source}\0{identity}".encode("utf-8")
@@ -23,7 +28,7 @@ def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=Non
         candidate = _format(candidate)
     dbfile = shared_state.values.get("dbfile")
     if not dbfile:
-        return candidate
+        return EstimatedDate(candidate)
     try:
         with lock:
             current = time.time()
@@ -46,7 +51,7 @@ def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=Non
                     (key, candidate, current),
                 ).fetchone()
                 conn.commit()
-                return row[0]
+                return EstimatedDate(row[0])
             except Exception:
                 conn.rollback()
                 raise
@@ -59,7 +64,7 @@ def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=Non
                 type_name=type(exc).__name__,
             )
         )
-        return candidate
+        return EstimatedDate(candidate)
 
 
 def _format(value):

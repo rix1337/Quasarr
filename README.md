@@ -23,6 +23,15 @@ Set these environment variables on the container to customize the login.
 
 Open **Help** in Quasarr for setup and integrations.
 
+## Native API
+
+Quasarr implements the [DDL API v1](docs/ddl-api.md), an open JSON API for direct download (DDL) servers, at `/api/v1`. The Newznab and SABnzbd APIs keep answering at `/api` and `/download/`, unchanged. Both use the same API key; the DDL API takes it in the `X-Api-Key` header. It returns releases with stable IDs and downloads with explicit states, including CAPTCHAs waiting to be solved.
+
+DDL API support in Sonarr and Radarr is a proposed upstream change and not released yet. Until it is, keep using Quasarr as a Newznab indexer and SABnzbd download client there.
+
+- [DDL API v1 specification](docs/ddl-api.md) and [OpenAPI file](docs/ddl-api.openapi.yaml)
+- [Quasarr native API guide](docs/native-api.md)
+
 ## Screenshots
 
 <p>

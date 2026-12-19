@@ -424,31 +424,135 @@ def format_eta(seconds):
     return f"{hours:02}:{minutes:02}:{secs:02}"
 
 
+def _record_failed_package(shared_state, error, effective_id):
+    # Any JDownloader error state is a failed download, counted once per
+    # package. Packages in the failed DB were already counted by fail().
+    if error and effective_id:
+        StatsHelper(shared_state).record_failed_package(effective_id)
+
+
 # =============================================================================
 # MAIN FUNCTIONS
 # =============================================================================
 
 
-def get_packages(shared_state, _cache=None, auto_start=True):
+def _auto_start_packages(
+    device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
+):
+    """Start the first Quasarr package waiting in the linkgrabber."""
+    if not linkgrabber_collecting:
+        debug(
+            translate("Linkgrabber not collecting, checking for packages to auto-start")
+        )
+
+        packages_to_start = []
+        links_to_start = []
+
+        for package in linkgrabber_packages:
+            package_links = grabber_groups.get(package.get("uuid"), ())
+            comment = get_links_comment(package, package_links)
+            if is_quasarr_package(comment):
+                package_uuid = package.get("uuid")
+                if package_uuid:
+                    package_link_ids = [
+                        link.get("uuid") for link in package_links if link.get("uuid")
+                    ]
+                    if package_link_ids:
+                        debug(
+                            translate(
+                                "Found Quasarr package to start: {name} with {count} links",
+                                name=package.get("name"),
+                                count=len(package_link_ids),
+                            )
+                        )
+                        packages_to_start.append(package_uuid)
+                        links_to_start.extend(package_link_ids)
+                    else:
+                        info(
+                            translate(
+                                "Package {package_uuid} has no links in linkgrabber - skipping start",
+                                package_uuid=package_uuid,
+                            )
+                        )
+                    # Only start one package at a time
+                    break
+
+        if packages_to_start and links_to_start:
+            debug(
+                translate(
+                    "Moving <g>{count}</g> packages with <g>{count_2}</g> links to download list",
+                    count=len(packages_to_start),
+                    count_2=len(links_to_start),
+                )
+            )
+            try:
+                device().linkgrabber.move_to_downloadlist(
+                    links_to_start, packages_to_start
+                )
+                debug(
+                    translate(
+                        "Started {count} package downloads from linkgrabber",
+                        count=len(packages_to_start),
+                    )
+                    if len(packages_to_start) > 1
+                    else translate(
+                        "Started {count} package download from linkgrabber",
+                        count=len(packages_to_start),
+                    )
+                )
+            except Exception as e:
+                debug(translate("Failed to move packages to download list: {e}", e=e))
+    else:
+        debug(translate("Linkgrabber is collecting, skipping auto-start"))
+
+
+def collect_packages(shared_state, _cache=None, auto_start=True, last_known=False):
     """
-    Get all packages from protected DB, failed DB, linkgrabber, and downloader.
+    Collect Quasarr package records from the protected DB, failed DB,
+    linkgrabber, and downloader.
+
+    This is the single package snapshot that the SABnzbd-compatible queue and
+    history and the native API serialize. It also performs the side effects of
+    a queue refresh: cleanup of unusable mirror links and auto-start.
 
     Args:
         shared_state: The shared state object
         _cache: INTERNAL USE ONLY. Used by delete_package() to share cached data
         auto_start: Whether to auto-start Quasarr packages from linkgrabber
                 within a single request. External callers should never pass this.
+        last_known: Answer from the last known JDownloader state instead of
+                waiting for or failing on JDownloader (native API only).
+
+    Returns:
+        dict with "packages" (internal records), the JDownloader "cache" used,
+        and "linkgrabber" state.
     """
     trace(translate("Starting package retrieval"))
     packages = []
 
     # Create cache for this request - only valid for duration of this call
     if _cache is None:
-        cache = JDPackageCache(shared_state.get_device())
+        if last_known:
+            # Native API: never wait for JDownloader; answer from the last
+            # known state while it is unreachable.
+            cache = JDPackageCache(
+                shared_state.values.get("device") or None, last_known=True
+            )
+        else:
+            cache = JDPackageCache(shared_state.get_device())
         trace(translate("Created new JDPackageCache"))
     else:
         cache = _cache
         trace(translate("Using provided cache instance"))
+
+    # The native API must never wait for JDownloader, also not for cleanup.
+    if last_known:
+
+        def device():
+            return cache.device
+
+    else:
+        device = shared_state.get_device
 
     # === PROTECTED PACKAGES (CAPTCHA required) ===
     protected_packages = shared_state.get_db("protected").retrieve_all_titles()
@@ -476,6 +580,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                         "location": "queue",
                         "type": "protected",
                         "package_id": package_id,
+                        "data": data,
                     }
                 )
                 trace(
@@ -577,7 +682,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             offline_mirror_linkids = link_details["offline_mirror_linkids"]
 
             # Clean up offline links if we have online mirrors
-            if offline_mirror_linkids:
+            if offline_mirror_linkids and not cache.stale:
                 debug(
                     translate(
                         "Cleaning up {count} offline links from '{package_name}'",
@@ -586,7 +691,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                     )
                 )
                 try:
-                    shared_state.get_device().linkgrabber.cleanup(
+                    device().linkgrabber.cleanup(
                         "DELETE_OFFLINE",
                         "REMOVE_LINKS_ONLY",
                         "SELECTED",
@@ -603,7 +708,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 link_details["not_downloadable_linkids"]
                 + link_details["file_error_linkids"]
             )
-            if remove_by_id:
+            if remove_by_id and not cache.stale:
                 debug(
                     translate(
                         "Removing {count} unusable links from '{package_name}'",
@@ -614,7 +719,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 try:
                     # package_ids must be empty: passing the package id would
                     # remove the whole package, not just the unusable links.
-                    shared_state.get_device().linkgrabber.remove_links(
+                    device().linkgrabber.remove_links(
                         remove_by_id,
                         [],
                     )
@@ -622,6 +727,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                     debug(translate("Failed to remove unusable links: {e}", e=e))
 
             location = "history" if error else "queue"
+            _record_failed_package(shared_state, error, comment or package_uuid)
             packages.append(
                 {
                     "details": package,
@@ -704,7 +810,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 + link_details["not_downloadable_linkids"]
                 + link_details["file_error_linkids"]
             )
-            if removable_linkids:
+            if removable_linkids and not cache.stale:
                 debug(
                     translate(
                         "Removing {count} unusable links from downloader package '{package_name}'",
@@ -715,7 +821,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 try:
                     # package_ids must be empty: passing the package id would
                     # remove the whole package, not just the unusable links.
-                    shared_state.get_device().downloads.remove_links(
+                    device().downloads.remove_links(
                         removable_linkids,
                         [],
                     )
@@ -752,6 +858,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 package["eta"] = link_details["eta"]
 
             location = "history" if error or finished else "queue"
+            _record_failed_package(shared_state, error, comment or package_uuid)
 
             trace(
                 translate(
@@ -777,15 +884,48 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 }
             )
 
-    # === BUILD RESPONSE ===
     linkgrabber_collecting = bool(cache.is_collecting)
-    downloads = {
-        "queue": [],
-        "history": [],
+
+    if auto_start and not cache.stale:
+        _auto_start_packages(
+            device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
+        )
+    if last_known:
+        cache.remember()
+
+    return {
+        "packages": packages,
+        "cache": cache,
+        # True when JDownloader could not be read and its part of the
+        # packages is the last known state.
+        "stale": cache.stale,
+        "auto_start": lambda: _auto_start_packages(
+            device, linkgrabber_packages, grabber_groups, linkgrabber_collecting
+        ),
         "linkgrabber": {
             "is_collecting": linkgrabber_collecting,
             "is_stopped": not linkgrabber_collecting,
         },
+    }
+
+
+def get_packages(shared_state, _cache=None, auto_start=True):
+    """
+    Get all packages from protected DB, failed DB, linkgrabber, and downloader.
+
+    Args:
+        shared_state: The shared state object
+        _cache: INTERNAL USE ONLY. Used by delete_package() to share cached data
+        auto_start: Whether to auto-start Quasarr packages from linkgrabber
+                within a single request. External callers should never pass this.
+    """
+    # Auto-start runs after the queue and history are built, as it always has.
+    snapshot = collect_packages(shared_state, _cache=_cache, auto_start=False)
+    packages = snapshot["packages"]
+    downloads = {
+        "queue": [],
+        "history": [],
+        "linkgrabber": dict(snapshot["linkgrabber"]),
     }
 
     queue_index = 0
@@ -910,13 +1050,6 @@ def get_packages(shared_state, _cache=None, auto_start=True):
             if error:
                 status = "Failed"
                 fail_message = str(error)
-                # any error state is a failed download; counted once per package
-                # (packages in the failed DB were already counted by fail())
-                if effective_id and package.get("type") in (
-                    "linkgrabber",
-                    "downloader",
-                ):
-                    StatsHelper(shared_state).record_failed_package(effective_id)
             else:
                 status = "Completed"
 
@@ -951,71 +1084,8 @@ def get_packages(shared_state, _cache=None, auto_start=True):
                 )
             )
 
-    # === AUTO-START QUASARR PACKAGES ===
-    if auto_start and not linkgrabber_collecting:
-        debug(
-            translate("Linkgrabber not collecting, checking for packages to auto-start")
-        )
-
-        packages_to_start = []
-        links_to_start = []
-
-        for package in linkgrabber_packages:
-            package_links = grabber_groups.get(package.get("uuid"), ())
-            comment = get_links_comment(package, package_links)
-            if is_quasarr_package(comment):
-                package_uuid = package.get("uuid")
-                if package_uuid:
-                    package_link_ids = [
-                        link.get("uuid") for link in package_links if link.get("uuid")
-                    ]
-                    if package_link_ids:
-                        debug(
-                            translate(
-                                "Found Quasarr package to start: {name} with {count} links",
-                                name=package.get("name"),
-                                count=len(package_link_ids),
-                            )
-                        )
-                        packages_to_start.append(package_uuid)
-                        links_to_start.extend(package_link_ids)
-                    else:
-                        info(
-                            translate(
-                                "Package {package_uuid} has no links in linkgrabber - skipping start",
-                                package_uuid=package_uuid,
-                            )
-                        )
-                    # Only start one package at a time
-                    break
-
-        if packages_to_start and links_to_start:
-            debug(
-                translate(
-                    "Moving <g>{count}</g> packages with <g>{count_2}</g> links to download list",
-                    count=len(packages_to_start),
-                    count_2=len(links_to_start),
-                )
-            )
-            try:
-                shared_state.get_device().linkgrabber.move_to_downloadlist(
-                    links_to_start, packages_to_start
-                )
-                debug(
-                    translate(
-                        "Started {count} package downloads from linkgrabber",
-                        count=len(packages_to_start),
-                    )
-                    if len(packages_to_start) > 1
-                    else translate(
-                        "Started {count} package download from linkgrabber",
-                        count=len(packages_to_start),
-                    )
-                )
-            except Exception as e:
-                debug(translate("Failed to move packages to download list: {e}", e=e))
-    elif auto_start:
-        debug(translate("Linkgrabber is collecting, skipping auto-start"))
+    if auto_start:
+        snapshot["auto_start"]()
 
     trace(
         translate(
@@ -1030,7 +1100,7 @@ def get_packages(shared_state, _cache=None, auto_start=True):
         trace("=" * 60)
         trace(translate("PACKAGE SUMMARY"))
         trace("=" * 60)
-        trace(translate("  CACHE: {stats}", stats=cache.get_stats()))
+        trace(translate("  CACHE: {stats}", stats=snapshot["cache"].get_stats()))
         trace("-" * 60)
         for item in downloads["queue"]:
             is_archive = item.get("is_archive", False)
@@ -1094,8 +1164,20 @@ def get_packages(shared_state, _cache=None, auto_start=True):
     return downloads
 
 
-def delete_package(shared_state, package_id, package_title=None, missing_ok=False):
-    """Delete a package from JDownloader and/or the database."""
+def delete_package(
+    shared_state,
+    package_id,
+    package_title=None,
+    missing_ok=False,
+    delete_files=True,
+    device=None,
+):
+    """Delete a package from JDownloader and/or the database.
+
+    With a device handle, a lost connection fails the delete instead of
+    waiting in the reconnect loop of shared_state.get_device().
+    """
+    get_device = (lambda: device) if device is not None else shared_state.get_device
     debug(
         translate(
             "delete_package: Starting deletion of package {package_id} (title: {package_title})",
@@ -1107,9 +1189,18 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
     try:
         # Create cache for this single delete operation
         # Safe to reuse within this request since we fetch->find->delete atomically
-        cache = JDPackageCache(shared_state.get_device())
+        # With a device handle, a failed read must not look like an empty queue
+        cache = JDPackageCache(get_device(), last_known=device is not None)
 
         packages = get_packages(shared_state, _cache=cache, auto_start=False)
+        if device is not None and cache.stale:
+            info(
+                translate(
+                    "Could not read JDownloader to delete package {package_id}",
+                    package_id=package_id,
+                )
+            )
+            return False
         package_lists = {
             "queue": packages.get("queue", []),
             "history": packages.get("history", []),
@@ -1227,11 +1318,17 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                     )
                 )
 
+                cleanup_mode = (
+                    "REMOVE_LINKS_AND_DELETE_FILES"
+                    if delete_files
+                    else "REMOVE_LINKS_ONLY"
+                )
+
                 # 1. Delete from Linkgrabber
                 try:
-                    shared_state.get_device().linkgrabber.cleanup(
+                    get_device().linkgrabber.cleanup(
                         "DELETE_ALL",
-                        "REMOVE_LINKS_AND_DELETE_FILES",
+                        cleanup_mode,
                         "SELECTED",
                         lg_link_ids,
                         [package_uuid],
@@ -1245,9 +1342,9 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
 
                 # 2. Delete from Downloader
                 try:
-                    shared_state.get_device().downloads.cleanup(
+                    get_device().downloads.cleanup(
                         "DELETE_ALL",
-                        "REMOVE_LINKS_AND_DELETE_FILES",
+                        cleanup_mode,
                         "SELECTED",
                         dl_link_ids,
                         [package_uuid],
@@ -1268,9 +1365,7 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                     dl_gone = False
 
                     try:
-                        current_lg_packages = (
-                            shared_state.get_device().linkgrabber.query_packages()
-                        )
+                        current_lg_packages = get_device().linkgrabber.query_packages()
                         lg_gone = not any(
                             p.get("uuid") == package_uuid for p in current_lg_packages
                         )
@@ -1278,9 +1373,7 @@ def delete_package(shared_state, package_id, package_title=None, missing_ok=Fals
                         lg_gone = False
 
                     try:
-                        current_dl_packages = (
-                            shared_state.get_device().downloads.query_packages()
-                        )
+                        current_dl_packages = get_device().downloads.query_packages()
                         dl_gone = not any(
                             p.get("uuid") == package_uuid for p in current_dl_packages
                         )

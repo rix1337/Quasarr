@@ -4,7 +4,9 @@
 
 import json
 import os
+import threading
 import time
+from contextlib import contextmanager
 from urllib import parse
 
 import quasarr
@@ -242,6 +244,36 @@ def connect_device():
         return False
 
 
+_reconnect = threading.local()
+
+
+@contextmanager
+def reconnect_without_waiting():
+    """In this thread, a lost JDownloader connection raises instead of
+    waiting in the reconnect loop of get_device()."""
+    previous = (
+        getattr(_reconnect, "fail_fast", False),
+        getattr(_reconnect, "lost", False),
+    )
+    _reconnect.fail_fast = True
+    _reconnect.lost = False
+    try:
+        yield
+    finally:
+        _reconnect.fail_fast, _reconnect.lost = previous
+
+
+def _mark_lost():
+    if getattr(_reconnect, "fail_fast", False):
+        _reconnect.lost = True
+
+
+def connection_lost():
+    """Whether JDownloader was unreachable at some point in this
+    reconnect_without_waiting() block."""
+    return getattr(_reconnect, "lost", False)
+
+
 def get_device():
     attempts = 0
     while True:
@@ -259,6 +291,10 @@ def get_device():
         attempts += 1
 
         update("device", False)
+
+        if getattr(_reconnect, "fail_fast", False):
+            _mark_lost()
+            raise MYJDException("JDownloader is not connected")
 
         # Determine sleep time based on failure count
         if attempts <= 10:
@@ -318,7 +354,11 @@ def run_device_request(request_name, request_fn, default=None):
         default: Value returned if both attempts fail
     """
     try:
-        return request_fn(get_device())
+        result = request_fn(get_device())
+        if result is False:
+            # The transport answers False when JDownloader can't be reached
+            _mark_lost()
+        return result
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
         warn(
             translate(
@@ -336,10 +376,14 @@ def run_device_request(request_name, request_fn, default=None):
                 request_name=request_name,
             )
         )
+        _mark_lost()
         return default
 
     try:
-        return request_fn(values["device"])
+        result = request_fn(values["device"])
+        if result is False:
+            _mark_lost()
+        return result
     except (TokenExpiredException, RequestTimeoutException, MYJDException) as e:
         error(
             translate(
@@ -348,6 +392,7 @@ def run_device_request(request_name, request_fn, default=None):
                 type_name=type(e).__name__,
             )
         )
+        _mark_lost()
         return default
 
 

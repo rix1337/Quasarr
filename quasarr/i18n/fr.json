@@ -514,6 +514,7 @@
   "Package '{package_name}' is_archive={is_archive}": "Paquet « {package_name} » is_archive={is_archive}",
   "Package has extraction activity detected": "Extraction du paquet en cours",
   "Package is offline (0 files online)": "Paquet hors ligne (0 fichier disponible)",
+  "Could not read JDownloader to delete package {package_id}": "Impossible de lire JDownloader pour supprimer le paquet {package_id}",
   "Package {package_id} already absent; delete treated as complete": "Paquet {package_id} déjà absent. Suppression terminée",
   "Package {package_id} already exists. Skipping download!": "Le paquet {package_id} existe déjà. Téléchargement ignoré !",
   "Package {package_uuid} confirmed as archive via extension fallback": "Paquet {package_uuid} identifié comme archive d’après l’extension",
@@ -944,5 +945,8 @@
   "Browser unavailable.": "Navigateur intégré indisponible.",
   "Could not read browser version: {error}": "Version du navigateur intégré indisponible : {error}",
   "The browser is unavailable. Run the official Quasarr Docker image to bypass Cloudflare protection.": "Le navigateur intégré est indisponible. Lancez l’image Docker officielle de Quasarr pour passer la protection Cloudflare.",
-  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Ce site présente un contrôle de sécurité à ce serveur. Lancez l’image Docker officielle de Quasarr pour le passer."
+  "The site shows a security check to this server. Run the official Quasarr Docker image to pass it.": "Ce site présente un contrôle de sécurité à ce serveur. Lancez l’image Docker officielle de Quasarr pour le passer.",
+  "Retrying download <y>{title}</y>": "Nouvelle tentative de téléchargement <y>{title}</y>",
+  "Native API request failed: {e} {format_exc}": "La requête à l'API native a échoué : {e} {format_exc}",
+  "Skipping release without a usable release reference": "Release ignorée : aucune référence de release exploitable"
 }
