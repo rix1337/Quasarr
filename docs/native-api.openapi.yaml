@@ -1,0 +1,1131 @@
+openapi: 3.1.0
+info:
+  title: Quasarr native API
+  version: 2.0.0
+  summary: Native JSON API for Quasarr releases and downloads.
+  description: |
+    Native Quasarr API at `/api/v2`. It runs next to the unchanged
+    Newznab- and SABnzbd-compatible API at `/api` and shares its search,
+    download and package logic. See `native-api.md` for behavior, the
+    download state machine and the migration guide.
+
+    Clients must ignore unknown fields and treat unknown enum values
+    (states, stages, warnings, interaction types, error codes) as
+    informational. Every response carries `X-Quasarr-Api-Version`.
+servers:
+  - url: http://quasarr.invalid:8080
+    description: Example Quasarr installation
+security:
+  - ApiKeyHeader: []
+tags:
+  - name: Discovery
+  - name: Releases
+  - name: Downloads
+
+paths:
+  /api/v2:
+    get:
+      tags: [Discovery]
+      operationId: getRoot
+      summary: API version, Quasarr version and capabilities
+      description: Also served at `/api/v2/`.
+      responses:
+        "200":
+          description: Versions and capabilities
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Root"
+              example:
+                name: Quasarr
+                api_version: 2.0.0
+                quasarr_version: 9.9.9
+                capabilities:
+                  search:
+                    parameters: [category, imdb_id, season, episode, absolute_episode, air_date, q, offset, limit]
+                    id_types: [imdb]
+                    recent_releases: true
+                    max_limit: 1000
+                  releases:
+                    stable_ids: true
+                    details: true
+                  downloads:
+                    create: true
+                    idempotent_create: true
+                    remove: true
+                    batch_remove: true
+                    retry: true
+                    batch_read: true
+                    conditional_requests: true
+                    states: [awaiting_interaction, queued, downloading, paused, extracting, completed, failed]
+                  interactions:
+                    types: [captcha]
+                    automatic_captcha_solving: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v2/health:
+    get:
+      tags: [Discovery]
+      operationId: getHealth
+      summary: Component health
+      responses:
+        "200":
+          description: Health report. Always 200; read `status`.
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: degraded
+                checks:
+                  jdownloader: {ok: true}
+                  sources: {ok: false, configured: 4, with_issues: [XX]}
+                  movie_search_metadata: {ok: true}
+                  tv_search_metadata: {ok: true}
+                  automatic_captcha_solving: {ok: true, active: false}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v2/categories:
+    get:
+      tags: [Discovery]
+      operationId: getCategories
+      summary: Search and download categories
+      responses:
+        "200":
+          description: Categories
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Categories"
+              example:
+                search:
+                  - id: 2000
+                    name: Movies
+                    base_id: 2000
+                    search: {imdb_id: true, phrase: false, recent: true, available: true}
+                  - id: 7000
+                    name: Books
+                    base_id: 7000
+                    search: {imdb_id: false, phrase: true, recent: true, available: true}
+                download: [docs, movies, music, tv]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v2/sources:
+    get:
+      tags: [Discovery]
+      operationId: getSources
+      summary: Configured sources and their search support
+      description: Source hostnames are never returned; sources appear as short keys.
+      responses:
+        "200":
+          description: Sources
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+              example:
+                items:
+                  - key: xx
+                    language: de
+                    categories: [2000, 5000]
+                    search: {imdb_id: true, phrase: false, absolute_episode: false, air_date: true}
+                    requires_login: false
+                    issue: null
+                  - key: yy
+                    language: en
+                    categories: [7000]
+                    search: {imdb_id: false, phrase: true, absolute_episode: false, air_date: false}
+                    requires_login: true
+                    issue: {operation: search, since: "2024-01-01T10:00:00.000000"}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v2/releases:
+    get:
+      tags: [Releases]
+      operationId: searchReleases
+      summary: Search releases
+      description: |
+        Without `imdb_id` and `q`, returns recent releases for the categories.
+        `imdb_id` is for movie and TV categories, `q` for book and audio
+        categories. Episode parameters require `imdb_id`.
+      parameters:
+        - name: category
+          in: query
+          required: true
+          description: Search category IDs; repeat the parameter or separate with commas.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: integer}
+          example: [5000]
+        - name: imdb_id
+          in: query
+          schema: {type: string, pattern: "^tt\\d{5,12}$"}
+          example: tt0000001
+        - name: q
+          in: query
+          description: Free-text phrase. Not combinable with `imdb_id`.
+          schema: {type: string}
+        - name: season
+          in: query
+          description: Requires `imdb_id`.
+          schema: {type: integer, minimum: 0}
+        - name: episode
+          in: query
+          description: Requires `imdb_id` and `season`.
+          schema: {type: integer, minimum: 0}
+        - name: absolute_episode
+          in: query
+          description: Requires `imdb_id`. Not combinable with `season`, `episode` or `air_date`.
+          schema: {type: integer, minimum: 1}
+        - name: air_date
+          in: query
+          description: Requires `imdb_id`. Not combinable with `season` or `episode`.
+          schema: {type: string, format: date}
+        - $ref: "#/components/parameters/Offset"
+        - name: limit
+          in: query
+          description: Values above 1000 are clamped to 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 100}
+      responses:
+        "200":
+          description: One page of releases
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseSearch"
+              example:
+                items:
+                  - id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+                    title: Synthetic.Show.S01E02.German.1080p.WEB.x264-GRP
+                    source: {key: xx, language: de}
+                    category: {id: 5000, name: TV}
+                    imdb_id: tt0000001
+                    size_bytes: 1073741824
+                    published_at: "2024-01-01T10:00:00Z"
+                    published_at_estimated: false
+                    download: {client: jdownloader, archive_password_known: true, interaction_known: false}
+                    warnings: []
+                offset: 0
+                limit: 100
+                has_more: false
+                complete: true
+                query: {categories: [5000], imdb_id: tt0000001, q: null, season: 1, episode: 2}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: "`search_unavailable`: Radarr or Sonarr is not connected in Quasarr."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: search_unavailable
+                  message: Searching category 2000 requires Radarr to be connected in Quasarr's settings
+                  details: {category: 2000}
+
+  /api/v2/releases/{release_id}:
+    get:
+      tags: [Releases]
+      operationId: getRelease
+      summary: Release details from its identifier
+      parameters:
+        - $ref: "#/components/parameters/ReleaseIdPath"
+      responses:
+        "200":
+          description: Release details
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [release]
+                properties:
+                  release:
+                    $ref: "#/components/schemas/ReleaseDetails"
+              example:
+                release:
+                  id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+                  title: Synthetic.Show.S01E02.German.1080p.WEB.x264-GRP
+                  source: {key: xx, language: de}
+                  imdb_id: tt0000001
+                  size_bytes: 1073741824
+                  download: {client: jdownloader, archive_password_known: true, interaction_known: false}
+                  warnings: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ReleaseNotFound"
+
+  /api/v2/downloads:
+    post:
+      tags: [Downloads]
+      operationId: createDownload
+      summary: Grab a release (idempotent)
+      description: |
+        Send a meaningful `User-Agent` (for example `Sonarr/4.0.0.0`). It
+        selects the default download category and is part of the download's
+        identity. Repeating the same grab returns the existing download with
+        `200` and `created: false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDownloadRequest"
+            example:
+              release_id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+              download_category: tv
+      responses:
+        "201":
+          description: New download created
+          headers:
+            Location:
+              $ref: "#/components/headers/DownloadLocation"
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateDownloadResponse"
+              examples:
+                queued:
+                  $ref: "#/components/examples/CreateDownloadCreated"
+                captcha:
+                  $ref: "#/components/examples/CreateDownloadCaptcha"
+        "200":
+          description: Download already existed
+          headers:
+            Location:
+              $ref: "#/components/headers/DownloadLocation"
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateDownloadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ReleaseNotFound"
+        "502":
+          $ref: "#/components/responses/DownloadNotStarted"
+        "503":
+          $ref: "#/components/responses/JDownloaderUnavailable"
+    get:
+      tags: [Downloads]
+      operationId: listDownloads
+      summary: List Quasarr downloads
+      parameters:
+        - name: ids
+          in: query
+          description: Only these download IDs (at most 200). Adds `missing_ids`.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 200
+            items: {$ref: "#/components/schemas/DownloadId"}
+        - name: state
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {$ref: "#/components/schemas/DownloadState"}
+        - name: category
+          in: query
+          description: Download category names.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+        - $ref: "#/components/parameters/Offset"
+        - name: limit
+          in: query
+          description: Values above 1000 are clamped to 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 500}
+        - name: If-None-Match
+          in: header
+          description: ETag from a previous identical request.
+          schema: {type: string}
+      responses:
+        "200":
+          description: Downloads
+          headers:
+            ETag:
+              description: Strong ETag of this response body.
+              schema: {type: string}
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadList"
+              examples:
+                batch:
+                  $ref: "#/components/examples/DownloadListWithIds"
+        "304":
+          description: Not modified; empty body.
+          headers:
+            ETag:
+              schema: {type: string}
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [Downloads]
+      operationId: removeDownloads
+      summary: Remove several downloads
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Download IDs (at most 200). Duplicates are processed once.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 200
+            items: {type: string}
+      responses:
+        "200":
+          description: Per-ID results in request order
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchRemoveResponse"
+              example:
+                results:
+                  - {id: Quasarr_tv_0123456789abcdef0123456789abcdef, removed: true, error: null}
+                  - id: Quasarr_movies_fedcba9876543210fedcba9876543210
+                    removed: false
+                    error: {code: download_not_found, message: Unknown download}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/JDownloaderUnavailable"
+
+  /api/v2/downloads/{id}:
+    parameters:
+      - $ref: "#/components/parameters/DownloadIdPath"
+    get:
+      tags: [Downloads]
+      operationId: getDownload
+      summary: One download
+      responses:
+        "200":
+          description: The download
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [download]
+                properties:
+                  download:
+                    $ref: "#/components/schemas/Download"
+              examples:
+                completed:
+                  $ref: "#/components/examples/GetDownloadCompleted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/DownloadNotFound"
+    delete:
+      tags: [Downloads]
+      operationId: removeDownload
+      summary: Remove one download
+      responses:
+        "204":
+          description: Removed; empty body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/DownloadNotFound"
+        "503":
+          $ref: "#/components/responses/JDownloaderUnavailable"
+
+  /api/v2/downloads/{id}/retry:
+    parameters:
+      - $ref: "#/components/parameters/DownloadIdPath"
+    post:
+      tags: [Downloads]
+      operationId: retryDownload
+      summary: Retry a failed native download
+      description: |
+        Removes the failed package and grabs the same release again with the
+        same category and client identity. The download ID stays the same.
+        Any request body is ignored.
+      responses:
+        "202":
+          description: Retry started
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [download]
+                properties:
+                  download:
+                    $ref: "#/components/schemas/Download"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: "`download_not_found`, or `release_not_found` when the stored release ID no longer opens."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`not_retryable`: not failed, or not created through the native API."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: not_retryable
+                  message: "Only failed downloads can be retried (state is 'downloading')"
+                  details: {state: downloading}
+        "502":
+          $ref: "#/components/responses/DownloadNotStarted"
+        "503":
+          $ref: "#/components/responses/JDownloaderUnavailable"
+
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: |
+        The Quasarr API key, shared with the legacy API. The server also
+        accepts `Authorization: Bearer <key>` and an `apikey` query
+        parameter; prefer the header.
+
+  headers:
+    ApiVersion:
+      description: Full native API version.
+      schema: {type: string, example: 2.0.0}
+    DownloadLocation:
+      description: Path of the download resource.
+      schema: {type: string, example: /api/v2/downloads/Quasarr_tv_0123456789abcdef0123456789abcdef}
+
+  parameters:
+    Offset:
+      name: offset
+      in: query
+      schema: {type: integer, minimum: 0, default: 0}
+    ReleaseIdPath:
+      name: release_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/ReleaseId"}
+    DownloadIdPath:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/DownloadId"}
+
+  responses:
+    BadRequest:
+      description: |
+        Invalid request. Codes: `invalid_parameter`, `invalid_body`,
+        `unknown_category`, `unsupported_search`, `too_many_ids`.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error:
+              code: invalid_parameter
+              message: "'imdb_id' must look like tt1234567"
+              details: {field: imdb_id}
+    Unauthorized:
+      description: "`unauthorized`: no API key."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: unauthorized, message: Missing API key}
+    Forbidden:
+      description: "`forbidden`: wrong API key."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: forbidden, message: Invalid API key}
+    ReleaseNotFound:
+      description: "`release_not_found`: invalid, tampered, foreign or expired release ID."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error:
+              code: release_not_found
+              message: Release identifier is invalid or expired
+              details: {release_id: r1.invalid}
+    DownloadNotFound:
+      description: "`download_not_found`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error:
+              code: download_not_found
+              message: Unknown download
+              details: {id: Quasarr_tv_0123456789abcdef0123456789abcdef}
+    DownloadNotStarted:
+      description: "`download_not_started`: Quasarr could not create a package."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    JDownloaderUnavailable:
+      description: "`jdownloader_unavailable`: JDownloader is not connected."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: jdownloader_unavailable, message: JDownloader is not connected to Quasarr}
+
+  examples:
+    QueuedDownload:
+      summary: A download whose links are in the link grabber
+      value: &queued_download
+        id: Quasarr_tv_0123456789abcdef0123456789abcdef
+        title: Synthetic.Show.S01E02.German.1080p.WEB.x264-GRP
+        category: tv
+        state: queued
+        stage: link_collection
+        progress: {total_bytes: null, downloaded_bytes: null, percent: null, eta_seconds: null}
+        interaction_required: false
+        interaction: null
+        can_continue_automatically: true
+        retryable: false
+        import_ready: false
+        output_path: null
+        archive: null
+        error: null
+        release_id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+        source: {key: xx}
+        created_at: "2024-01-01T10:05:00Z"
+    CaptchaDownload:
+      summary: A download waiting for a CAPTCHA
+      value: &captcha_download
+        id: Quasarr_tv_0123456789abcdef0123456789abcdef
+        title: Synthetic.Show.S01E02.German.1080p.WEB.x264-GRP
+        category: tv
+        state: awaiting_interaction
+        stage: link_decryption
+        progress: {total_bytes: 104857600, downloaded_bytes: null, percent: null, eta_seconds: null}
+        interaction_required: true
+        interaction:
+          type: captcha
+          url: http://quasarr.invalid:8080/captcha?package_id=Quasarr_tv_0123456789abcdef0123456789abcdef
+          automatic_solving: unavailable
+          link_protections: [filecrypt]
+          mirrors: [hoster-a, hoster-b]
+        can_continue_automatically: false
+        retryable: false
+        import_ready: false
+        output_path: null
+        archive: null
+        error: null
+        release_id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+        source: {key: xx}
+        created_at: "2024-01-01T10:05:00Z"
+    CompletedDownload:
+      summary: A completed download ready for import
+      value: &completed_download
+        id: Quasarr_tv_0123456789abcdef0123456789abcdef
+        title: Synthetic.Show.S01E02.German.1080p.WEB.x264-GRP
+        category: tv
+        state: completed
+        stage: done
+        progress: {total_bytes: 1000, downloaded_bytes: 1000, percent: 100.0, eta_seconds: null}
+        interaction_required: false
+        interaction: null
+        can_continue_automatically: false
+        retryable: false
+        import_ready: true
+        output_path: /downloads/Synthetic.Show
+        archive: {is_archive: false, extracted: false}
+        error: null
+        release_id: r1.Zm9vYmFyLXN5bnRoZXRpYy1yZWxlYXNlLWlk
+        source: {key: xx}
+        created_at: "2024-01-01T10:05:00Z"
+    CreateDownloadCreated:
+      summary: New download, links usable
+      value:
+        created: true
+        download: *queued_download
+    CreateDownloadCaptcha:
+      summary: New download that needs a CAPTCHA
+      value:
+        created: true
+        download: *captcha_download
+    DownloadListWithIds:
+      summary: Batch read with one missing ID
+      value:
+        items:
+          - *captcha_download
+        total: 1
+        offset: 0
+        limit: 500
+        missing_ids: [Quasarr_tv_fedcba9876543210fedcba9876543210]
+    GetDownloadCompleted:
+      summary: One completed download
+      value:
+        download: *completed_download
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable code. New codes can appear.
+          examples:
+            - invalid_parameter
+            - invalid_body
+            - unknown_category
+            - unsupported_search
+            - too_many_ids
+            - invalid_request
+            - unauthorized
+            - forbidden
+            - not_found
+            - release_not_found
+            - download_not_found
+            - method_not_allowed
+            - not_retryable
+            - internal_error
+            - download_not_started
+            - search_unavailable
+            - jdownloader_unavailable
+        message: {type: string}
+        details:
+          type: object
+          additionalProperties: true
+
+    Root:
+      type: object
+      required: [name, api_version, quasarr_version, capabilities]
+      properties:
+        name: {type: string, const: Quasarr}
+        api_version: {type: string}
+        quasarr_version: {type: string}
+        capabilities: {$ref: "#/components/schemas/Capabilities"}
+    Capabilities:
+      type: object
+      properties:
+        search:
+          type: object
+          properties:
+            parameters: {type: array, items: {type: string}}
+            id_types: {type: array, items: {type: string}}
+            recent_releases: {type: boolean}
+            max_limit: {type: integer}
+        releases:
+          type: object
+          properties:
+            stable_ids: {type: boolean}
+            details: {type: boolean}
+        downloads:
+          type: object
+          properties:
+            create: {type: boolean}
+            idempotent_create: {type: boolean}
+            remove: {type: boolean}
+            batch_remove: {type: boolean}
+            retry: {type: boolean}
+            batch_read: {type: boolean}
+            conditional_requests: {type: boolean}
+            states: {type: array, items: {type: string}}
+        interactions:
+          type: object
+          properties:
+            types: {type: array, items: {type: string}}
+            automatic_captcha_solving:
+              type: boolean
+              description: True while the automatic solver is active and reported in the last 300 seconds.
+
+    Check:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+    Health:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+        checks:
+          type: object
+          properties:
+            jdownloader: {$ref: "#/components/schemas/Check"}
+            sources:
+              allOf:
+                - $ref: "#/components/schemas/Check"
+                - type: object
+                  properties:
+                    configured: {type: integer}
+                    with_issues:
+                      type: array
+                      description: Uppercase source keys with an active issue.
+                      items: {type: string}
+            movie_search_metadata: {$ref: "#/components/schemas/Check"}
+            tv_search_metadata: {$ref: "#/components/schemas/Check"}
+            automatic_captcha_solving:
+              allOf:
+                - $ref: "#/components/schemas/Check"
+                - type: object
+                  properties:
+                    active: {type: boolean}
+
+    SearchCategory:
+      type: object
+      required: [id, name, base_id, search]
+      properties:
+        id: {type: integer}
+        name: {type: [string, "null"]}
+        base_id: {type: integer}
+        search:
+          type: object
+          properties:
+            imdb_id: {type: boolean}
+            phrase: {type: boolean}
+            recent: {type: boolean}
+            available:
+              type: boolean
+              description: False for movie/TV when Radarr/Sonarr is not connected in Quasarr.
+    Categories:
+      type: object
+      required: [search, download]
+      properties:
+        search:
+          type: array
+          items: {$ref: "#/components/schemas/SearchCategory"}
+        download:
+          type: array
+          items: {type: string}
+
+    Source:
+      type: object
+      required: [key, categories, search, requires_login, issue]
+      properties:
+        key: {type: string, description: Lowercase source key.}
+        language: {type: [string, "null"]}
+        categories: {type: array, items: {type: integer}}
+        search:
+          type: object
+          properties:
+            imdb_id: {type: boolean}
+            phrase: {type: boolean}
+            absolute_episode: {type: boolean}
+            air_date: {type: boolean}
+        requires_login: {type: boolean}
+        issue:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                operation: {type: [string, "null"]}
+                since:
+                  type: [string, "null"]
+                  description: ISO 8601 in the Quasarr host's local time, without timezone.
+    SourceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Source"}
+
+    ReleaseId:
+      type: string
+      pattern: "^r1\\."
+      description: Opaque, stable, tamper-proof release identifier tied to this installation.
+    ReleaseSource:
+      type: object
+      properties:
+        key: {type: [string, "null"]}
+        language: {type: [string, "null"]}
+    ReleaseDownloadHints:
+      type: object
+      properties:
+        client: {type: string, const: jdownloader}
+        archive_password_known: {type: boolean}
+        interaction_known:
+          type: boolean
+          description: Always false at search time; CAPTCHA needs become known after the grab.
+    ReleaseWarning:
+      type: string
+      description: New warnings can appear.
+      examples: [size_unknown, published_at_estimated]
+    ReleaseDetails:
+      type: object
+      required: [id, title, source, imdb_id, size_bytes, download, warnings]
+      properties:
+        id: {$ref: "#/components/schemas/ReleaseId"}
+        title: {type: string}
+        source: {$ref: "#/components/schemas/ReleaseSource"}
+        imdb_id: {type: [string, "null"]}
+        size_bytes: {type: [integer, "null"]}
+        download: {$ref: "#/components/schemas/ReleaseDownloadHints"}
+        warnings:
+          type: array
+          items: {$ref: "#/components/schemas/ReleaseWarning"}
+    Release:
+      allOf:
+        - $ref: "#/components/schemas/ReleaseDetails"
+        - type: object
+          required: [category, published_at, published_at_estimated]
+          properties:
+            category:
+              type: object
+              properties:
+                id: {type: integer}
+                name: {type: [string, "null"]}
+            published_at: {type: [string, "null"], format: date-time}
+            published_at_estimated: {type: boolean}
+    ReleaseSearch:
+      type: object
+      required: [items, offset, limit, has_more, complete, query]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Release"}
+        offset: {type: integer}
+        limit: {type: integer}
+        has_more: {type: boolean}
+        complete:
+          type: boolean
+          description: False when the search hit the fan-out deadline; results may be partial.
+        query:
+          type: object
+          properties:
+            categories: {type: array, items: {type: integer}}
+            imdb_id: {type: [string, "null"]}
+            q: {type: [string, "null"]}
+            season:
+              type: [integer, "null"]
+              description: For `air_date` searches, the year.
+            episode:
+              type: [integer, string, "null"]
+              description: For `air_date` searches, "MM/DD"; for `absolute_episode`, the absolute number.
+
+    DownloadId:
+      type: string
+      pattern: "^Quasarr_[a-z]+_[a-f0-9]{32}$"
+    DownloadState:
+      type: string
+      description: New states can appear; treat unknown states as in progress and not importable.
+      enum: [awaiting_interaction, queued, downloading, paused, extracting, completed, failed]
+    DownloadStage:
+      type: string
+      description: New stages can appear.
+      examples: [link_decryption, link_resolution, link_collection, downloading, extraction, done]
+    Progress:
+      type: object
+      properties:
+        total_bytes: {type: [integer, "null"]}
+        downloaded_bytes: {type: [integer, "null"]}
+        percent: {type: [number, "null"]}
+        eta_seconds: {type: [integer, "null"]}
+    Interaction:
+      type: object
+      required: [type, url, automatic_solving, link_protections, mirrors]
+      properties:
+        type: {type: string, examples: [captcha]}
+        url: {type: string, description: Page where a person solves the CAPTCHA.}
+        automatic_solving:
+          type: string
+          enum: [active, unavailable, exhausted]
+        link_protections: {type: array, items: {type: string}}
+        mirrors: {type: array, items: {type: string}}
+    DownloadError:
+      type: object
+      required: [code]
+      properties:
+        code: {type: string, examples: [link_resolution_failed, download_failed]}
+        message: {type: [string, "null"]}
+    Download:
+      type: object
+      required:
+        - id
+        - title
+        - category
+        - state
+        - stage
+        - progress
+        - interaction_required
+        - interaction
+        - can_continue_automatically
+        - retryable
+        - import_ready
+        - output_path
+        - archive
+        - error
+        - release_id
+        - source
+        - created_at
+      properties:
+        id: {$ref: "#/components/schemas/DownloadId"}
+        title: {type: string}
+        category: {type: [string, "null"]}
+        state: {$ref: "#/components/schemas/DownloadState"}
+        stage: {$ref: "#/components/schemas/DownloadStage"}
+        progress: {$ref: "#/components/schemas/Progress"}
+        interaction_required: {type: boolean}
+        interaction:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Interaction"
+        can_continue_automatically: {type: boolean}
+        retryable: {type: boolean}
+        import_ready: {type: boolean}
+        output_path: {type: [string, "null"]}
+        archive:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                is_archive: {type: boolean}
+                extracted: {type: boolean}
+        error:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/DownloadError"
+        release_id:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/ReleaseId"
+        source:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                key: {type: string}
+        created_at: {type: [string, "null"], format: date-time}
+    DownloadList:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Download"}
+        total: {type: integer}
+        offset: {type: integer}
+        limit: {type: integer}
+        jdownloader_connected:
+          type: boolean
+          description: False when JDownloader could not be read; items then show the last known state.
+        missing_ids:
+          type: array
+          description: Present only when `ids` was sent.
+          items: {type: string}
+    CreateDownloadRequest:
+      type: object
+      required: [release_id]
+      properties:
+        release_id: {$ref: "#/components/schemas/ReleaseId"}
+        download_category:
+          type: string
+          description: Download category name. Default derives from the User-Agent.
+    CreateDownloadResponse:
+      type: object
+      required: [download, created]
+      properties:
+        download: {$ref: "#/components/schemas/Download"}
+        created: {type: boolean}
+    BatchRemoveResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, removed, error]
+            properties:
+              id: {type: string}
+              removed: {type: boolean}
+              error:
+                oneOf:
+                  - type: "null"
+                  - $ref: "#/components/schemas/ErrorDetail"
