@@ -73,13 +73,14 @@ class Source(AbstractDownloadSource):
             )
             r.raise_for_status()
             soup = BeautifulSoup(r.text, "html.parser")
+            # Hoster iframes may be absolute or relative to the release page.
             frames = [
-                iframe.get("src")
+                urljoin(url, iframe.get("src"))
                 for iframe in soup.find_all("iframe")
                 if iframe.get("src")
             ]
 
-            frame_urls = [src for src in frames if f"https://{by}" in src]
+            frame_urls = [src for src in frames if f"https://{by}/" in src]
             if not frame_urls:
                 debug(
                     translate(
