@@ -24,7 +24,10 @@ class PackageDeleteTests(unittest.TestCase):
         shared_state = self._shared_state()
 
         with (
-            patch("quasarr.downloads.packages.JDPackageCache") as cache_cls,
+            patch(
+                "quasarr.downloads.packages.JDPackageCache",
+                return_value=MagicMock(stale=False),
+            ) as cache_cls,
             patch(
                 "quasarr.downloads.packages.get_packages",
                 return_value={"queue": [], "history": []},
@@ -36,10 +39,57 @@ class PackageDeleteTests(unittest.TestCase):
             )
 
         self.assertFalse(deleted)
-        cache_cls.assert_called_once_with(shared_state.get_device.return_value)
+        cache_cls.assert_called_once_with(
+            shared_state.get_device.return_value, last_known=False
+        )
         get_packages.assert_called_once_with(
             shared_state, _cache=cache_cls.return_value, auto_start=False
         )
+
+    def test_given_device_is_used_instead_of_waiting_for_a_reconnect(self):
+        shared_state = self._shared_state()
+        device = MagicMock()
+
+        with (
+            patch(
+                "quasarr.downloads.packages.JDPackageCache",
+                return_value=MagicMock(stale=False),
+            ) as cache_cls,
+            patch(
+                "quasarr.downloads.packages.get_packages",
+                return_value={"queue": [], "history": []},
+            ),
+        ):
+            delete_package(
+                shared_state,
+                "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
+                device=device,
+            )
+
+        cache_cls.assert_called_once_with(device, last_known=True)
+        shared_state.get_device.assert_not_called()
+
+    def test_unreadable_jdownloader_fails_a_native_delete(self):
+        shared_state = self._shared_state()
+
+        with (
+            patch(
+                "quasarr.downloads.packages.JDPackageCache",
+                return_value=MagicMock(stale=True),
+            ),
+            patch(
+                "quasarr.downloads.packages.get_packages",
+                return_value={"queue": [], "history": []},
+            ),
+        ):
+            deleted = delete_package(
+                shared_state,
+                "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
+                missing_ok=True,
+                device=MagicMock(),
+            )
+
+        self.assertFalse(deleted)
 
     def test_missing_package_delete_can_be_idempotent_for_arr_clients(self):
         shared_state = self._shared_state()

@@ -629,3 +629,105 @@ class SearchCache:
 
 
 search_cache = SearchCache()
+
+
+def _get_release_dedupe_key(release):
+    details = release.get("details", {}) if isinstance(release, dict) else {}
+
+    link = str(details.get("link", "") or "").strip()
+    if not link:
+        return None
+    return ("link", link)
+
+
+def _dedupe_releases(releases):
+    deduped = []
+    seen = set()
+    removed = 0
+
+    for release in releases:
+        key = _get_release_dedupe_key(release)
+        if key is None:
+            # Be conservative: keep entries without stable identity.
+            deduped.append(release)
+            continue
+        if key in seen:
+            removed += 1
+            continue
+        seen.add(key)
+        deduped.append(release)
+
+    return deduped, removed
+
+
+def search_categories(requested_categories, offset, limit, search_runner):
+    """Run one search across one or more search categories.
+
+    search_runner(category_id, offset, limit) searches a single category.
+    Categories sharing a cache family run in sequence from the lowest ID so
+    the least restrictive one populates the cache; families run in parallel.
+    Both the Newznab-compatible API and the native API search through here.
+    """
+    from quasarr.providers.utils import (
+        format_search_cache_family_groups,
+        get_search_cache_family_groups,
+        order_search_categories_for_execution,
+    )
+
+    search_categories = order_search_categories_for_execution(requested_categories)
+    cache_family_groups = get_search_cache_family_groups(requested_categories)
+
+    if not search_categories:
+        return []
+    if len(search_categories) == 1:
+        return search_runner(search_categories[0], offset, limit)
+
+    debug(
+        translate(
+            "Executing multi-category search request <g>{requested_cat}</g> as categories <g>{value}</g> with cache groups <g>{format_search_cache_family_groups}</g>",
+            requested_cat=",".join(str(cat) for cat in requested_categories),
+            value=",".join((str(cat) for cat in search_categories)),
+            format_search_cache_family_groups=format_search_cache_family_groups(
+                cache_family_groups
+            ),
+        )
+    )
+
+    # Run each cache-sharing family in sequence to ensure
+    # lower/less-restrictive categories populate cache first.
+    # Different families can run independently.
+    fetch_limit = max(offset + limit, 1000)
+
+    def run_cache_group(group_categories):
+        group_results = []
+        for category_id in group_categories:
+            group_results.extend(search_runner(category_id, 0, fetch_limit))
+        return group_results
+
+    combined_results = []
+    if len(cache_family_groups) == 1:
+        combined_results = run_cache_group(search_categories)
+    else:
+        group_results = {}
+        with ThreadPoolExecutor(max_workers=len(cache_family_groups)) as executor:
+            futures = {
+                executor.submit(run_cache_group, group_categories): owner
+                for owner, group_categories in cache_family_groups
+            }
+            for future in as_completed(futures):
+                owner = futures[future]
+                group_results[owner] = future.result()
+
+        for owner, _ in cache_family_groups:
+            combined_results.extend(group_results.get(owner, []))
+
+    deduped_results, removed_duplicates = _dedupe_releases(combined_results)
+    if removed_duplicates > 0:
+        debug(
+            translate(
+                "Removed duplicate releases from multi-category response: <r>{removed_duplicates}</r> duplicate entries filtered",
+                removed_duplicates=removed_duplicates,
+            )
+        )
+
+    return deduped_results[offset : offset + limit]
