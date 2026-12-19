@@ -7,11 +7,19 @@ import threading
 from quasarr.constants import ARCHIVE_EXTENSIONS
 from quasarr.i18n import translate
 from quasarr.providers.log import trace
+from quasarr.providers.myjd_api import (
+    MYJDException,
+    RequestTimeoutException,
+    TokenExpiredException,
+)
 
-# The JDownloader lists last read successfully. While JDownloader is
-# disconnected or a query fails, queue requests are answered from these, so
-# Sonarr and Radarr see their downloads unchanged instead of a failed or empty
-# queue (both count a failed queue request against the download client).
+_JD_ERRORS = (TokenExpiredException, RequestTimeoutException, MYJDException)
+
+# The JDownloader lists last read successfully. With last_known=True (the
+# native API), a disconnected JDownloader or a failed query is answered from
+# these, so Sonarr and Radarr see their downloads unchanged instead of a
+# failed or empty queue (both count a failed queue request against the
+# download client). The legacy API keeps its original behavior.
 _last_known_lock = threading.Lock()
 _last_known = {}
 
@@ -38,18 +46,28 @@ class JDPackageCache:
     This reduces redundant API calls within a single operation where the same
     data (e.g., linkgrabber_links) is needed multiple times.
 
-    The one exception is the last known state: when JDownloader cannot be
-    read, a list falls back to what was last read successfully and the cache
-    is marked ``stale``. Callers must not remove or start anything based on
+    The one exception is the last known state, used only with
+    ``last_known=True``: when JDownloader cannot be read, a list falls back to
+    what was last read successfully and the cache is marked ``stale``. Callers must not remove or start anything based on
     stale data; it only keeps queues from looking empty during an outage.
     """
 
-    def __init__(self, device):
+    def _fallback(self, name, e):
+        """Value for a failed JDownloader query."""
+        if not self._last_known:
+            if not isinstance(e, _JD_ERRORS):
+                raise e
+            return []
+        self.stale = True
+        return _recall(name)
+
+    def __init__(self, device, last_known=False):
         trace(translate("Initializing new cache instance"))
         self._device = device
+        self._last_known = last_known
         # True when any list came from the last known state instead of
         # JDownloader. Changes to JDownloader must then be skipped.
-        self.stale = device is None
+        self.stale = last_known and device is None
         self._linkgrabber_packages = None
         self._linkgrabber_links = None
         self._downloader_packages = None
@@ -86,8 +104,7 @@ class JDPackageCache:
                 )
             except Exception as e:
                 trace(translate("Failed to fetch linkgrabber_packages: {e}", e=e))
-                self.stale = True
-                self._linkgrabber_packages = _recall("linkgrabber_packages")
+                self._linkgrabber_packages = self._fallback("linkgrabber_packages", e)
         else:
             self._cache_hits += 1
             trace(
@@ -114,8 +131,7 @@ class JDPackageCache:
                 )
             except Exception as e:
                 trace(translate("Failed to fetch linkgrabber_links: {e}", e=e))
-                self.stale = True
-                self._linkgrabber_links = _recall("linkgrabber_links")
+                self._linkgrabber_links = self._fallback("linkgrabber_links", e)
         else:
             self._cache_hits += 1
             trace(
@@ -142,8 +158,7 @@ class JDPackageCache:
                 )
             except Exception as e:
                 trace(translate("Failed to fetch downloader_packages: {e}", e=e))
-                self.stale = True
-                self._downloader_packages = _recall("downloader_packages")
+                self._downloader_packages = self._fallback("downloader_packages", e)
         else:
             self._cache_hits += 1
             trace(
@@ -170,8 +185,7 @@ class JDPackageCache:
                 )
             except Exception as e:
                 trace(translate("Failed to fetch downloader_links: {e}", e=e))
-                self.stale = True
-                self._downloader_links = _recall("downloader_links")
+                self._downloader_links = self._fallback("downloader_links", e)
         else:
             self._cache_hits += 1
             trace(
@@ -192,7 +206,7 @@ class JDPackageCache:
                 trace(f"is_collecting = {self._is_collecting}")
             except Exception as e:
                 trace(translate("Failed to check is_collecting: {e}", e=e))
-                self.stale = True
+                self._fallback("is_collecting", e)
                 self._is_collecting = False
         else:
             self._cache_hits += 1

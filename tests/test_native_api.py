@@ -276,6 +276,41 @@ class AuthTests(unittest.TestCase):
         self.app(environ, lambda s, h, e=None: captured.update(h=dict(h)))
         self.assertIn("text/html", captured["h"]["Content-Type"])
 
+    def test_api_key_in_the_url_is_refused_on_v2(self):
+        status, _, body = call(
+            self.app, "GET", "/api/v2/health", "apikey=synthetic-key"
+        )
+        self.assertEqual(401, status)
+        self.assertEqual("api_key_in_query", body["error"]["code"])
+
+    def test_wrong_method_on_a_known_path_is_405(self):
+        status, _, body = call(
+            self.app,
+            "PUT",
+            f"/api/v2/downloads/{PACKAGE_ID}",
+            headers={"X-Api-Key": "synthetic-key"},
+        )
+        self.assertEqual(405, status)
+        self.assertEqual(["DELETE", "GET"], body["error"]["details"]["allowed"])
+
+    def test_legacy_api_also_answers_under_v1(self):
+        callbacks = {(r.method, r.rule): r.callback for r in self.app.routes}
+        for method, legacy, aliases in (
+            ("GET", "/api", ("/api/v1", "/api/v1/api")),
+            ("POST", "/api", ("/api/v1", "/api/v1/api")),
+            ("GET", "/download/", ("/api/v1/download/",)),
+        ):
+            for alias in aliases:
+                self.assertIs(
+                    callbacks[(method, legacy)], callbacks[(method, alias)], alias
+                )
+        environ = {}
+        setup_testing_defaults(environ)
+        environ.update({"PATH_INFO": "/api/v1", "QUERY_STRING": "t=caps"})
+        captured = {}
+        self.app(environ, lambda s, h, e=None: captured.update(status=s))
+        self.assertTrue(captured["status"].startswith("401"))
+
 
 class DiscoveryTests(NativeTestCase):
     def test_root_reports_versions_and_capabilities(self):
@@ -301,6 +336,43 @@ class DiscoveryTests(NativeTestCase):
         self.assertEqual(200, status)
         self.assertEqual("unavailable", body["status"])
         self.assertFalse(body["checks"]["jdownloader"]["ok"])
+
+    def test_health_is_ok_while_some_sources_have_issues(self):
+        self.state.values["device"] = True
+        sources = {"aa": mock.Mock(), "bb": mock.Mock()}
+        issue = {"operation": "search", "timestamp": "2024-01-01T10:00:00"}
+        with (
+            mock.patch(
+                "quasarr.api.native.get_all_hostname_issues",
+                return_value={"aa": issue},
+            ),
+            mock.patch("quasarr.api.native.get_sources", return_value=sources),
+        ):
+            _, _, body = call(self.app, "GET", "/api/v2/health")
+            self.assertEqual("ok", body["status"])
+            self.assertEqual(["aa"], body["checks"]["sources"]["with_issues"])
+            with mock.patch(
+                "quasarr.api.native.get_all_hostname_issues",
+                return_value={"aa": issue, "BB": issue},
+            ):
+                _, _, body = call(self.app, "GET", "/api/v2/health")
+            self.assertEqual("degraded", body["status"])
+            self.assertEqual(["aa", "bb"], body["checks"]["sources"]["with_issues"])
+
+    def test_source_issue_time_is_utc(self):
+        source = mock.Mock(supported_categories={2000}, language="de")
+        with (
+            mock.patch(
+                "quasarr.api.native.get_all_hostname_issues",
+                return_value={
+                    "aa": {"operation": "search", "timestamp": "2024-01-01T10:00:00"}
+                },
+            ),
+            mock.patch("quasarr.api.native.get_sources", return_value={"aa": source}),
+        ):
+            _, _, body = call(self.app, "GET", "/api/v2/sources")
+        since = body["items"][0]["issue"]["since"]
+        self.assertRegex(since, r"^2024-01-01T\d\d:00:00Z$")
 
 
 class SearchTests(NativeTestCase):
@@ -567,7 +639,7 @@ class DownloadEndpointTests(NativeTestCase):
         self.records = []
         patcher = mock.patch(
             "quasarr.api.native.downloads.collect_packages",
-            side_effect=lambda _state: {"packages": list(self.records)},
+            side_effect=lambda _state, **_kwargs: {"packages": list(self.records)},
         )
         self.collect = patcher.start()
         self.addCleanup(patcher.stop)
@@ -706,7 +778,10 @@ class DownloadEndpointTests(NativeTestCase):
         self.records = [jd_record("downloader")]
         with mock.patch(
             "quasarr.api.native.downloads.collect_packages",
-            side_effect=lambda _state: {"packages": list(self.records), "stale": True},
+            side_effect=lambda _state, **_kwargs: {
+                "packages": list(self.records),
+                "stale": True,
+            },
         ):
             status, _, body = call(self.app, "GET", "/api/v2/downloads")
         self.assertEqual(200, status)
@@ -739,6 +814,37 @@ class DownloadEndpointTests(NativeTestCase):
         self.assertEqual([f"Quasarr_tv_{'c' * 32}"], body["missing_ids"])
         status, _, body = call(self.app, "GET", "/api/v2/downloads", "state=bogus")
         self.assertEqual(400, status)
+
+    def test_conditional_requests_accept_weak_and_listed_tags(self):
+        self.records = [protected_record()]
+        _, headers, _ = call(self.app, "GET", "/api/v2/downloads")
+        etag = headers["etag"]
+        for value in (f'"other", W/{etag}', "*"):
+            status, headers, _ = call(
+                self.app, "GET", "/api/v2/downloads", headers={"If-None-Match": value}
+            )
+            self.assertEqual(304, status, value)
+            self.assertEqual("no-store", headers["cache-control"])
+            self.assertEqual("2.0.0", headers["x-quasarr-api-version"])
+
+    def test_paging_values_out_of_range_are_clamped(self):
+        _, _, body = call(self.app, "GET", "/api/v2/downloads", "limit=0&offset=-3")
+        self.assertEqual((1, 0), (body["limit"], body["offset"]))
+        _, _, body = call(self.app, "GET", "/api/v2/downloads", "limit=99999")
+        self.assertEqual(1000, body["limit"])
+        status, _, _ = call(self.app, "GET", "/api/v2/downloads", "limit=x")
+        self.assertEqual(400, status)
+
+    def test_origins_of_vanished_downloads_are_pruned(self):
+        from quasarr.api.native import downloads
+
+        db = self.state.get_db("native_downloads")
+        db.update_store(PACKAGE_ID, json.dumps({"created_at": "2000-01-01T00:00:00Z"}))
+        db.update_store(OTHER_ID, json.dumps({"created_at": downloads._now_iso()}))
+        with mock.patch.dict(downloads._last_prune, {"at": -1e9}):
+            call(self.app, "GET", "/api/v2/downloads")
+        self.assertIsNone(db.retrieve(PACKAGE_ID))
+        self.assertIsNotNone(db.retrieve(OTHER_ID))
 
     def test_snapshot_is_shared_between_close_requests(self):
         call(self.app, "GET", "/api/v2/downloads")
@@ -775,7 +881,7 @@ class DownloadEndpointTests(NativeTestCase):
                 "/api/v2/downloads",
                 f"ids={PACKAGE_ID},{OTHER_ID},bogus",
             )
-        self.assertEqual(200, status)
+        self.assertEqual(207, status)
         self.assertEqual(
             [True, False, False], [result["removed"] for result in body["results"]]
         )
@@ -806,6 +912,45 @@ class DownloadEndpointTests(NativeTestCase):
         delete.assert_called_once()
         download.assert_called_once()
         self.assertEqual(package_id, body["download"]["id"])
+
+    def test_failed_retry_keeps_the_download_failed_and_retryable(self):
+        (status, _, body), _ = self.grab()
+        package_id = body["download"]["id"]
+        self.records = [
+            jd_record(
+                "downloader",
+                package_id=package_id,
+                location="history",
+                error="Archive broken",
+            )
+        ]
+
+        def delete_package(*args, **kwargs):
+            self.records = []
+            return True
+
+        with (
+            mock.patch("quasarr.api.native.delete_package", side_effect=delete_package),
+            mock.patch("quasarr.api.native.download", return_value={}),
+        ):
+            status, _, body = call(
+                self.app, "POST", f"/api/v2/downloads/{package_id}/retry", body={}
+            )
+        self.assertEqual((502, "download_not_started"), (status, body["error"]["code"]))
+        stored = json.loads(
+            json.loads(self.state.get_db("failed").retrieve(package_id))
+        )
+        self.assertEqual("Archive broken", stored["error"])
+        self.records = [
+            {
+                "type": "failed",
+                "comment": package_id,
+                "details": {"name": stored["title"]},
+                "error": stored["error"],
+            }
+        ]
+        _, _, body = call(self.app, "GET", f"/api/v2/downloads/{package_id}")
+        self.assertTrue(body["download"]["retryable"])
 
     def test_retry_is_refused_unless_failed_with_known_release(self):
         (status, _, body), _ = self.grab()

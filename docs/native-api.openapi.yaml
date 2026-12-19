@@ -5,9 +5,14 @@ info:
   summary: Native JSON API for Quasarr releases and downloads.
   description: |
     Native Quasarr API at `/api/v2`. It runs next to the unchanged
-    Newznab- and SABnzbd-compatible API at `/api` and shares its search,
+    Newznab- and SABnzbd-compatible API at `/api` (also served at
+    `/api/v1`, `/api/v1/api` and `/api/v1/download/`) and shares its search,
     download and package logic. See `native-api.md` for behavior, the
     download state machine and the migration guide.
+
+    A known path called with an unsupported method answers
+    `405 method_not_allowed` with `details.allowed`; unknown paths answer
+    `404 not_found`.
 
     Clients must ignore unknown fields and treat unknown enum values
     (states, stages, warnings, interaction types, error codes) as
@@ -85,10 +90,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/Health"
               example:
-                status: degraded
+                status: ok
                 checks:
                   jdownloader: {ok: true}
-                  sources: {ok: false, configured: 4, with_issues: [XX]}
+                  sources: {ok: true, configured: 4, with_issues: [xx]}
                   movie_search_metadata: {ok: true}
                   tv_search_metadata: {ok: true}
                   automatic_captcha_solving: {ok: true, active: false}
@@ -157,7 +162,7 @@ paths:
                     categories: [7000]
                     search: {imdb_id: false, phrase: true, absolute_episode: false, air_date: false}
                     requires_login: true
-                    issue: {operation: search, since: "2024-01-01T10:00:00.000000"}
+                    issue: {operation: search, since: "2024-01-01T09:00:00Z"}
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -210,8 +215,8 @@ paths:
         - $ref: "#/components/parameters/Offset"
         - name: limit
           in: query
-          description: Values above 1000 are clamped to 1000.
-          schema: {type: integer, minimum: 1, maximum: 1000, default: 100}
+          description: Values outside 1–1000 are clamped into that range.
+          schema: {type: integer, default: 100}
       responses:
         "200":
           description: One page of releases
@@ -238,7 +243,7 @@ paths:
                 limit: 100
                 has_more: false
                 complete: true
-                query: {categories: [5000], imdb_id: tt0000001, q: null, season: 1, episode: 2}
+                query: {categories: [5000], imdb_id: tt0000001, q: null, season: 1, episode: 2, absolute_episode: null, air_date: null}
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -385,11 +390,11 @@ paths:
         - $ref: "#/components/parameters/Offset"
         - name: limit
           in: query
-          description: Values above 1000 are clamped to 1000.
-          schema: {type: integer, minimum: 1, maximum: 1000, default: 500}
+          description: Values outside 1–1000 are clamped into that range.
+          schema: {type: integer, default: 500}
         - name: If-None-Match
           in: header
-          description: ETag from a previous identical request.
+          description: ETag from a previous identical request. Lists, weak tags and `*` are accepted.
           schema: {type: string}
       responses:
         "200":
@@ -437,8 +442,17 @@ paths:
             maxItems: 200
             items: {type: string}
       responses:
+        "207":
+          description: Same body as 200; at least one ID was not removed.
+          headers:
+            X-Quasarr-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchRemoveResponse"
         "200":
-          description: Per-ID results in request order
+          description: Per-ID results in request order; every ID was removed
           headers:
             X-Quasarr-Api-Version:
               $ref: "#/components/headers/ApiVersion"
@@ -565,9 +579,9 @@ components:
       in: header
       name: X-Api-Key
       description: |
-        The Quasarr API key, shared with the legacy API. The server also
-        accepts `Authorization: Bearer <key>` and an `apikey` query
-        parameter; prefer the header.
+        The Quasarr API key, shared with the legacy API.
+        `Authorization: Bearer <key>` works too. An `apikey` query or form
+        parameter is refused with `401 api_key_in_query`.
 
   headers:
     ApiVersion:
@@ -581,7 +595,8 @@ components:
     Offset:
       name: offset
       in: query
-      schema: {type: integer, minimum: 0, default: 0}
+      description: Negative values are treated as 0.
+      schema: {type: integer, default: 0}
     ReleaseIdPath:
       name: release_id
       in: path
@@ -607,7 +622,7 @@ components:
               message: "'imdb_id' must look like tt1234567"
               details: {field: imdb_id}
     Unauthorized:
-      description: "`unauthorized`: no API key."
+      description: "`unauthorized`: no API key. `api_key_in_query`: the key was sent in the URL."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -765,6 +780,7 @@ components:
             - too_many_ids
             - invalid_request
             - unauthorized
+            - api_key_in_query
             - forbidden
             - not_found
             - release_not_found
@@ -846,7 +862,7 @@ components:
                     configured: {type: integer}
                     with_issues:
                       type: array
-                      description: Uppercase source keys with an active issue.
+                      description: Lowercase source keys with an active issue. `ok` is false only when every configured source has one.
                       items: {type: string}
             movie_search_metadata: {$ref: "#/components/schemas/Check"}
             tv_search_metadata: {$ref: "#/components/schemas/Check"}
@@ -907,7 +923,7 @@ components:
                 operation: {type: [string, "null"]}
                 since:
                   type: [string, "null"]
-                  description: ISO 8601 in the Quasarr host's local time, without timezone.
+                  description: ISO 8601 in UTC.
     SourceList:
       type: object
       required: [items]
@@ -984,10 +1000,12 @@ components:
             q: {type: [string, "null"]}
             season:
               type: [integer, "null"]
-              description: For `air_date` searches, the year.
+              description: Null for `air_date` searches.
             episode:
-              type: [integer, string, "null"]
-              description: For `air_date` searches, "MM/DD"; for `absolute_episode`, the absolute number.
+              type: [integer, "null"]
+              description: Null for `air_date` and `absolute_episode` searches.
+            absolute_episode: {type: [integer, "null"]}
+            air_date: {type: [string, "null"], format: date}
 
     DownloadId:
       type: string

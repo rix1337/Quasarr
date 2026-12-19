@@ -30,6 +30,7 @@ The machine-readable contract is [`native-api.openapi.yaml`](native-api.openapi.
 The native API lives at `/api/v2` on the same port as the Quasarr web UI. It is additive.
 
 - The Newznab-compatible indexer API and the SABnzbd-compatible download client API at `/api` are unchanged. Existing Radarr, Sonarr, Lidarr and Magazarr setups keep working.
+- The same legacy API also answers at `/api/v1` (and `/api/v1/api` for clients that append `/api` to a URL base, such as the SABnzbd client in Sonarr and Radarr), with its NZB links also under `/api/v1/download/`. `/api` stays as it is; `/api/v1` gives the legacy API a versioned name next to `/api/v2`.
 - Both APIs share the same search, download and package logic. A download created through one API appears in the other.
 - Legacy titles keep their source prefix (for example `[XX] Synthetic.Show.S01E01.1080p.WEB-GRP`), and the legacy queue keeps its status prefixes (for example `[CAPTCHA not solved!] …`). The native API returns the plain title and moves this information into typed fields.
 
@@ -67,7 +68,7 @@ Send the key in the `X-Api-Key` header:
 curl -H "X-Api-Key: $QUASARR_API_KEY" http://quasarr.invalid:8080/api/v2
 ```
 
-The shared authentication layer also accepts the key as `Authorization: Bearer <key>` or as an `apikey` query or form parameter. Prefer the header: query strings end up in access logs and browser history.
+`Authorization: Bearer <key>` works too. Unlike the legacy API, `/api/v2` refuses an `apikey` query or form parameter with `401 api_key_in_query`, because URLs end up in proxy logs and browser history.
 
 | Situation | Status | `error.code` |
 | --- | --- | --- |
@@ -93,11 +94,11 @@ Client rules:
 
 - Content type is `application/json; charset=utf-8`. Request bodies must be JSON objects sent with `Content-Type: application/json`.
 - JSON responses carry `Cache-Control: no-store` and `X-Quasarr-Api-Version`.
-- Timestamps are ISO 8601 in UTC with a `Z` suffix (for example `2024-01-01T10:00:00Z`), except `sources[].issue.since` (see [Troubleshooting](#troubleshooting)).
+- Timestamps are ISO 8601 in UTC with a `Z` suffix (for example `2024-01-01T10:00:00Z`).
 - Sizes are integer bytes. `null` means unknown.
 - List parameters accept repeated parameters, comma-separated values, or both: `?state=queued&state=failed` equals `?state=queued,failed`.
-- Integer parameters below their minimum return `400 invalid_parameter`. Values above the maximum are clamped to the maximum without an error.
-- Source keys are lowercase short identifiers in JSON (for example `xx`). The `health` check lists them in uppercase.
+- `offset` and `limit` outside their range are clamped to the nearest allowed value without an error. Other integer parameters below their minimum, and any non-integer value, return `400 invalid_parameter`.
+- Source keys are lowercase short identifiers everywhere in JSON (for example `xx`).
 
 ## Discovery and capabilities
 
@@ -152,12 +153,12 @@ All paths are relative to the Quasarr base URL, for example `http://quasarr.inva
 | `GET` | `/api/v2/releases/{release_id}` | Release details from its ID | `200` |
 | `POST` | `/api/v2/downloads` | Grab a release (idempotent) | `201` or `200` |
 | `GET` | `/api/v2/downloads` | List downloads | `200` or `304` |
-| `DELETE` | `/api/v2/downloads?ids=…` | Remove several downloads | `200` |
+| `DELETE` | `/api/v2/downloads?ids=…` | Remove several downloads | `200` or `207` |
 | `GET` | `/api/v2/downloads/{id}` | One download | `200` |
 | `DELETE` | `/api/v2/downloads/{id}` | Remove one download | `204` |
 | `POST` | `/api/v2/downloads/{id}/retry` | Retry a failed download | `202` |
 
-Any other path or method below `/api/v2` returns `404 not_found` in the JSON error format. For example, `PUT /api/v2/downloads` is `404`, not `405`.
+Any other path below `/api/v2` returns `404 not_found` in the JSON error format. A known path with an unsupported method returns `405 method_not_allowed`, with the supported methods in `details.allowed`: `PUT /api/v2/downloads` lists `DELETE`, `GET` and `POST`.
 
 ### `GET /api/v2/health`
 
@@ -165,16 +166,16 @@ Reports whether Quasarr can do its job. Always `200`; read `status`.
 
 | `status` | Meaning |
 | --- | --- |
-| `ok` | All checks pass. |
-| `degraded` | JDownloader is connected, but a source has an issue or another check failed. |
-| `unavailable` | JDownloader is not connected. Downloads cannot be created or listed. |
+| `ok` | JDownloader is connected and at least one source works. |
+| `degraded` | JDownloader is connected, but no source works (all have issues, or none is configured). |
+| `unavailable` | JDownloader is not connected. Downloads cannot be created; lists show the last known state. |
 
 ```json
 {
-  "status": "degraded",
+  "status": "ok",
   "checks": {
     "jdownloader": {"ok": true},
-    "sources": {"ok": false, "configured": 4, "with_issues": ["XX"]},
+    "sources": {"ok": true, "configured": 4, "with_issues": ["xx"]},
     "movie_search_metadata": {"ok": true},
     "tv_search_metadata": {"ok": true},
     "automatic_captcha_solving": {"ok": true, "active": false}
@@ -182,7 +183,8 @@ Reports whether Quasarr can do its job. Always `200`; read `status`.
 }
 ```
 
-- `movie_search_metadata` and `tv_search_metadata` are `ok` when Radarr or Sonarr is connected in Quasarr's settings. Quasarr needs them to resolve IMDb IDs for movie and TV searches.
+- `sources.ok` is `false` only when no configured source works. A single source with an issue is listed in `with_issues` but does not make Quasarr degraded.
+- `movie_search_metadata` and `tv_search_metadata` are `ok` when Radarr or Sonarr is connected in Quasarr's settings. Quasarr needs them to resolve IMDb IDs for movie and TV searches. They do not change `status`; `categories[].search.available` shows which searches they limit.
 - `automatic_captcha_solving.ok` is always `true`; `active` tells whether the solver runs.
 
 ### `GET /api/v2/categories`
@@ -224,7 +226,7 @@ Reports whether Quasarr can do its job. Always `200`; read `status`.
       "categories": [7000],
       "search": {"imdb_id": false, "phrase": true, "absolute_episode": false, "air_date": false},
       "requires_login": true,
-      "issue": {"operation": "search", "since": "2024-01-01T10:00:00.000000"}
+      "issue": {"operation": "search", "since": "2024-01-01T09:00:00Z"}
     }
   ]
 }
@@ -279,13 +281,13 @@ curl -H "X-Api-Key: $QUASARR_API_KEY" \
   "limit": 100,
   "has_more": false,
   "complete": true,
-  "query": {"categories": [5000], "imdb_id": "tt0000001", "q": null, "season": 1, "episode": 2}
+  "query": {"categories": [5000], "imdb_id": "tt0000001", "q": null, "season": 1, "episode": 2, "absolute_episode": null, "air_date": null}
 }
 ```
 
 - `has_more` is `true` when another page exists. There is no total count.
 - `complete` is `false` when the search hit Quasarr's 60-second fan-out deadline. Results may be partial.
-- `query` echoes the normalized search. For `air_date=2024-03-05` it shows `season: 2024` and `episode: "03/05"`. For `absolute_episode=104` it shows `season: null` and `episode: 104`.
+- `query` echoes the search as sent. `air_date` and `absolute_episode` appear as themselves; `season` and `episode` are `null` when one of them was used.
 - Releases without a usable download reference are skipped.
 
 Errors: `400 invalid_parameter`, `400 unknown_category`, `400 unsupported_search`, `503 search_unavailable`.
@@ -308,7 +310,7 @@ Rebuilds release details from the ID alone. No search runs and no server-side lo
 }
 ```
 
-The details response has no `category`, `published_at` or `published_at_estimated`: the ID does not carry them.
+The details response has no `category`, `published_at` or `published_at_estimated`: the ID does not carry them, on purpose. The same release can be found under several categories, and estimated dates change between searches. Putting either into the ID would give one release several IDs, and Sonarr and Radarr match history and blocklist entries by ID. Keep these values from the search result.
 
 Errors: `404 release_not_found`.
 
@@ -408,7 +410,7 @@ Errors: `404 download_not_found`, `503 jdownloader_unavailable`.
 
 ### `DELETE /api/v2/downloads?ids=…`
 
-Removes up to 200 downloads in one request. Duplicate IDs are processed once. The response is always `200` and reports each ID in request order:
+Removes up to 200 downloads in one request. Duplicate IDs are processed once. The response reports each ID in request order. It is `200` when every ID was removed and `207 Multi-Status` when at least one was not:
 
 ```json
 {
@@ -423,7 +425,7 @@ Errors for the whole request: `400 invalid_parameter` (no `ids`), `400 too_many_
 
 ### `POST /api/v2/downloads/{id}/retry`
 
-Retries a failed download. Quasarr removes the failed package and grabs the same release again with the same category and the same client identity. The download ID stays the same. The request body is ignored.
+Retries a failed download. Quasarr removes the failed package and grabs the same release again with the same category and the same client identity. The download ID stays the same. The request body is ignored. If the new grab cannot start (`502`, `500`), the download stays `failed` and retryable with its previous error, so nothing is lost.
 
 Response `202 Accepted`:
 
@@ -530,7 +532,7 @@ Download fields:
 | `progress` | `total_bytes`, `downloaded_bytes`, `percent` (one decimal), `eta_seconds`. Each is `null` when unknown. |
 | `interaction_required`, `interaction` | See [CAPTCHA and interaction handling](#captcha-and-interaction-handling). |
 | `import_ready` | `true` when `completed` and `output_path` is known. |
-| `output_path` | JDownloader's target folder. `null` when `failed` or unknown. |
+| `output_path` | JDownloader's target folder, known from the moment the download is in JDownloader, like the storage path of a SABnzbd queue item. `null` when `failed` or unknown. Import only when `import_ready` is `true`. |
 | `archive` | `{is_archive, extracted}` once JDownloader is downloading; otherwise `null`. |
 | `error` | `{code, message}` when `failed`; otherwise `null`. |
 | `release_id`, `source`, `created_at` | Set for native grabs; `null` for downloads created through the SABnzbd API. |
@@ -588,7 +590,7 @@ curl -i -H "X-Api-Key: $QUASARR_API_KEY" \
   http://quasarr.invalid:8080/api/v2/downloads
 ```
 
-If nothing changed, the answer is `304 Not Modified` with no body. The ETag depends on the query parameters, so keep them identical between polls. Only a single ETag value is compared; `*` and lists are not supported.
+If nothing changed, the answer is `304 Not Modified` with no body. The ETag depends on the query parameters, so keep them identical between polls. `If-None-Match` accepts a list of tags, weak tags (`W/"…"`) and `*`.
 
 ## Idempotent grabs
 
@@ -627,11 +629,12 @@ Every error from `/api/v2` uses one envelope:
 | 400 | `too_many_ids` | More than 200 `ids`. |
 | 400 | `invalid_request` | Malformed request rejected before reaching an endpoint. |
 | 401 | `unauthorized` | No API key. |
+| 401 | `api_key_in_query` | The API key was sent as an `apikey` query or form parameter. Send it in a header. |
 | 403 | `forbidden` | Wrong API key. |
 | 404 | `not_found` | Unknown endpoint. |
 | 404 | `release_not_found` | Release ID is invalid, tampered, foreign or no longer valid. |
 | 404 | `download_not_found` | No such Quasarr download. |
-| 405 | `method_not_allowed` | Unsupported method on `/api/v2` itself. Wrong methods on other paths return `404 not_found`. |
+| 405 | `method_not_allowed` | Unsupported method on a known path. `details.allowed` lists the supported methods. |
 | 409 | `not_retryable` | Retry of a download that is not `failed`, or was not created through the native API. |
 | 500 | `internal_error` | Unexpected error. Details are in the Quasarr log. |
 | 502 | `download_not_started` | Quasarr could not create a package for the release. |
@@ -662,26 +665,26 @@ Release IDs are sealed, so clients cannot read or change what is inside. Every `
 - **Same side effects as the legacy queue.** Building the snapshot also runs the usual queue-refresh tasks, such as auto-starting Quasarr packages in the link grabber.
 - **Conditional polling.** Use `If-None-Match` to skip unchanged download lists.
 - **Batch reads and deletes.** Use `ids` instead of one request per download.
-- **No server-side release table.** Release IDs carry their own data, so searches do not grow storage. Quasarr stores one small origin record per native grab and removes it when the download is removed through the native API.
+- **No server-side release table.** Release IDs carry their own data, so searches do not grow storage. Quasarr stores one small origin record per native grab. It is removed with the download, and records of downloads removed elsewhere (SABnzbd API, web UI, JDownloader) are cleaned up once they are gone.
 - **Shared search.** Multi-category searches use the same search fan-out and cache as the Newznab API.
-- **JDownloader outages.** If JDownloader cannot be read, download lists answer from the last state Quasarr read and set `jdownloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 jdownloader_unavailable`.
+- **JDownloader outages.** If JDownloader cannot be read, download lists answer from the last state Quasarr read and set `jdownloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 jdownloader_unavailable`. This applies to `/api/v2` only: the legacy API at `/api` and `/api/v1` keeps its original behavior and waits for JDownloader.
 
 ### Measured comparison
 
-Measured with `tests/native_api_e2e.py measure`: the real Quasarr app on localhost, a simulated JDownloader and synthetic sources. Latency is the local median and says nothing about real sources. "JD calls" counts calls to the simulated JDownloader.
+Measured with `tests/native_api_e2e.py measure`: the real Quasarr app on localhost, a simulated JDownloader and synthetic sources. Latency is the local median, varies between runs (the concurrent native poll measured between 19 and 76 ms across runs) and says nothing about real sources. "JD calls" counts calls to the simulated JDownloader.
 
 | Scenario | Requests | Bytes | Latency (ms) | JD calls |
 | --- | --- | --- | --- | --- |
 | Search, legacy | 1 | 3238 | 1.1 | 0 |
-| Search, native | 1 | 1349 | 5.1 | 0 |
-| Grab, legacy | 2 | 264 | 13.4 | 8 |
-| Grab, native | 1 | 759 | 31.0 | 7 |
-| Repeat grab, native | 1 | 828 | 7.7 | 7 |
-| Queue poll, legacy (queue + history) | 2 | 1028 | 25.3 | 12 |
-| Queue poll, native | 1 | 1772 | 18.0 | 6 |
-| Queue poll, native, unchanged (`304`) | 1 | 0 | 3.3 | 0 |
-| Sonarr and Radarr polling together, legacy | 4 | 2056 | 44.1 | 24 |
-| Sonarr and Radarr polling together, native | 2 | 1855 | 19.4 | 6 |
+| Search, native | 1 | 1393 | 5.2 | 0 |
+| Grab, legacy | 2 | 264 | 14.0 | 9 |
+| Grab, native | 1 | 759 | 29.1 | 7 |
+| Repeat grab, native | 1 | 828 | 7.1 | 7 |
+| Queue poll, legacy (queue + history) | 2 | 1028 | 24.2 | 14 |
+| Queue poll, native | 1 | 1772 | 17.9 | 6 |
+| Queue poll, native, unchanged (`304`) | 1 | 0 | 3.1 | 0 |
+| Sonarr and Radarr polling together, legacy | 4 | 2056 | 26.8 | 28 |
+| Sonarr and Radarr polling together, native | 2 | 1855 | 66.6 | 6 |
 
 Run it yourself with `uv run python -X utf8 tests/native_api_e2e.py measure`, or start a test server for Sonarr or Radarr with `uv run python -X utf8 tests/native_api_e2e.py serve --port 18080 --data <empty folder>`.
 
@@ -713,6 +716,7 @@ Lidarr, Magazarr and other clients keep using the legacy APIs unless they add na
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `401 unauthorized` | No API key sent. | Send `X-Api-Key`. |
+| `401 api_key_in_query` | The key was sent in the URL. | Send `X-Api-Key` instead. |
 | `403 forbidden` | Wrong or regenerated key. | Copy the key from **Settings → Arr connection**. |
 | `503 jdownloader_unavailable` | Quasarr is not connected to JDownloader. | Check JDownloader and its My JDownloader login in Quasarr. `health.checks.jdownloader.ok` must be `true`. |
 | `503 search_unavailable` | Movie or TV search without Radarr or Sonarr connected in Quasarr. | Connect it in Quasarr's settings. Check `categories[].search.available`. |
@@ -721,7 +725,6 @@ Lidarr, Magazarr and other clients keep using the legacy APIs unless they add na
 | `complete: false` | Some sources did not answer within 60 seconds. | Retry later; check `GET /api/v2/sources` for issues. |
 | Download stays `awaiting_interaction` | CAPTCHA not solved, `automatic_solving` is `unavailable` or `exhausted`. | Open `interaction.url` and solve it. |
 | `409 not_retryable` | Download is not `failed`, or was grabbed through SABnzbd. | Wait for a final state, or grab the release again. |
-| `health.status` is `degraded` | A source has an issue, or Radarr/Sonarr is not connected in Quasarr. | Read `checks`. Source issues list uppercase keys in `with_issues`. |
+| `health.status` is `degraded` | No configured source works. | Read `checks.sources.with_issues` and `GET /api/v2/sources`. |
 | Download `paused` | JDownloader reports no ETA. | Check JDownloader; resume downloads there. |
 | `304` never returned | Query parameters changed between polls, or the list changed. | Send identical parameters and the latest `ETag`. |
-| `sources[].issue.since` lacks a timezone | It uses the Quasarr host's local time. | Interpret it as server local time. |

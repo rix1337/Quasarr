@@ -17,7 +17,7 @@ import re
 import threading
 import time
 import traceback
-from datetime import date
+from datetime import date, datetime, timezone
 
 from bottle import HTTPError, HTTPResponse, request
 
@@ -102,10 +102,26 @@ def _json_response(body, status=200, headers=None):
     return result
 
 
+def _empty_response(status, headers=None):
+    result = HTTPResponse(status=status, headers=headers or {})
+    result.set_header("Cache-Control", "no-store")
+    result.set_header("X-Quasarr-Api-Version", API_VERSION)
+    return result
+
+
 def _endpoint(func):
     """Return JSON for results and ApiError, and never leak tracebacks."""
 
     def wrapper(*args, **kwargs):
+        if request.query.get("apikey") or request.forms.get("apikey"):
+            # Keys in URLs end up in proxy and access logs.
+            return _json_response(
+                _error_body(
+                    "api_key_in_query",
+                    "Send the API key in the X-Api-Key header, not in the URL",
+                ),
+                status=401,
+            )
         try:
             result = func(*args, **kwargs)
         except ApiError as e:
@@ -167,7 +183,7 @@ def native_error_response(err):
 # -----------------------------------------------------------------------------
 
 
-def _query_int(name, default=None, minimum=None, maximum=None):
+def _query_int(name, default=None, minimum=None, maximum=None, clamp=False):
     raw = request.query.get(name)
     if raw is None or raw == "":
         return default
@@ -178,6 +194,8 @@ def _query_int(name, default=None, minimum=None, maximum=None):
             400, "invalid_parameter", f"'{name}' must be an integer", {"field": name}
         ) from None
     if minimum is not None and value < minimum:
+        if clamp:
+            return minimum
         raise ApiError(
             400,
             "invalid_parameter",
@@ -204,6 +222,17 @@ def _json_body():
     if not isinstance(body, dict):
         raise ApiError(400, "invalid_body", "Request body must be a JSON object")
     return body
+
+
+def _utc_iso(value):
+    """Issue timestamps are stored as local time without a zone."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _search_category_name(cat_id, categories):
@@ -301,12 +330,15 @@ def _health():
     from quasarr.providers.radarr_api import get_client as radarr_client
     from quasarr.providers.sonarr_api import get_client as sonarr_client
 
+    configured = {key.lower() for key in get_sources()}
+    with_issues = sorted({key.lower() for key in issues} & configured)
     checks = {
         "jdownloader": {"ok": jdownloader_connected},
         "sources": {
-            "ok": not issues,
-            "configured": len(get_sources()),
-            "with_issues": sorted(key.upper() for key in issues),
+            # One broken source is normal; searching needs at least one.
+            "ok": bool(configured) and len(with_issues) < len(configured),
+            "configured": len(configured),
+            "with_issues": with_issues,
         },
         "movie_search_metadata": {"ok": radarr_client(shared_state) is not None},
         "tv_search_metadata": {"ok": sonarr_client(shared_state) is not None},
@@ -315,10 +347,12 @@ def _health():
             "active": native_downloads.automatic_solving_active(),
         },
     }
+    # Metadata checks only limit movie and TV search, which /categories
+    # reports per category; they do not make Quasarr as a whole degraded.
     status = "ok"
     if not jdownloader_connected:
         status = "unavailable"
-    elif issues or not all(check["ok"] for check in checks.values()):
+    elif not checks["sources"]["ok"]:
         status = "degraded"
     return {"status": status, "checks": checks}
 
@@ -432,9 +466,15 @@ def _parse_search():
         "phrase": phrase,
         "season": season,
         "episode": episode,
-        "offset": _query_int("offset", 0, minimum=0),
+        "absolute_episode": absolute_episode,
+        "air_date": air_date,
+        "offset": _query_int("offset", 0, minimum=0, clamp=True),
         "limit": _query_int(
-            "limit", DEFAULT_RELEASE_LIMIT, minimum=1, maximum=MAX_RELEASE_LIMIT
+            "limit",
+            DEFAULT_RELEASE_LIMIT,
+            minimum=1,
+            maximum=MAX_RELEASE_LIMIT,
+            clamp=True,
         ),
     }
 
@@ -502,8 +542,12 @@ def search_releases():
             "categories": query["categories"],
             "imdb_id": query["imdb_id"],
             "q": query["phrase"],
-            "season": query["season"],
-            "episode": query["episode"],
+            "season": None if query["air_date"] else query["season"],
+            "episode": None
+            if query["air_date"] or query["absolute_episode"]
+            else query["episode"],
+            "absolute_episode": query["absolute_episode"],
+            "air_date": query["air_date"],
         },
     }
 
@@ -665,6 +709,19 @@ def _etag(body):
     return f'"{digest[:32]}"'
 
 
+def _etag_matches(tag):
+    header = request.headers.get("If-None-Match") or ""
+    if header.strip() == "*":
+        return True
+    for candidate in header.split(","):
+        candidate = candidate.strip()
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == tag:
+            return True
+    return False
+
+
 def list_downloads():
     # Answered without JDownloader too, from its last known state: a failed
     # queue request counts against the download client in Sonarr and Radarr.
@@ -686,9 +743,13 @@ def list_downloads():
             {"field": "state"},
         )
     categories = set(_query_list("category"))
-    offset = _query_int("offset", 0, minimum=0)
+    offset = _query_int("offset", 0, minimum=0, clamp=True)
     limit = _query_int(
-        "limit", DEFAULT_DOWNLOAD_LIMIT, minimum=1, maximum=MAX_DOWNLOAD_LIMIT
+        "limit",
+        DEFAULT_DOWNLOAD_LIMIT,
+        minimum=1,
+        maximum=MAX_DOWNLOAD_LIMIT,
+        clamp=True,
     )
 
     items = native_downloads.list_downloads()
@@ -710,11 +771,8 @@ def list_downloads():
         found = {item["id"] for item in items}
         body["missing_ids"] = sorted(ids - found)
     tag = _etag(body)
-    if request.headers.get("If-None-Match") == tag:
-        not_modified = HTTPResponse(status=304)
-        not_modified.set_header("ETag", tag)
-        not_modified.set_header("X-Quasarr-Api-Version", API_VERSION)
-        return not_modified
+    if _etag_matches(tag):
+        return _empty_response(304, {"ETag": tag})
     return _json_response(body, headers={"ETag": tag})
 
 
@@ -751,7 +809,7 @@ def remove_download(download_id):
         raise ApiError(
             404, "download_not_found", "Unknown download", {"id": download_id}
         )
-    return HTTPResponse(status=204)
+    return _empty_response(204)
 
 
 def remove_downloads():
@@ -787,7 +845,8 @@ def remove_downloads():
                     "error": {"code": e.code, "message": e.message},
                 }
             )
-    return {"results": results}
+    status = 200 if all(result["removed"] for result in results) else 207
+    return _json_response({"results": results}, status=status)
 
 
 def retry_download(download_id):
@@ -818,11 +877,25 @@ def retry_download(download_id):
     # The package ID depends on the client that grabbed the release; reuse it
     # so the retried download keeps its identity.
     request_from = origin.get("client") or request.headers.get("User-Agent") or ""
+    failed_record = shared_state.get_db("failed").retrieve(download_id)
     with _grab_lock(download_id):
         delete_package(shared_state, download_id, missing_ok=True)
         native_downloads.invalidate_snapshot()
     info(translate("Retrying download <y>{title}</y>", title=reference["title"]))
-    new_item, _ = _run_grab(release_id, reference, category, request_from)
+    try:
+        new_item, _ = _run_grab(release_id, reference, category, request_from)
+    except Exception:
+        # Keep the failed download visible and retryable instead of losing it.
+        failed_db = shared_state.get_db("failed")
+        if not failed_db.retrieve(download_id):
+            if not failed_record:
+                reason = (item.get("error") or {}).get("message") or "Retry failed"
+                failed_record = json.dumps(
+                    json.dumps({"title": reference["title"], "error": reason})
+                )
+            failed_db.update_store(download_id, failed_record)
+            native_downloads.invalidate_snapshot()
+        raise
     return _json_response({"download": new_item}, status=202)
 
 
@@ -832,7 +905,11 @@ def retry_download(download_id):
 
 
 def setup_native_routes(app):
+    known_routes = []
+
     def route(method, path, callback):
+        pattern = re.sub(r"<[^>]+>", "[^/]+", re.escape(API_PREFIX + path))
+        known_routes.append((re.compile(pattern), method))
         app.route(
             API_PREFIX + path,
             method=method,
@@ -879,7 +956,7 @@ def setup_native_routes(app):
                     "requires_login": bool(getattr(source, "requires_login", False)),
                     "issue": {
                         "operation": issue.get("operation"),
-                        "since": issue.get("timestamp"),
+                        "since": _utc_iso(issue.get("timestamp")),
                     }
                     if isinstance(issue, dict)
                     else None,
@@ -910,6 +987,18 @@ def setup_native_routes(app):
     # Unknown paths and methods below /api/v2 still answer in JSON with the
     # API key enforced, so clients get one error format and nothing leaks.
     def unknown(path=None):
+        allowed = sorted(
+            method
+            for pattern, method in known_routes
+            if pattern.fullmatch(request.path)
+        )
+        if allowed:
+            raise ApiError(
+                405,
+                "method_not_allowed",
+                "Method not allowed",
+                {"allowed": allowed},
+            )
         raise ApiError(404, "not_found", "Unknown endpoint")
 
     for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):

@@ -25,6 +25,11 @@ from quasarr.storage.categories import get_download_category_from_package_id
 ORIGINS_TABLE = "native_downloads"
 SNAPSHOT_TTL_SECONDS = 2
 HELPER_STALE_SECONDS = 300
+# Origins of downloads removed outside the native API (SABnzbd API, the web
+# UI, JDownloader itself) are dropped once their package is gone. Young
+# origins are kept so a grab racing a snapshot is never pruned.
+ORIGIN_PRUNE_INTERVAL_SECONDS = 600
+ORIGIN_MIN_AGE_SECONDS = 900
 
 STATES = (
     "awaiting_interaction",
@@ -38,6 +43,7 @@ STATES = (
 
 _snapshot_lock = threading.Lock()
 _snapshot = {"at": 0.0, "records": None, "stale": False}
+_last_prune = {"at": 0.0}
 
 
 def invalidate_snapshot():
@@ -56,7 +62,7 @@ def package_records(max_age=SNAPSHOT_TTL_SECONDS):
         now = time.monotonic()
         if _snapshot["records"] is not None and now - _snapshot["at"] < max_age:
             return _snapshot["records"]
-        collected = collect_packages(shared_state)
+        collected = collect_packages(shared_state, last_known=True)
         records = collected["packages"]
         _snapshot["records"] = records
         _snapshot["stale"] = bool(collected.get("stale"))
@@ -114,6 +120,30 @@ def get_all_origins():
 
 def delete_origin(package_id):
     shared_state.get_db(ORIGINS_TABLE).delete(package_id)
+
+
+def _age_seconds(created_at):
+    try:
+        created = datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
+    except (TypeError, ValueError):
+        return None
+    return (datetime.now(timezone.utc) - created).total_seconds()
+
+
+def prune_origins(origins, present_ids):
+    """Drop origins of packages that no longer exist anywhere."""
+    now = time.monotonic()
+    if now - _last_prune["at"] < ORIGIN_PRUNE_INTERVAL_SECONDS:
+        return
+    _last_prune["at"] = now
+    for package_id, origin in origins.items():
+        if package_id in present_ids:
+            continue
+        age = _age_seconds(origin.get("created_at"))
+        if age is not None and age >= ORIGIN_MIN_AGE_SECONDS:
+            delete_origin(package_id)
 
 
 def _now_iso():
@@ -311,6 +341,8 @@ def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):
             continue
         seen.add(item["id"])
         downloads.append(item)
+    if jdownloader_connected():
+        prune_origins(origins, seen)
     return downloads
 
 

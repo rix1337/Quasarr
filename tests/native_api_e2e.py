@@ -459,7 +459,8 @@ class Client:
     def call(self, method, path, **kwargs):
         url = path if path.startswith("http") else self.harness.base + path
         started = time.perf_counter()
-        response = self.session.request(method, url, timeout=60, **kwargs)
+        kwargs.setdefault("timeout", 60)
+        response = self.session.request(method, url, **kwargs)
         self.seconds += time.perf_counter() - started
         self.requests += 1
         self.bytes += len(response.content)
@@ -724,13 +725,18 @@ def run_measurements(port):
         # --- JDownloader disconnected --------------------------------------
         client = Client(harness, SONARR_AGENT)
         time.sleep(2.1)
-        before_legacy = sorted(s["nzo_id"] for s in _legacy_items(client))
         before_native = client.native("GET", "/downloads").json()["total"]
         shared_state.update("device", False)
         try:
             time.sleep(2.1)
+            # The legacy queue keeps its original behavior: it waits for
+            # JDownloader to come back. Probe it with a short timeout.
             started = time.perf_counter()
-            during_legacy = sorted(s["nzo_id"] for s in _legacy_items(client))
+            try:
+                client.legacy({"mode": "queue", "output": "json"}, timeout=5)
+                legacy_result = "answered"
+            except requests.exceptions.Timeout:
+                legacy_result = "waits for JDownloader (unchanged)"
             legacy_ms = (time.perf_counter() - started) * 1000
             started = time.perf_counter()
             during = client.native("GET", "/downloads")
@@ -744,8 +750,8 @@ def run_measurements(port):
             shared_state.update("device", harness.device)
         checks.append(
             (
-                "JD disconnected: legacy queue+history unchanged",
-                (during_legacy == before_legacy, f"{legacy_ms:.0f} ms"),
+                "JD disconnected: legacy queue",
+                (legacy_result, f"{legacy_ms:.0f} ms"),
             )
         )
         checks.append(

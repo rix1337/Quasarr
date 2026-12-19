@@ -436,7 +436,7 @@ def _record_failed_package(shared_state, error, effective_id):
 # =============================================================================
 
 
-def collect_packages(shared_state, _cache=None, auto_start=True):
+def collect_packages(shared_state, _cache=None, auto_start=True, last_known=False):
     """
     Collect Quasarr package records from the protected DB, failed DB,
     linkgrabber, and downloader.
@@ -450,6 +450,8 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
         _cache: INTERNAL USE ONLY. Used by delete_package() to share cached data
         auto_start: Whether to auto-start Quasarr packages from linkgrabber
                 within a single request. External callers should never pass this.
+        last_known: Answer from the last known JDownloader state instead of
+                waiting for or failing on JDownloader (native API only).
 
     Returns:
         dict with "packages" (internal records), the JDownloader "cache" used,
@@ -460,7 +462,14 @@ def collect_packages(shared_state, _cache=None, auto_start=True):
 
     # Create cache for this request - only valid for duration of this call
     if _cache is None:
-        cache = JDPackageCache(shared_state.values.get("device") or None)
+        if last_known:
+            # Native API: never wait for JDownloader; answer from the last
+            # known state while it is unreachable.
+            cache = JDPackageCache(
+                shared_state.values.get("device") or None, last_known=True
+            )
+        else:
+            cache = JDPackageCache(shared_state.get_device())
         trace(translate("Created new JDPackageCache"))
     else:
         cache = _cache
