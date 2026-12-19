@@ -306,6 +306,10 @@ def setup_captcha_routes(app):
                 extra_params += f"&quasarr_episode={quote(str(episode))}"
 
         separator = "&" if "?" in url else "?"
+        if provider_type == "he":
+            # HE redirects every query string away; the fragment survives
+            url = url.split("#", 1)[0]
+            separator = "#"
         url_with_quick_transfer_params = (
             f"{url}{separator}"
             f"transfer_url={quote(transfer_url)}&"

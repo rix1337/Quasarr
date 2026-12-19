@@ -512,6 +512,53 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
             redirect_requests,
         )
 
+    def test_wd_skips_unwanted_mirrors_before_resolving_them(self):
+        release_url = "https://host-wd.invalid/release-mirrors.html"
+        protected_url = "https://protected.invalid/container/wd-rg"
+        redirect_requests = []
+
+        page_html = (
+            '<div class="card">'
+            '<div class="card-header">Downloads</div>'
+            '<div class="card-body">'
+            '<a href="/mirror/1/direct" class="background-ddownload">ddownload</a>'
+            '<a href="/mirror/2/direct" class="background-rapidgator">rapidgator</a>'
+            "</div>"
+            "</div>"
+        )
+
+        class FakeSession:
+            def get(self, url, headers=None, timeout=None, allow_redirects=True):
+                redirect_requests.append(url)
+                return FakeResponse(
+                    url=url, status_code=302, headers={"Location": protected_url}
+                )
+
+        with (
+            patch(
+                "quasarr.search.sources.templates.wd.requests.get",
+                return_value=FakeResponse(url=release_url, text=page_html),
+            ),
+            patch(
+                "quasarr.search.sources.templates.wd.requests.Session",
+                return_value=FakeSession(),
+            ),
+            patch(
+                "quasarr.search.sources.templates.wd.detect_crypter_type",
+                side_effect=lambda url: "hide" if url == protected_url else None,
+            ),
+        ):
+            result = _BundledSource("wd").get_download_links(
+                _build_shared_state({"wd": "host-wd.invalid"}),
+                release_url,
+                ["rapidgator"],
+                "Example.Release",
+                None,
+            )
+
+        self.assertEqual([[protected_url, "rapidgator"]], result["links"])
+        self.assertEqual(["https://host-wd.invalid/mirror/2/direct"], redirect_requests)
+
     def test_wd_rejects_non_redirect_success_page(self):
         release_url = "https://host-wd.invalid/release-blocked.html"
         redirect_url = "https://host-wd.invalid/redirect/blocked"

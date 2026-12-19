@@ -4,12 +4,9 @@
 
 favicon = "/static/images/favicon.webp"
 logo = "/static/images/logo.webp"
-browser_check = "/static/images/browser_check.webp"
-jdownloader = "/static/images/jdownloader.webp"
 discord = "/static/images/discord.webp"
 telegram = "/static/images/telegram.webp"
 pushover = "/static/images/pushover.webp"
-notifications = "/static/images/notifications.svg"
 
 # Language flag emoji shown in the hostname editor. Windows lacks regional-
 # indicator flag glyphs, so the editor swaps these for the inline SVGs below.

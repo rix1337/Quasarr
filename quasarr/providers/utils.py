@@ -10,6 +10,7 @@ import string
 import sys
 import traceback
 import unicodedata
+import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
@@ -384,20 +385,29 @@ def is_filecrypt_ban_page(url):
 # onto an affiliate page (Quasarr#419: aliexpress), we can still recover the crypter
 # and ignore everything after it. Builds without documentStartJs support ignore it
 # and the chain is simply unavailable (callers fall back to their header/URL logic).
-NAVIGATION_CHAIN_RECORDER_JS = (
-    "try{var c=[];try{c=JSON.parse(window.name||'[]');}catch(e){c=[];}"
-    "if(!Array.isArray(c))c=[];c.push(location.href);"
-    "window.name=JSON.stringify(c);}catch(e){}"
-)
-NAVIGATION_CHAIN_READ_JS = "return window.name;"
+# window.name also survives between requests of one browser session, so each
+# resolution tags its chain with a fresh token and ignores any other chain.
+NAVIGATION_CHAIN_READ_JS = "var n=window.name;window.name='';return n;"
 
 
-def first_crypter_in_chain(execute_js_result):
+def navigation_chain_recorder_js():
+    """Return ``(token, recorder_js)`` for one redirect resolution."""
+    token = uuid.uuid4().hex
+    recorder_js = (
+        f"try{{var t='{token}',c;try{{c=JSON.parse(window.name||'{{}}');}}"
+        "catch(e){c=null;}"
+        "if(!c||c.t!==t||!Array.isArray(c.u))c={t:t,u:[]};"
+        "c.u.push(location.href);window.name=JSON.stringify(c);}catch(e){}"
+    )
+    return token, recorder_js
+
+
+def first_crypter_in_chain(execute_js_result, token=None):
     """Return the first crypter URL in a recorded navigation chain, or None.
 
-    ``execute_js_result`` is the JSON string produced by
-    ``NAVIGATION_CHAIN_READ_JS`` (the browser's ordered list of visited URLs). The
-    first entry whose ``detect_crypter_type`` is not None is the real container link;
+    ``execute_js_result`` is the string produced by ``NAVIGATION_CHAIN_READ_JS``.
+    With ``token``, only the chain recorded under that token counts. The first
+    entry whose ``detect_crypter_type`` is not None is the real container link;
     anything after it (e.g. a hostile ad redirect) is ignored. Returns None when no
     chain is available (non-browser resolution / browser build without support)
     or no crypter was walked, so callers keep their existing behavior.
@@ -406,6 +416,18 @@ def first_crypter_in_chain(execute_js_result):
         chain = json.loads(execute_js_result) if execute_js_result else []
     except (ValueError, TypeError):
         return None
+    if isinstance(chain, dict):
+        if token is not None and chain.get("t") != token:
+            return None
+        chain = chain.get("u")
+    elif token is not None:
+        return None
+    if not isinstance(chain, list):
+        return None
+    for hop_url in chain:
+        if isinstance(hop_url, str) and detect_crypter_type(hop_url) is not None:
+            return hop_url
+    return None
     if not isinstance(chain, list):
         return None
     for hop_url in chain:

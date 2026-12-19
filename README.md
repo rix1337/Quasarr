@@ -2,7 +2,7 @@
 
 # Quasarr
 
-Search across dozens of built-in sites from Radarr, Sonarr, Lidarr or Magazarr and let JDownloader 2 handle the downloads. Missing a site? Add it with the built-in template editor, no Python required.
+Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader. It handles CAPTCHA-protected links, too. No NZBs, no torrents.
 
 Quasarr solves all CAPTCHAs automatically. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → CAPTCHA solving**. Contributors get a year of access from their latest contribution merged into main.
 
