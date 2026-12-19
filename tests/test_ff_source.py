@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import json
+import re
 import time
 import unittest
 from datetime import datetime
@@ -975,17 +976,15 @@ class NavigationChainResolutionTests(unittest.TestCase):
         )
 
         crypter = "https://filecrypt.invalid/Container/ABC.html"
-        chain = json.dumps(
-            [
-                "https://host-ff.invalid/external/x",
-                crypter,
-                "https://www.aliexpress.com/p/popular-landing/aliexpress.html",
-            ]
-        )
+        hops = [
+            "https://host-ff.invalid/external/x",
+            crypter,
+            "https://www.aliexpress.com/p/popular-landing/aliexpress.html",
+        ]
 
         class CfSession:
             # Mimics the solver-browser branch: reports the ad as its final URL, but
-            # exposes the recorded chain that walked through the crypter first.
+            # exposes the chain it recorded under this resolution's token.
             def get(
                 self,
                 url,
@@ -995,12 +994,13 @@ class NavigationChainResolutionTests(unittest.TestCase):
                 document_start_js=None,
                 execute_js=None,
             ):
+                token = re.search(r"var t='(\w+)'", document_start_js).group(1)
                 return BrowserSolverResponse(
                     url="https://www.aliexpress.com/p/popular-landing/aliexpress.html",
                     status_code=200,
                     headers={},
                     text="ad page",
-                    execute_js_result=chain,
+                    execute_js_result=json.dumps({"t": token, "u": hops}),
                 )
 
         for accept_offsite in (True, False):
@@ -1013,6 +1013,29 @@ class NavigationChainResolutionTests(unittest.TestCase):
                 accept_offsite=accept_offsite,
             )
             self.assertEqual(crypter, resolved)
+
+    def test_chain_from_an_earlier_request_in_the_session_is_ignored(self):
+        """Quasarr#543: window.name kept the first link's container, so every
+        later link of a WD release resolved to that one (the ddownload mirror)."""
+        from quasarr.providers.utils import (
+            first_crypter_in_chain,
+            navigation_chain_recorder_js,
+        )
+
+        first = "https://hide.invalid/container/first"
+        second = "https://hide.invalid/container/second"
+        old_token, _ = navigation_chain_recorder_js()
+        token, recorder_js = navigation_chain_recorder_js()
+
+        self.assertNotEqual(old_token, token)
+        self.assertIn(token, recorder_js)
+        # the chain still carries the previous request's token
+        stale = json.dumps({"t": old_token, "u": [first, second]})
+        self.assertIsNone(first_crypter_in_chain(stale, token))
+        # an untagged chain cannot be attributed to this request either
+        self.assertIsNone(first_crypter_in_chain(json.dumps([first, second]), token))
+        current = json.dumps({"t": token, "u": [second]})
+        self.assertEqual(second, first_crypter_in_chain(current, token))
 
 
 if __name__ == "__main__":
