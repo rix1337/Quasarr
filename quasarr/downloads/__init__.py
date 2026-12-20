@@ -24,6 +24,7 @@ from quasarr.providers.notifications import (
     update_release_notification,
 )
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.shared_state import connection_lost
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.utils import (
     download_package,
@@ -538,7 +539,7 @@ def process_links(
             return {"success": True, "title": title}
         if result.get("persisted_failure"):
             return {"success": True, "title": title, "failed": True}
-        if result.get("terminal"):
+        if result.get("terminal") or connection_lost():
             return fail(title, package_id, shared_state, reason=result.get("reason"))
         info(
             translate(
@@ -635,6 +636,7 @@ def download(
     password,
     imdb_id,
     source_key,
+    checked_package_id=None,
 ):
     """
     Main download entry point.
@@ -650,6 +652,9 @@ def download(
         imdb_id: IMDb ID (optional)
         source_key: Hostname shorthand from search. If not provided,
                     will be derived from URL matching against configured hostnames.
+        checked_package_id: Package ID the caller already confirmed does not
+                    exist yet; skips the repeated duplicate lookup if the
+                    package ID generated here is the same.
     """
     package_id = None
     package_identity = None
@@ -785,7 +790,9 @@ def download(
         )
 
         # Skip Download if package_id already exists
-        if package_id_exists(shared_state, package_id):
+        if package_id != checked_package_id and package_id_exists(
+            shared_state, package_id
+        ):
             warn(
                 translate(
                     "Package {package_id} already exists. Skipping download!",
@@ -887,6 +894,10 @@ def fail(title, package_id, shared_state, reason="Unknown error"):
                 "Reason for failure: {reason}", reason=_failure_description(reason)
             )
         )
+        if connection_lost():
+            # JDownloader dropped out during a native grab, which answers
+            # that instead: the release itself did not fail
+            return {"success": True, "title": title, "failed": True}
         StatsHelper(shared_state).increment_failed_downloads()
         blob = json.dumps({"title": title, "error": reason})
         shared_state.get_db("failed").store(package_id, json.dumps(blob))
