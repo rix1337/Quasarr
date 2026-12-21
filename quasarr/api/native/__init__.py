@@ -8,7 +8,7 @@ A JSON API that describes Quasarr in its own terms: releases with stable
 identifiers and untouched titles, and downloads with explicit lifecycle
 states and interaction requirements. It runs next to the Newznab- and
 SABnzbd-compatible API at /api and shares its search, download and package
-logic. See docs/ddl-api.md (the DDL API v1 spec) and docs/native-api.md.
+logic. See https://github.com/rix1337/DDL-API and docs/native-api.md.
 """
 
 import hashlib

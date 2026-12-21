@@ -1,8 +1,8 @@
 # Quasarr native API (`/api/v1`)
 
-Quasarr implements the [DDL API v1](ddl-api.md), an open JSON API for direct download (DDL) servers, at `/api/v1`. It returns releases with stable identifiers and untouched titles, and downloads with explicit lifecycle states and interaction requirements.
+Quasarr serves the [DDL API v1](https://github.com/rix1337/DDL-API) at `/api/v1`.
 
-The DDL API is written so that any DDL server can implement it and any client can use it. This page covers what is specific to Quasarr: its base URL, its `sources` extension, its health checks and how it behaves when JDownloader is away. The machine-readable contract is [`ddl-api.openapi.yaml`](ddl-api.openapi.yaml) (OpenAPI 3.1).
+The DDL API is written so that any DDL server can implement it and any client can use it. This page covers what is specific to Quasarr: its base URL, its `sources` extension, its health checks and how it behaves when JDownloader is away. The machine-readable contract is [`ddl-api.openapi.yaml`](https://github.com/rix1337/DDL-API/blob/main/ddl-api.openapi.yaml) (OpenAPI 3.1).
 
 ## Contents
 

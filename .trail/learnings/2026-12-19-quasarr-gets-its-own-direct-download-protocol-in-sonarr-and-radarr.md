@@ -4,7 +4,6 @@ author: Quasarr
 date: 2026-12-19
 touches:
   - docs/native-api.md
-  - docs/ddl-api.md
   - quasarr/api/native/__init__.py
 ---
 
