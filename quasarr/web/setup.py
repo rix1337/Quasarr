@@ -7,6 +7,7 @@ from quasarr.providers.html_templates import (
     render_centered_html,
     render_form,
 )
+from quasarr.web.help import pyload_script_hint
 
 
 def config_path_page(current_path):
@@ -111,10 +112,11 @@ def haul_setup_page():
 def pyload_setup_page():
     return render_form(
         "Set up pyLoad",
-        """
+        f"""
         <p>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</p>
         <p>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</p>
         <p><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</p>
+        {pyload_script_hint()}
         <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup data-retry>
             <input type="hidden" name="backend" value="pyload">
             <label for="pyload-url">pyLoad base URL</label>

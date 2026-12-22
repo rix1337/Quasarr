@@ -1562,5 +1562,9 @@
   "Disable asking for archive passwords in Haul.": "Desactiva en Haul la solicitud de contraseñas de archivos comprimidos.",
   "JDownloader unavailable": "JDownloader no disponible",
   "Haul did not extract the archive.": "Haul no extrajo el archivo comprimido.",
-  "Output files in Haul are missing or have the wrong size.": "Faltan archivos de salida en Haul o su tamaño es incorrecto."
+  "Output files in Haul are missing or have the wrong size.": "Faltan archivos de salida en Haul o su tamaño es incorrecto.",
+  "pyLoad needs a script to delete downloaded files when a download is removed. Without it, the files stay on disk.": "pyLoad necesita un script para eliminar los archivos descargados cuando se quita una descarga. Sin él, los archivos se quedan en el disco.",
+  "Automatic cleanup only deletes archives after extraction. It does not replace this script.": "La limpieza automática solo elimina los archivos comprimidos después de extraerlos. No sustituye a este script.",
+  "Open the script in a new tab": "Abrir el script en una pestaña nueva",
+  "Copy script": "Copiar script"
 }

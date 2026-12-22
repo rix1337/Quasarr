@@ -26,6 +26,7 @@ from quasarr.storage.setup.jdownloader import (
     save_jdownloader_settings,
     verify_jdownloader_credentials,
 )
+from quasarr.web.help import render_pyload_script
 from quasarr.web.setup import (
     device_page,
     downloader_page,
@@ -203,6 +204,8 @@ def downloader_config(shared_state):
     app.get("/jdownloader", callback=device_page)
     app.get("/haul", callback=haul_setup_page)
     app.get("/pyload", callback=pyload_setup_page)
+    # The pyLoad form links to its script there.
+    app.get("/help", callback=render_pyload_script)
 
     @app.post("/api/setup/downloader")
     def store_server():

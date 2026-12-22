@@ -137,6 +137,16 @@ class SettingsPageTests(unittest.TestCase):
         self.assertIn(headers["status"], (302, 303))
         self.assertTrue(headers["Location"].endswith("/settings/downloader"))
 
+    def test_the_pyload_form_always_links_to_its_script(self):
+        for selected in (None, "jdownloader", "pyload"):
+            with self.subTest(selected=selected):
+                if selected:
+                    Config("Downloader").save("backend", selected)
+                _, body = self.call("/settings/downloader")
+                self.assertEqual(1, body.count('href="/help#pyload-delete-script"'))
+                form = re.search(r'<form[^>]*id="pyload-form".*?</form>', body, re.S)[0]
+                self.assertIn('href="/help#pyload-delete-script" target="_blank"', form)
+
     def test_preferences_have_no_light_and_channels_show_on_or_off(self):
         _, board = self.call("/settings")
         for slug in ("crypters", "timeouts"):

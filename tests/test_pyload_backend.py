@@ -724,7 +724,9 @@ class RemovalTests(PyloadTestCase):
             help_page, "render_centered_html", side_effect=lambda page, *_, **__: page
         ):
             page = help_page.render_help()
-        script = html.unescape(re.search(r"<code>(#!/bin/sh.*?)</code>", page, re.S)[1])
+        script = html.unescape(
+            re.search(r'<code id="pyload-script">(#!/bin/sh.*?)</code>', page, re.S)[1]
+        )
         job = new_job_folder("Quasarr-", _TITLE)
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         path = root / "quasarr.sh"

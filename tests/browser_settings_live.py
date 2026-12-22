@@ -411,6 +411,59 @@ class SettingsLiveTests(unittest.TestCase):
         tiles = self.page.locator("#tiles").bounding_box()
         self.assertGreater(docs.bounding_box()["y"], tiles["y"] + tiles["height"])
 
+    def test_the_pyload_script_opens_in_view_and_copies_with_and_without_clipboard_api(
+        self,
+    ):
+        self.open("/settings/downloader")
+        self.page.locator("#pyload-url").fill("http://pyload.invalid")
+        with self.page.expect_popup() as popup:
+            self.page.locator("#pyload-form .setup-alert a").click()
+        expect(self.page.locator("#pyload-url")).to_have_value("http://pyload.invalid")
+        guide = popup.value
+        guide.select_option("#ui-language", "de")
+        guide.set_viewport_size({"width": 390, "height": 800})
+        # A reload would restore the scroll position instead of using the anchor.
+        address = guide.url
+        guide.goto("about:blank")
+        guide.goto(address, wait_until="networkidle")
+        script = guide.locator("#pyload-script")
+        expect(script).to_be_visible()
+        expect(guide.locator("#pyload-delete-script")).to_be_in_viewport()
+        self.assertGreaterEqual(
+            guide.locator("#pyload-delete-script").bounding_box()["y"],
+            guide.locator(".app-bar").bounding_box()["height"],
+        )
+        status = guide.locator("#pyload-script-status")
+        exact = script.text_content()
+        # A plain HTTP address in the LAN has no clipboard API.
+        for clipboard, copies, message in (
+            (True, True, "Kopiert!"),
+            (False, True, "Kopiert!"),
+            (False, False, "Kopieren fehlgeschlagen"),
+        ):
+            with self.subTest(clipboard=clipboard, copies=copies):
+                guide.evaluate(
+                    """([clipboard, copies]) => {
+                        window.copied = null;
+                        Groups.note(document.getElementById('pyload-script-status'), '', '');
+                        Object.defineProperty(navigator, 'clipboard',
+                            {configurable: true, value: clipboard
+                                ? {writeText: async text => { window.copied = text; }}
+                                : undefined});
+                        document.execCommand = () => {
+                            if (copies) window.copied = getSelection().toString();
+                            return copies;
+                        };
+                    }""",
+                    [clipboard, copies],
+                )
+                guide.locator("#pyload-script-copy").click()
+                expect(status).to_contain_text(message)
+                if copies:
+                    self.assertEqual(exact, guide.evaluate("window.copied"))
+                else:
+                    self.assertEqual(exact, guide.evaluate("getSelection().toString()"))
+
     # --- paging through the sections ---------------------------------------------------
     def test_pager_walks_the_sections_in_overview_order_without_wrapping(self):
         self.page.set_viewport_size({"width": 390, "height": 800})

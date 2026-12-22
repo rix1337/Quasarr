@@ -24,6 +24,7 @@ body .inner:has(.sites) { max-width: 760px; }
 .group-list > * + *, .group .group-list > button.row + *, .group .group-list > * + button.row { border-top: 1px solid var(--divider-color); }
 .group-foot, .group-note { margin: 8px 16px 0; font-size: .86rem; line-height: 1.5; color: var(--text-muted); text-align: left; }
 .group-foot a { color: var(--link-color); }
+.group + .setup-alert { margin-top: 16px; }
 .group-note:empty { display: none; }
 .group-note[data-state=error] { color: var(--error-color); }
 .group-note[data-state=success] { color: var(--success-color); }

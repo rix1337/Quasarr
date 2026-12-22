@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -137,6 +138,40 @@ class DownloaderSetupTests(unittest.TestCase):
         )
         self.assertIsNone(selected_backend(shared_state))
         self.assertNotIn(self.candidate["token"].encode(), body)
+
+    def test_pyload_setup_opens_its_script_without_leaving_the_wizard(self):
+        with patch.object(web_server, "serve_setup", side_effect=lambda app: app):
+            app = downloader_config(shared_state)
+            _, form = self.request("/pyload", app=app)
+            link = b'<a href="/help#pyload-delete-script" target="_blank"'
+            self.assertIn(link, form)
+            self.assertNotIn(link, self.request("/haul", app=app)[1])
+            status, page = self.request("/help", app=app)
+            self.assertEqual(status, 200)
+            self.assertIn(b'id="pyload-delete-script"', page)
+            self.assertNotIn(b'id="primary-nav"', page)
+            self.assertIn(b'id="pyload-script-copy"', page)
+            self.assertIn(b"scripts/package_deleted/quasarr.sh", page)
+            self.assertIn(b"/static/help.js", page)
+            # Setup serves none of the pages the full guide links to.
+            links = set(re.findall(rb'<a [^>]*href="(/[^"]*)"', page))
+            self.assertLessEqual(links, {b"/"})
+            app.catchall = True
+            for path in ("/settings", "/settings/downloader", "/packages", "/sites"):
+                self.assertEqual(self.request(path, app=app)[0], 404, path)
+
+    def test_help_during_setup_needs_the_login(self):
+        with (
+            patch.object(web_server, "serve_setup", side_effect=lambda app: app),
+            patch.multiple(auth, _AUTH_USER="user", _AUTH_PASS="synthetic"),
+        ):
+            for kind, denied in (("form", 302), ("basic", 401)):
+                with self.subTest(kind=kind), patch.object(auth, "_AUTH_TYPE", kind):
+                    app = downloader_config(shared_state)
+                    app.catchall = True
+                    status, body = self.request("/help", app=app)
+                    self.assertEqual(status, denied)
+                    self.assertNotIn(b"pyload-delete-script", body)
 
     def test_failed_setup_can_be_retried_without_echoing_the_key(self):
         reason = "The connection check failed."

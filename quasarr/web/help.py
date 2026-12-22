@@ -5,9 +5,47 @@
 
 from quasarr.providers.html_templates import render_centered_html
 
+_PYLOAD_SCRIPT = """  <h4 id="pyload-delete-script" data-ui>Delete files with pyLoad</h4>
+  <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
+  <p data-ui>Automatic cleanup only deletes archives after extraction. It does not replace this script.</p>
+  <div class="help-copy">
+    <button type="button" class="btn-secondary" id="pyload-script-copy">Copy script</button>
+    <p class="group-note" id="pyload-script-status" role="status" aria-live="polite"></p>
+  </div>
+  <pre translate="no"><code id="pyload-script">#!/bin/sh
+LC_ALL=C
+case "$4" in "[quasarr-"*"][quasarr-delete]") ;; *) exit 0 ;; esac
+case "$3" in /*) name=${3##*/} ;; *) exit 0 ;; esac
+case "$name" in Quasarr-*--*) id=${name##*--} ;; *) exit 0 ;; esac
+case "$id" in *[!0-9a-f]*) exit 0 ;; esac
+if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
+<script defer src="/static/help.js"></script>
+"""
+
+
+def pyload_script_hint():
+    """Point both pyLoad forms to the script. The new tab keeps what was entered."""
+    return """
+        <div class="setup-alert">
+            <p data-ui>pyLoad needs a script to delete downloaded files when a download is removed. Without it, the files stay on disk.</p>
+            <p data-ui>Automatic cleanup only deletes archives after extraction. It does not replace this script.</p>
+            <a href="/help#pyload-delete-script" target="_blank" rel="noopener" data-ui>Open the script in a new tab</a>
+        </div>
+    """
+
+
+def render_pyload_script():
+    """Only the script: the rest of the guide links to pages setup does not serve."""
+    return render_centered_html(
+        '<link rel="stylesheet" href="/static/help.css"><div class="groups help">'
+        + _PYLOAD_SCRIPT
+        + "</div>"
+    )
+
 
 def render_help():
-    return render_centered_html("""
+    return render_centered_html(
+        """
 <link rel="stylesheet" href="/static/dashboard.css">
 <link rel="stylesheet" href="/static/help.css">
 <div class="dash groups help">
@@ -143,18 +181,9 @@ def render_help():
       <li data-ui>pyLoad cannot delete files through its API. Without the script below, they stay when a download is deleted, and you clean them up yourself.</li>
     </ul>
   </details>
-  <details>
-    <summary data-ui>Delete files with pyLoad</summary>
-    <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
-    <pre translate="no"><code>#!/bin/sh
-LC_ALL=C
-case "$4" in "[quasarr-"*"][quasarr-delete]") ;; *) exit 0 ;; esac
-case "$3" in /*) name=${3##*/} ;; *) exit 0 ;; esac
-case "$name" in Quasarr-*--*) id=${name##*--} ;; *) exit 0 ;; esac
-case "$id" in *[!0-9a-f]*) exit 0 ;; esac
-if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
-  </details>
-
+"""
+        + _PYLOAD_SCRIPT
+        + """
   <h3 data-ui>Categories and mirrors</h3>
   <p data-ui><span data-ui>Manage them under</span> <a href="/categories"><strong data-ui>Categories</strong></a>.</p>
   <ul>
@@ -293,4 +322,5 @@ if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
     <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert.</span></p>
   </details>
 </div>
-""")
+"""
+    )

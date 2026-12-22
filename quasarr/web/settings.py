@@ -18,6 +18,7 @@ from quasarr.providers.notifications.helpers.notification_types import (
     get_user_configurable_notification_types,
 )
 from quasarr.web import icon
+from quasarr.web.help import pyload_script_hint
 from quasarr.web.layout import json_for_script
 
 # slug, icon, title: one overview row and one page each, in the order of the overview
@@ -592,7 +593,8 @@ def _pyload_settings(ctx, active):
                 + "<span data-ui>Leave the folder empty if your apps use the same path as pyLoad.</span> "
                 "<span data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</span>"
             ),
-        ),
+        )
+        + pyload_script_hint(),
         "pyload-form",
     )
 
