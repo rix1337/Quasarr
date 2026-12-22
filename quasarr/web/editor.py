@@ -136,7 +136,7 @@ _WIZARD_HTML = """
       <select id="w-method"><option value="get">GET</option><option value="post">POST form</option></select>
       <label for="w-search-url">Search address</label>
       <input id="w-search-url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="/?s={q}">
-      <p class="hint">{q} is replaced by what Quasarr searches for.</p>
+      <p class="hint"><code translate="no">{q}</code> <span data-ui>is replaced by what Quasarr searches for.</span></p>
       <div id="w-body-wrap" hidden>
         <label for="w-search-body">Form fields</label>
         <input id="w-search-body" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="search={q}">

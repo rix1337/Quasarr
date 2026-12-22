@@ -15,99 +15,57 @@ from quasarr.downloads.packages import delete_package
 
 
 class PackageDeleteTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(
+            patch(
+                "quasarr.downloads.backends.config.selected_backend",
+                return_value="jdownloader",
+            )
+        )
+
     def _shared_state(self):
         shared_state = MagicMock()
-        shared_state.get_device.return_value = MagicMock()
+        device = shared_state.get_device.return_value
+        for section in (device.linkgrabber, device.downloads):
+            section.query_packages.return_value = []
+            section.query_links.return_value = []
+        device.linkgrabber.is_collecting.return_value = False
         return shared_state
 
     def test_missing_package_delete_fails_by_default(self):
         shared_state = self._shared_state()
 
-        with (
-            patch(
-                "quasarr.downloads.packages.JDPackageCache",
-                return_value=MagicMock(stale=False),
-            ) as cache_cls,
-            patch(
-                "quasarr.downloads.packages.get_packages",
-                return_value={"queue": [], "history": []},
-            ) as get_packages,
-        ):
-            deleted = delete_package(
-                shared_state,
-                "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
-            )
-
-        self.assertFalse(deleted)
-        cache_cls.assert_called_once_with(
-            shared_state.get_device.return_value, last_known=False
-        )
-        get_packages.assert_called_once_with(
-            shared_state, _cache=cache_cls.return_value, auto_start=False
-        )
-
-    def test_given_device_is_used_instead_of_waiting_for_a_reconnect(self):
-        shared_state = self._shared_state()
-        device = MagicMock()
-
-        with (
-            patch(
-                "quasarr.downloads.packages.JDPackageCache",
-                return_value=MagicMock(stale=False),
-            ) as cache_cls,
-            patch(
-                "quasarr.downloads.packages.get_packages",
-                return_value={"queue": [], "history": []},
-            ),
-        ):
+        self.assertFalse(
             delete_package(
                 shared_state,
                 "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
-                device=device,
             )
+        )
 
-        cache_cls.assert_called_once_with(device, last_known=True)
-        shared_state.get_device.assert_not_called()
-
-    def test_unreadable_jdownloader_fails_a_native_delete(self):
+    def test_unreadable_jdownloader_fails_the_delete(self):
         shared_state = self._shared_state()
+        shared_state.get_device.return_value.downloads.query_packages.return_value = (
+            False
+        )
 
-        with (
-            patch(
-                "quasarr.downloads.packages.JDPackageCache",
-                return_value=MagicMock(stale=True),
-            ),
-            patch(
-                "quasarr.downloads.packages.get_packages",
-                return_value={"queue": [], "history": []},
-            ),
-        ):
-            deleted = delete_package(
+        self.assertFalse(
+            delete_package(
                 shared_state,
                 "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
                 missing_ok=True,
-                device=MagicMock(),
             )
-
-        self.assertFalse(deleted)
+        )
 
     def test_missing_package_delete_can_be_idempotent_for_arr_clients(self):
         shared_state = self._shared_state()
 
-        with (
-            patch("quasarr.downloads.packages.JDPackageCache"),
-            patch(
-                "quasarr.downloads.packages.get_packages",
-                return_value={"queue": [], "history": []},
-            ),
-        ):
-            deleted = delete_package(
+        self.assertTrue(
+            delete_package(
                 shared_state,
                 "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
                 missing_ok=True,
             )
-
-        self.assertTrue(deleted)
+        )
 
     def test_arr_delete_endpoint_treats_missing_package_as_complete(self):
         app = Bottle()

@@ -372,7 +372,7 @@ class Source(AbstractDownloadSource):
             if best_hide:
                 debug(
                     translate(
-                        "Tier 1: {best_hide} online hide.cx container(s) - handing to JDownloader",
+                        "Tier 1: {best_hide} online hide.cx container(s) - handing to the downloader",
                         best_hide=best_hide[0],
                     )
                 )
@@ -391,7 +391,7 @@ class Source(AbstractDownloadSource):
             if best_fc:
                 debug(
                     translate(
-                        "Tier 2: {best_fc} online filecrypt container(s) - handing to JDownloader",
+                        "Tier 2: {best_fc} online filecrypt container(s) - handing to the downloader",
                         best_fc=best_fc[0],
                     )
                 )
@@ -401,7 +401,7 @@ class Source(AbstractDownloadSource):
             if best_direct and best_direct[1]:
                 debug(
                     translate(
-                        "Tier 3: {count} direct link(s) from best mirror ({best_direct} online hoster(s)) - handing to JDownloader",
+                        "Tier 3: {count} direct link(s) from best mirror ({best_direct} online hoster(s)) - handing to the downloader",
                         count=len(best_direct[1]),
                         best_direct=best_direct[0],
                     )
@@ -423,7 +423,7 @@ class Source(AbstractDownloadSource):
             if red_links:
                 debug(
                     translate(
-                        "Tier 4: no online signal; handing first offline-flagged mirror to JDownloader as last resort"
+                        "Tier 4: no online signal; handing first offline-flagged mirror to the downloader as last resort"
                     )
                 )
                 return {"links": red_links}

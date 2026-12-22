@@ -17,3 +17,5 @@ Why: Names and comments can be changed by JDownloader or collide across jobs. Th
 ## Watch out
 
 Package operations filter links by package UUID and recognize only IDs matching the project pattern.
+
+Deleting is the exception. When no package has the ID, it falls back to the title, also when one title only contains the other. JDownloader can lose the comment that holds the ID, and then the title is all that is left to find the package by. The web pages and the SABnzbd-compatible API therefore send the title along. The fallback was dropped once as unsafe and restored, because those packages could no longer be deleted. Haul and pyLoad do not need it, since Quasarr records their packages itself.

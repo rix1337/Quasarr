@@ -388,6 +388,7 @@ class Harness:
         shared_state.update("user_agent", "e2e-harness")
         shared_state.update("helper_active", False)
         shared_state.update("device", self.device)
+        Config("Downloader").save("backend", "jdownloader")
         if not Config("API").get("key"):
             Config("API").save("key", os.urandom(32).hex())
         self.api_key = Config("API").get("key")

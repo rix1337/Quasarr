@@ -11,9 +11,9 @@ from quasarr.constants import (
     LINK_PROTECTION_NAMES,
     PROTECTED_PATTERNS,
 )
+from quasarr.downloads.backends import contains
 from quasarr.downloads.linkcrypters.hide import decrypt_links_if_hide
 from quasarr.downloads.mirror_filters import filter_final_download_urls, mirror_allowed
-from quasarr.downloads.packages import get_packages
 from quasarr.downloads.sources import get_sources as get_download_sources
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
@@ -231,9 +231,10 @@ def submit_final_download_urls(
     package_id,
     remove_protected=False,
     notification_details=None,
+    archive_password=None,
 ):
     """
-    Final mirror whitelist check before sending direct HTTP links to JDownloader.
+    Final mirror whitelist check before sending direct HTTP links to the downloader.
     """
     protected_release = None
     if remove_protected:
@@ -289,7 +290,20 @@ def submit_final_download_urls(
             title=title,
         )
     )
-    if download_package(final_urls, title, password, package_id, shared_state):
+    # A release can need one password for its links and another for its archives.
+    download_password = password
+    if protected_release and protected_release.get("archive_password"):
+        download_password = protected_release.get("password")
+        archive_password = protected_release["archive_password"]
+    submission = download_package(
+        final_urls,
+        title,
+        archive_password or password,
+        package_id,
+        shared_state,
+        download_password=download_password,
+    )
+    if submission:
         if remove_protected:
             _delete_protected_package(shared_state, package_id)
             if protected_release:
@@ -302,24 +316,36 @@ def submit_final_download_urls(
         return {"success": True, "links": final_urls}
     return {
         "success": False,
-        "reason": LogMessage(
+        "reason": getattr(submission, "reason", "")
+        or LogMessage(
             "Failed to add {count} links to linkgrabber", count=len(final_urls)
         ),
     }
 
 
-def handle_direct_links(shared_state, links, title, password, package_id):
-    """Send direct hoster links to JDownloader."""
+def handle_direct_links(
+    shared_state, links, title, password, package_id, archive_password=None
+):
+    """Send direct hoster links to the downloader."""
     urls = [link[0] for link in links]
-    result = submit_final_download_urls(shared_state, urls, title, password, package_id)
+    result = submit_final_download_urls(
+        shared_state,
+        urls,
+        title,
+        password,
+        package_id,
+        archive_password=archive_password,
+    )
     if result["success"]:
         StatsHelper(shared_state).increment_package_with_links(result["links"])
         return {"success": True}
     return result
 
 
-def handle_auto_decrypt_links(shared_state, links, title, password, package_id):
-    """Decrypt hide.cx links and send to JDownloader."""
+def handle_auto_decrypt_links(
+    shared_state, links, title, password, package_id, archive_password=None
+):
+    """Decrypt hide.cx links and send to the downloader."""
     result = decrypt_links_if_hide(shared_state, links)
 
     if result.get("status") != "success":
@@ -344,7 +370,12 @@ def handle_auto_decrypt_links(shared_state, links, title, password, package_id):
     )
 
     submit_result = submit_final_download_urls(
-        shared_state, decrypted_urls, title, password, package_id
+        shared_state,
+        decrypted_urls,
+        title,
+        password,
+        package_id,
+        archive_password=archive_password,
     )
     if submit_result["success"]:
         StatsHelper(shared_state).increment_package_with_links(submit_result["links"])
@@ -501,7 +532,12 @@ def process_links(
             )
         )
         result = handle_direct_links(
-            shared_state, classified["direct"], title, password, package_id
+            shared_state,
+            classified["direct"],
+            title,
+            password,
+            package_id,
+            source_result.get("archive_password"),
         )
         if result["success"]:
             send_notification(
@@ -526,7 +562,12 @@ def process_links(
             )
         )
         result = handle_auto_decrypt_links(
-            shared_state, classified["auto"], title, password, package_id
+            shared_state,
+            classified["auto"],
+            title,
+            password,
+            package_id,
+            source_result.get("archive_password"),
         )
         if result["success"]:
             send_notification(
@@ -609,21 +650,7 @@ def package_id_exists(shared_state, package_id):
     if shared_state.get_db("failed").retrieve(package_id):
         return True
 
-    data = (
-        shared_state.run_device_request(
-            "load package state for duplicate detection",
-            lambda _device: get_packages(shared_state),
-            default={},
-        )
-        or {}
-    )
-
-    for section in ("queue", "history"):
-        for pkg in data.get(section, []) or []:
-            if pkg.get("nzo_id") == package_id:
-                return True
-
-    return False
+    return contains(shared_state, package_id)
 
 
 def download(

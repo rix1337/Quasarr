@@ -154,7 +154,7 @@ function showCountdown(label, seconds, complete) {
         && history.length > 1;
 
     if (canGoBack && from.pathname + from.search !== new URL(parent).pathname + new URL(parent).search) {
-        crumb.href = from.href;
+        crumb.setAttribute('href', from.pathname + from.search);
         const label = crumb.querySelector('[data-ui]');
         if (label && typeof window.setMessage === 'function') window.setMessage(label, 'Back');
     }

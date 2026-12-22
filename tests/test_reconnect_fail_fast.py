@@ -6,6 +6,7 @@ import threading
 import unittest
 from unittest import mock
 
+from quasarr.downloads.backends import jd_connection
 from quasarr.providers import shared_state
 from quasarr.providers.myjd_api import MYJDException
 
@@ -14,9 +15,9 @@ class ReconnectFailFastTests(unittest.TestCase):
     def test_lost_connection_raises_instead_of_waiting(self):
         with (
             mock.patch.object(shared_state, "values", {"device": object()}),
-            mock.patch.object(shared_state, "check_device", return_value=False),
+            mock.patch.object(jd_connection, "check_device", return_value=False),
             mock.patch.object(shared_state, "update"),
-            mock.patch.object(shared_state.time, "sleep") as sleep,
+            mock.patch.object(jd_connection.time, "sleep") as sleep,
         ):
             with shared_state.reconnect_without_waiting():
                 with self.assertRaises(MYJDException):
@@ -28,8 +29,8 @@ class ReconnectFailFastTests(unittest.TestCase):
             raise MYJDException("timeout")
 
         with (
-            mock.patch.object(shared_state, "get_device", return_value=object()),
-            mock.patch.object(shared_state, "connect_device", return_value=False),
+            mock.patch.object(jd_connection, "get_device", return_value=object()),
+            mock.patch.object(jd_connection, "connect_device", return_value=False),
             mock.patch.object(shared_state, "update"),
         ):
             with shared_state.reconnect_without_waiting():
@@ -39,7 +40,7 @@ class ReconnectFailFastTests(unittest.TestCase):
         self.assertFalse(shared_state.connection_lost())
 
     def test_a_request_the_transport_could_not_send_counts_as_lost(self):
-        with mock.patch.object(shared_state, "get_device", return_value=object()):
+        with mock.patch.object(jd_connection, "get_device", return_value=object()):
             self.assertFalse(
                 shared_state.run_device_request("synthetic", lambda _d: False)
             )
@@ -52,14 +53,14 @@ class ReconnectFailFastTests(unittest.TestCase):
         seen = {}
 
         def other_thread():
-            seen["fail_fast"] = getattr(shared_state._reconnect, "fail_fast", False)
+            seen["fail_fast"] = getattr(jd_connection._reconnect, "fail_fast", False)
 
         with shared_state.reconnect_without_waiting():
             thread = threading.Thread(target=other_thread)
             thread.start()
             thread.join()
         self.assertEqual({"fail_fast": False}, seen)
-        self.assertFalse(getattr(shared_state._reconnect, "fail_fast", False))
+        self.assertFalse(getattr(jd_connection._reconnect, "fail_fast", False))
 
 
 if __name__ == "__main__":

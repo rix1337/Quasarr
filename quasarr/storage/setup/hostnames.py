@@ -259,7 +259,7 @@ def hostname_credentials_config(shared_state, shorthand, domain):
                 "This setup step has changed. Return to setup to continue."
             )
         if web_server.setup_step_finished():
-            return render_success(f"{sh} credentials already being processed", 5)
+            return render_success("These credentials are already being processed.", 5)
 
         user = request.forms.getunicode("user")
         password = request.forms.getunicode("password")
