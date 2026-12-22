@@ -11,15 +11,29 @@ uv sync --group dev
 uv run Quasarr.py
 ```
 
-This works for UI, API and provider development. Sites that require browser checks need the Docker runtime.
+This works for UI, API and provider development. Restart it after Python edits. Sites that require browser checks and GitHub sign-in also need the browser runtime.
 
 ## Development with the browser runtime
 
+With Docker running, start Quasarr like this instead:
+
 ```sh
-docker compose -f docker/dev-services-compose.yml --profile combined up
+uv run docker/dev_runtime.py
 ```
 
-This starts JDownloader and mounts your checkout into the Quasarr beta image. Restart Quasarr after Python edits. Set `CONFIG_VOLUMES` to choose a data directory or `QUASARR_DEV_IMAGE` to use a local combined image. Omit `--profile combined` to run JDownloader alone.
+Your checkout still runs directly on your machine with the same `.env` and data. Only the browser runtime of the released image runs in Docker, connected as in production. There is nothing to build, and the runtime opens no ports. Stop both with Ctrl+C. On Windows, run it inside WSL.
+
+To test CAPTCHA solving, sign in under Settings > CAPTCHA solving. The runtime checks your own sponsor or contributor access with GitHub.
+
+Set `QUASARR_RUNTIME_IMAGE` to use another runtime image.
+
+## Development with JDownloader
+
+```sh
+docker compose -f docker/dev-services-compose.yml up
+```
+
+Set `CONFIG_VOLUMES` to choose a data directory.
 
 ## Before opening a PR
 

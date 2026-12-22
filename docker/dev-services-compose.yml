@@ -15,15 +15,3 @@ services:
         max-size: "10m"
         max-file: "1"
     restart: unless-stopped
-
-  quasarr:
-    profiles: [combined]
-    image: ${QUASARR_DEV_IMAGE:-ghcr.io/rix1337/quasarr:beta}
-    ports:
-      - "8080:8080"
-    volumes:
-      - ${CONFIG_VOLUMES:-./dev-data}/quasarr:/config
-      - ../quasarr:/workspace/quasarr:ro
-    environment:
-      PYTHONPATH: /workspace:/
-      TZ: Europe/Berlin
