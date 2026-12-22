@@ -16,7 +16,11 @@ from quasarr.downloads.backends.config import (
     downloader_configured,
     migrate_downloader_selection,
 )
-from quasarr.downloads.backends.lifecycle import haul_connection, jdownloader_connection
+from quasarr.downloads.backends.lifecycle import (
+    haul_connection,
+    jdownloader_connection,
+    pyload_connection,
+)
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers import auth, shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
@@ -425,6 +429,13 @@ def run():
             daemon=True,
         )
         haul.start()
+
+        pyload = multiprocessing.Process(
+            target=pyload_connection,
+            args=(shared_state_dict, shared_state_lock),
+            daemon=True,
+        )
+        pyload.start()
 
         updater = multiprocessing.Process(
             target=update_checker,

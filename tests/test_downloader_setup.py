@@ -19,6 +19,7 @@ from quasarr.downloads.backends.config import (
     haul_config,
     jd_enabled,
     migrate_downloader_selection,
+    pyload_config,
     selected_backend,
 )
 from quasarr.downloads.backends.contract import DownloadRequest
@@ -252,3 +253,106 @@ class DownloaderSetupTests(unittest.TestCase):
         connect_jd.assert_not_called()
         self.assertFalse(lifecycle.haul_health(shared_state)["ready"])
         self.assertTrue(lifecycle.haul_health(shared_state)["reachable"])
+
+    def test_pyload_is_validated_saved_and_kept_while_it_owns_jobs(self):
+        candidate = {
+            "backend": "pyload",
+            "url": "http://pyload.invalid:8000/",
+            "token": "pl_synthetic-key",
+            "import_root": "/data/pyload",
+        }
+        with (
+            patch(
+                "quasarr.downloads.backends.pyload.validate_config",
+                return_value=dict(self.validate.return_value),
+            ) as validate,
+            patch.object(web_server, "serve_setup", side_effect=lambda app: app),
+            patch.object(web_server, "finish_setup_step") as finish,
+        ):
+            app = downloader_config(shared_state)
+            self.assertIn(b"/pyload", self.request("/", app=app)[1])
+            self.assertIn(b'name="import_root"', self.request("/pyload", app=app)[1])
+            status, body = self.request(
+                "/api/setup/downloader", candidate, form=True, app=app
+            )
+            self.assertEqual(status, 200)
+            finish.assert_called_once()
+            self.assertNotIn(candidate["token"].encode(), body)
+            self.assertNotIn(
+                candidate["token"].encode(),
+                Path(self.values["configfile"]).read_bytes(),
+            )
+            self.assertEqual(selected_backend(shared_state), "pyload")
+            self.assertTrue(downloader_configured(shared_state))
+            self.assertEqual(
+                pyload_config(shared_state),
+                {
+                    "url": "http://pyload.invalid:8000",
+                    "token": candidate["token"],
+                    "done_dir": "/downloads",
+                    "import_root": "/data/pyload",
+                },
+            )
+            _, body = self.request("/status")
+            self.assertEqual(set(json.loads(body)["backends"]), {"pyload"})
+            self.assertNotIn(candidate["token"].encode(), body)
+            self.assertFalse(haul_config(shared_state))
+
+            # The saved key never goes to another address.
+            validate.reset_mock()
+            moved = dict(candidate, url="http://other.invalid", token="")
+            self.assertEqual(self.request("/settings", moved)[0], 400)
+            relative = dict(candidate, import_root="pyload")
+            self.assertEqual(self.request("/settings", relative)[0], 400)
+            with self.jobs("pyload"):
+                for change in ({"url": "http://other.invalid"}, {"import_root": ""}):
+                    status, _ = self.request("/settings", dict(candidate, **change))
+                    self.assertEqual(status, 409)
+                validate.assert_not_called()
+                rotated = dict(candidate, token="pl_new-key")
+                self.assertEqual(self.request("/settings", rotated)[0], 200)
+            self.assertEqual(pyload_config(shared_state)["token"], "pl_new-key")
+
+            # Switching keeps the connection for the jobs that are left.
+            self.assertEqual(self.request("/settings", self.candidate)[0], 200)
+            self.assertEqual(selected_backend(shared_state), "haul")
+            kept = dict(candidate, token="", activate=False)
+            self.assertEqual(self.request("/settings", kept)[0], 200)
+            self.assertEqual(selected_backend(shared_state), "haul")
+
+    def test_pyload_worker_checks_the_server_and_reports_changes_once(self):
+        Config("Downloader").save_many(
+            {
+                "backend": "pyload",
+                "pyload_url": "http://pyload.invalid",
+                "pyload_token": "pl_synthetic-key",
+                "pyload_done_dir": "/downloads",
+            }
+        )
+        self.assertFalse(submission_ready(shared_state))
+        healthy = dict(self.validate.return_value)
+        broken = dict(healthy, ready=False, reason="pyLoad rejected the API key.")
+        with (
+            patch.object(lifecycle, "configure_error_log"),
+            patch.object(
+                lifecycle,
+                "time",
+                Mock(sleep=Mock(side_effect=[None, None, KeyboardInterrupt])),
+            ) as clock,
+            patch(
+                "quasarr.downloads.backends.pyload.validate_config",
+                side_effect=[healthy, healthy, RuntimeError("pl_synthetic-key")],
+            ),
+            patch.object(lifecycle, "info") as info,
+            patch.object(lifecycle, "warn") as warn,
+        ):
+            lifecycle.pyload_connection(self.values, shared_state.lock)
+        self.assertEqual([60, 60, 30], [c.args[0] for c in clock.sleep.call_args_list])
+        info.assert_called_once()
+        warn.assert_called_once()
+        self.assertNotIn("pl_synthetic-key", str(warn.call_args))
+        self.assertFalse(submission_ready(shared_state))
+        shared_state.update("pyload_health", broken)
+        self.assertEqual(
+            lifecycle.pyload_health(shared_state)["reason"], broken["reason"]
+        )

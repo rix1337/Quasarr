@@ -4,7 +4,7 @@ from quasarr.i18n import translate
 from quasarr.providers.log import info
 from quasarr.storage.config import Config
 
-BACKENDS = {"jdownloader": "JDownloader", "haul": "Haul"}
+BACKENDS = {"jdownloader": "JDownloader", "haul": "Haul", "pyload": "pyLoad"}
 
 
 def _has_config(shared_state):
@@ -19,17 +19,29 @@ def selected_backend(shared_state):
     return name if name in BACKENDS else None
 
 
-def haul_config(shared_state):
+def _server_config(shared_state, name, keys):
     if not _has_config(shared_state):
         return {}
     config = Config("Downloader", create=False)
     values = {
-        key.removeprefix("haul_"): str(value or "")
-        for key, value in config.get_many(
-            ("haul_url", "haul_token", "haul_done_dir", "haul_import_root")
-        ).items()
+        key.removeprefix(f"{name}_"): str(value or "")
+        for key, value in config.get_many([f"{name}_{key}" for key in keys]).items()
     }
     return values if any(values.values()) else {}
+
+
+def haul_config(shared_state):
+    return _server_config(
+        shared_state, "haul", ("url", "token", "done_dir", "import_root")
+    )
+
+
+def pyload_config(shared_state):
+    return _server_config(
+        shared_state,
+        "pyload",
+        ("url", "token", "done_dir", "import_root"),
+    )
 
 
 def jd_configured(shared_state):
@@ -41,15 +53,16 @@ def jd_configured(shared_state):
 
 def jd_enabled(shared_state):
     # JDownloader keeps its own jobs, so a configured device stays in use while
-    # Haul is selected.
+    # another downloader is selected.
     return selected_backend(shared_state) == "jdownloader" or jd_configured(
         shared_state
     )
 
 
 def downloader_configured(shared_state):
-    if selected_backend(shared_state) == "haul":
-        config = haul_config(shared_state)
+    servers = {"haul": haul_config, "pyload": pyload_config}
+    if selected_backend(shared_state) in servers:
+        config = servers[selected_backend(shared_state)](shared_state)
         return all(config.get(key) for key in ("url", "token", "done_dir"))
     return selected_backend(shared_state) == "jdownloader" and jd_configured(
         shared_state

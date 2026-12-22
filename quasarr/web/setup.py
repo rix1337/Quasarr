@@ -41,6 +41,7 @@ def downloader_page():
         <div class="button-row">
             <a class="btn-secondary" href="/jdownloader" translate="no">JDownloader</a>
             <a class="btn-secondary" href="/haul" translate="no">Haul</a>
+            <a class="btn-secondary" href="/pyload" translate="no">pyLoad</a>
         </div>
         """,
     )
@@ -99,6 +100,28 @@ def haul_setup_page():
             <label for="haul-import-root">Import folder mapping (optional)</label>
             <input type="text" id="haul-import-root" name="import_root">
             <button type="submit" class="btn-primary">Validate and use Haul</button>
+        </form>
+        <p><a href="/" data-ui>Choose a downloader</a></p>
+        """,
+    )
+
+
+def pyload_setup_page():
+    return render_form(
+        "Set up pyLoad",
+        """
+        <p>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</p>
+        <p>Quasarr changes pyLoad's settings for your apps itself, for example to unpack archives.</p>
+        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup>
+            <input type="hidden" name="backend" value="pyload">
+            <label for="pyload-url">pyLoad base URL</label>
+            <input type="url" id="pyload-url" name="url" required>
+            <label for="pyload-token">API key</label>
+            <input type="password" id="pyload-token" name="token" autocomplete="new-password">
+            <label for="pyload-import-root">Download folder in your apps (optional)</label>
+            <input type="text" id="pyload-import-root" name="import_root">
+            <p>Leave the folder empty if your apps use the same path as pyLoad.</p>
+            <button type="submit" class="btn-primary">Validate and use pyLoad</button>
         </form>
         <p><a href="/" data-ui>Choose a downloader</a></p>
         """,

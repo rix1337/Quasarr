@@ -6,7 +6,7 @@
 from bottle import redirect, response
 
 from quasarr.api.jdownloader import get_jdownloader_status
-from quasarr.downloads.backends.config import haul_config
+from quasarr.downloads.backends.config import haul_config, pyload_config
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     show_logout_link,
@@ -47,6 +47,7 @@ def settings_context():
 
     jd_config = Config("JDownloader", create=False)
     haul = haul_config(shared_state)
+    pyload = pyload_config(shared_state)
     sites = sites_overview(shared_state)["sites"]
     radarr_config = Config("Radarr")
     sonarr_config = Config("Sonarr")
@@ -58,6 +59,8 @@ def settings_context():
         "downloader_status": downloader_status(shared_state),
         "haul_url": haul.get("url", ""),
         "haul_import_root": haul.get("import_root", ""),
+        "pyload_url": pyload.get("url", ""),
+        "pyload_import_root": pyload.get("import_root", ""),
         "jd_status": get_jdownloader_status(shared_state),
         "jd_user": jd_config.get("user") or "",
         "jd_pass": jd_config.get("password") or "",

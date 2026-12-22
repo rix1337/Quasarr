@@ -14,14 +14,19 @@ def backend_for(shared_state, name) -> Downloader:
         from .haul import HaulBackend
 
         return HaulBackend(shared_state, haul_config(shared_state))
+    if name == "pyload":
+        from .config import pyload_config
+        from .pyload import PyloadBackend
+
+        return PyloadBackend(shared_state, pyload_config(shared_state))
     raise ValueError("Unknown downloader")
 
 
 def _job_modules():
     """Downloaders whose jobs Quasarr records itself. JDownloader keeps its own."""
-    from . import haul
+    from . import haul, pyload
 
-    return {"haul": haul}
+    return {"haul": haul, "pyload": pyload}
 
 
 def _job_owner(shared_state, package_id, include_removed=False):
@@ -42,10 +47,10 @@ def removal_pending(shared_state, package_id):
 
 
 def mixed_mode(shared_state):
-    from .config import haul_config, selected_backend
+    from .config import haul_config, pyload_config, selected_backend
 
     return selected_backend(shared_state) in _job_modules() or bool(
-        haul_config(shared_state)
+        haul_config(shared_state) or pyload_config(shared_state)
     )
 
 
@@ -98,7 +103,7 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
     name = selected_backend(shared_state)
     if name is None:
         return Submission("unavailable", LogMessage("Choose a downloader first."))
-    # Haul rechecks the selected instance under the settings lock.
+    # Haul and pyLoad recheck the selected instance under the settings lock.
     result = backend_for(shared_state, name).submit(request)
     if result.status == "unavailable":
         mark_lost()
@@ -111,17 +116,21 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
 
 def any_ready(shared_state):
     """Whether at least one downloader that may hold jobs can be reached."""
-    from .lifecycle import haul_health, jd_health
+    from .lifecycle import haul_health, jd_health, pyload_health
 
-    return any(health(shared_state)["ready"] for health in (jd_health, haul_health))
+    return any(
+        health(shared_state)["ready"]
+        for health in (jd_health, haul_health, pyload_health)
+    )
 
 
 def submission_ready(shared_state):
     from .config import selected_backend
-    from .lifecycle import haul_health, jd_health
+    from .lifecycle import haul_health, jd_health, pyload_health
 
     health = {
         "haul": haul_health,
         "jdownloader": jd_health,
+        "pyload": pyload_health,
     }.get(selected_backend(shared_state))
     return health is not None and health(shared_state)["ready"]

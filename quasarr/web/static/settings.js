@@ -287,7 +287,7 @@ async function verifyJDCredentials() {
         // The credentials are good: keep them, and the device when there is no choice to make.
         if (chosen) await save();
         else {
-            // Put the next step alongside the device list while Haul stays active.
+            // Put the next step alongside the device list while another downloader stays active.
             if (settingsConfig.selected_downloader !== 'jdownloader') {
                 note('jd-status', '', 'Choose a device');
             } else {
@@ -636,18 +636,21 @@ function onClick(id, handler) {
 }
 onClick('select-jdownloader', () =>
     saveDownloader($('select-jdownloader'), {backend: 'jdownloader'}, 'jd-status'));
-$('haul-form')?.addEventListener('submit', event => {
-    event.preventDefault();
-    const button = event.submitter || $('save-haul') || $('select-haul');
-    if ($('haul-form').querySelector('button:disabled')) return;
-    saveDownloader(button, {
-        backend: 'haul',
-        activate: button.dataset.activate === 'true',
-        url: $('haul-url').value,
-        token: $('haul-token').value,
-        import_root: $('haul-import-root').value,
-    }, 'haul-status');
-});
+for (const backend of ['haul', 'pyload']) {
+    const form = $(`${backend}-form`);
+    form?.addEventListener('submit', event => {
+        event.preventDefault();
+        const button = event.submitter || $(`save-${backend}`) || $(`select-${backend}`);
+        if (form.querySelector('button:disabled')) return;
+        saveDownloader(button, {
+            backend,
+            activate: button.dataset.activate === 'true',
+            url: $(`${backend}-url`).value,
+            token: $(`${backend}-token`).value,
+            import_root: $(`${backend}-import-root`).value,
+        }, `${backend}-status`);
+    });
+}
 onClick('confirmRegenerateApiKey', () => confirmRegenerateApiKey());
 onClick('verifyJDCredentials', () => verifyJDCredentials());
 if (jdUser) {

@@ -4,7 +4,7 @@ Quasarr serves the [DDL API v1](https://github.com/rix1337/DDL-API) at `/api/v1`
 
 The DDL API is written so that any DDL server can implement it and any client can use it. This page covers what is specific to Quasarr: its base URL, its `sources` extension, its health checks and how it behaves when the downloader is away.
 
-Quasarr downloads with JDownloader or Haul, whichever is selected under **Settings → Downloader**. Where this page says "the downloader", it means the selected one. The machine-readable contract is [`ddl-api.openapi.yaml`](https://github.com/rix1337/DDL-API/blob/main/ddl-api.openapi.yaml) (OpenAPI 3.1).
+Quasarr downloads with JDownloader, Haul or pyLoad, whichever is selected under **Settings → Downloader**. Where this page says "the downloader", it means the selected one. The machine-readable contract is [`ddl-api.openapi.yaml`](https://github.com/rix1337/DDL-API/blob/main/ddl-api.openapi.yaml) (OpenAPI 3.1).
 
 ## Contents
 
@@ -372,7 +372,7 @@ Errors: `400 invalid_body`, `400 unknown_category`, `404 release_not_found`, `50
 
 ### `GET /api/v1/downloads`
 
-Lists Quasarr's downloads. Packages in JDownloader or Haul that Quasarr did not create are never listed.
+Lists Quasarr's downloads. Packages in JDownloader, Haul or pyLoad that Quasarr did not create are never listed.
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
@@ -410,7 +410,7 @@ Errors: `404 download_not_found` (also for IDs that do not have Quasarr's packag
 
 ### `DELETE /api/v1/downloads/{id}`
 
-Removes the download from its downloader and Quasarr's records. Returns `204 No Content` with an empty body. With `delete_data=false`, the downloader keeps the downloaded files; by default (`true`) it deletes the files of that package only. If the package is still in the downloader after the removal, Quasarr returns `503 removal_failed` instead of `404`. Haul cannot remove a package while it extracts it. Quasarr remembers the removal and finishes it afterwards.
+Removes the download from its downloader and Quasarr's records. Returns `204 No Content` with an empty body. With `delete_data=false`, the downloader keeps the downloaded files; by default (`true`) it deletes the files of that package only. pyLoad needs the script from Quasarr's help page to delete files; without it they stay. If the package is still in the downloader after the removal, Quasarr returns `503 removal_failed` instead of `404`. Haul and pyLoad cannot remove a package while they extract it. Quasarr remembers the removal and finishes it afterwards.
 
 Errors: `404 download_not_found`, `503 downloader_unavailable`, `503 removal_failed`.
 
@@ -486,9 +486,9 @@ Each download has a `state` (what the client should do) and a `stage` (where it 
 | `state` | `stage` | Meaning | `can_continue_automatically` |
 | --- | --- | --- | --- |
 | `awaiting_interaction` | `link_decryption` | Links are protected by a CAPTCHA. See `interaction`. | `true` only if `interaction.automatic_solving` is `active` |
-| `queued` | `link_collection` | Links are in JDownloader's link grabber, or Haul is checking them. | `true` |
+| `queued` | `link_collection` | Links are in JDownloader's link grabber, or Haul or pyLoad is checking them. | `true` |
 | `downloading` | `downloading` | The downloader is downloading. | `true` |
-| `paused` | `downloading` | Paused in Haul, or JDownloader reports no ETA (stopped or paused). | `false` |
+| `paused` | `downloading` | Paused in Haul or pyLoad, or JDownloader reports no ETA (stopped or paused). | `false` |
 | `extracting` | `extraction` | All bytes are loaded; the package is not finished yet. | `true` |
 | `completed` | `done` | Finished. Import when `import_ready` is `true`. | `false` |
 | `failed` | `link_resolution` | Quasarr could not resolve usable links. `error.code` is `link_resolution_failed`. | `false` |
@@ -658,7 +658,7 @@ The native API never exposes:
 - source hostnames or source URLs (sources appear only as short keys),
 - archive passwords (only `archive_password_known`),
 - protected crypter links (only the protection service name and hoster names),
-- JDownloader or Haul packages that Quasarr did not create,
+- JDownloader, Haul or pyLoad packages that Quasarr did not create,
 - stack traces or internal exception text for unexpected errors.
 
 Release IDs are sealed, so clients cannot read or change what is inside. Every `/api/v1` path, including unknown ones, requires the API key. Use HTTPS or a trusted network when Quasarr is reachable from outside: the API key travels in a header on every request.
@@ -668,13 +668,13 @@ Release IDs are sealed, so clients cannot read or change what is inside. Every `
 ## Efficiency notes
 
 - **One request per grab.** `POST /downloads` replaces the legacy NZB download and upload round trip.
-- **Snapshot sharing.** Reading downloads asks JDownloader for its link grabber and download lists, or Haul for its packages. Native requests within 2 seconds share one snapshot, so Sonarr and Radarr polling at the same time cause one round trip. Grabs, removals and retries invalidate the snapshot, and grab deduplication and retry always read fresh data.
+- **Snapshot sharing.** Reading downloads asks JDownloader for its link grabber and download lists, or Haul or pyLoad for its packages. Native requests within 2 seconds share one snapshot, so Sonarr and Radarr polling at the same time cause one round trip. pyLoad only allows 100 requests per minute, so its state can be up to 10 seconds old. Grabs, removals and retries invalidate the snapshot, and grab deduplication and retry always read fresh data.
 - **Same side effects as the legacy queue.** Building the snapshot also runs the usual queue-refresh tasks, such as auto-starting Quasarr packages in the link grabber.
 - **Conditional polling.** Use `If-None-Match` to skip unchanged download lists.
 - **Batch reads and deletes.** Use `ids` instead of one request per download.
 - **No server-side release table.** Release IDs carry their own data, so searches do not grow storage. Quasarr stores one small origin record per native grab. It is removed with the download, and records of downloads removed elsewhere (SABnzbd API, web UI, JDownloader) are cleaned up once they are gone.
 - **Shared search.** Multi-category searches use the same search fan-out and cache as the Newznab API.
-- **Downloader outages.** If a downloader cannot be read, download lists answer from the last state Quasarr read and set `downloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 downloader_unavailable`. This applies to `/api/v1` only: the legacy API at `/api` keeps its original behavior and waits for JDownloader when that is the only downloader. Next to Haul, neither downloader blocks the other: grabs need the selected one, removals only the one holding the download.
+- **Downloader outages.** If a downloader cannot be read, download lists answer from the last state Quasarr read and set `downloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 downloader_unavailable`. This applies to `/api/v1` only: the legacy API at `/api` keeps its original behavior and waits for JDownloader when that is the only downloader. Next to Haul or pyLoad, no downloader blocks another: grabs need the selected one, removals only the one holding the download.
 
 ### Measured comparison
 
@@ -725,7 +725,7 @@ Lidarr, Magazarr and other clients keep using the legacy APIs unless they add na
 | `401 unauthorized` | No API key sent. | Send `X-Api-Key`. |
 | `401 api_key_in_query` | The key was sent in the URL. | Send `X-Api-Key` instead. |
 | `403 forbidden` | Wrong or regenerated key. | Copy the key from **Settings → Arr connection**. |
-| `503 downloader_unavailable` | Quasarr is not connected to the downloader. | Check it under **Settings → Downloader**. `health.checks.jdownloader.ok` or `health.checks.haul.ok` must be `true`. |
+| `503 downloader_unavailable` | Quasarr is not connected to the downloader. | Check it under **Settings → Downloader**. `ok` of the selected downloader in `health.checks` (`jdownloader`, `haul` or `pyload`) must be `true`. |
 | `503 search_unavailable` | Movie or TV search without Radarr or Sonarr connected in Quasarr. | Connect it in Quasarr's settings. Check `categories[].search.available`. |
 | `400 unsupported_search` | `imdb_id` on book/audio, or `q` on movie/TV. | Pick matching categories, or search without a query for recent releases. |
 | `404 release_not_found` on a saved ID | Quasarr's configuration was reset or the ID is from another installation. | Search again for a fresh ID. |

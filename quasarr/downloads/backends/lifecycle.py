@@ -9,6 +9,7 @@ from quasarr.downloads.backends.config import (
     haul_config,
     jd_configured,
     jd_enabled,
+    pyload_config,
     selected_backend,
 )
 from quasarr.downloads.backends.job_store import selection_lock
@@ -17,6 +18,8 @@ from quasarr.providers import shared_state
 from quasarr.providers.log import configure_error_log, crit, error, info, warn
 
 HEALTH_INTERVAL = 30
+# pyLoad allows 100 requests per minute, and one check takes seven.
+PYLOAD_HEALTH_INTERVAL = 60
 JD_CHECK_INTERVAL = 300
 
 
@@ -38,55 +41,108 @@ def jd_health(state):
     }
 
 
-def haul_health(state):
-    cached = state.values.get("haul_health")
+def _server_health(state, key, config, checking, missing):
+    cached = state.values.get(key)
     if isinstance(cached, dict):
         return {
             key: cached[key] for key in ("configured", "reachable", "ready", "reason")
         }
-    configured = bool(haul_config(state))
     return {
-        "configured": configured,
+        "configured": bool(config),
         "reachable": False,
         "ready": False,
-        "reason": LogMessage("Checking Haul connection")
-        if configured
-        else LogMessage("Haul is not configured"),
+        "reason": checking if config else missing,
     }
 
 
+def haul_health(state):
+    return _server_health(
+        state,
+        "haul_health",
+        haul_config(state),
+        LogMessage("Checking Haul connection"),
+        LogMessage("Haul is not configured"),
+    )
+
+
+def pyload_health(state):
+    return _server_health(
+        state,
+        "pyload_health",
+        pyload_config(state),
+        LogMessage("Checking pyLoad connection"),
+        LogMessage("pyLoad is not configured"),
+    )
+
+
+def _watch_server(name, key, module, read_config, failed, status_fields, log, interval):
+    """Keep the health of one server current while it is selected or holds jobs."""
+    logged = None
+    configured = False
+    while True:
+        config = read_config(shared_state)
+        selected = selected_backend(shared_state) == name
+        ready = False
+        if config and (selected or module.has_jobs(shared_state)):
+            try:
+                health = module.validate_config(
+                    config, configure=selected and not configured
+                )
+            except Exception:
+                health = {
+                    "configured": True,
+                    "reachable": False,
+                    "ready": False,
+                    "reason": failed,
+                }
+            health = status_fields(health, config)
+            with selection_lock:
+                if config == read_config(shared_state):
+                    shared_state.update(key, health)
+            if logged != (health["ready"], health["reason"]):
+                log(health)
+            logged = (health["ready"], health["reason"])
+            ready = health["ready"]
+            configured = selected and ready
+        time.sleep(interval if ready else HEALTH_INTERVAL)
+
+
 def haul_connection(shared_state_dict, shared_state_lock):
-    from quasarr.downloads.backends.haul import has_jobs, validate_config
+    from quasarr.downloads.backends import haul
 
     shared_state.set_state(shared_state_dict, shared_state_lock)
     configure_error_log(os.path.dirname(shared_state.values["configfile"]))
-    logged = None
-    configured = False
     try:
-        while True:
-            config = haul_config(shared_state)
-            selected = selected_backend(shared_state) == "haul"
-            if config and (selected or has_jobs(shared_state)):
-                try:
-                    health = validate_config(
-                        config, configure=selected and not configured
-                    )
-                except Exception:
-                    health = {
-                        "configured": True,
-                        "reachable": False,
-                        "ready": False,
-                        "reason": LogMessage("Could not check the Haul connection"),
-                    }
-                health = haul_status_fields(health, config)
-                with selection_lock:
-                    if config == haul_config(shared_state):
-                        shared_state.update("haul_health", health)
-                if logged != (health["ready"], health["reason"]):
-                    _log_haul_health(health)
-                logged = (health["ready"], health["reason"])
-                configured = selected and health["ready"]
-            time.sleep(HEALTH_INTERVAL)
+        _watch_server(
+            "haul",
+            "haul_health",
+            haul,
+            haul_config,
+            LogMessage("Could not check the Haul connection"),
+            haul_status_fields,
+            _log_haul_health,
+            HEALTH_INTERVAL,
+        )
+    except KeyboardInterrupt:
+        pass
+
+
+def pyload_connection(shared_state_dict, shared_state_lock):
+    from quasarr.downloads.backends import pyload
+
+    shared_state.set_state(shared_state_dict, shared_state_lock)
+    configure_error_log(os.path.dirname(shared_state.values["configfile"]))
+    try:
+        _watch_server(
+            "pyload",
+            "pyload_health",
+            pyload,
+            pyload_config,
+            LogMessage("Could not check the pyLoad connection"),
+            server_status_fields,
+            _log_pyload_health,
+            PYLOAD_HEALTH_INTERVAL,
+        )
     except KeyboardInterrupt:
         pass
 
@@ -100,24 +156,38 @@ def _log_haul_health(health):
         )
 
 
-def haul_status_fields(health, config):
-    ready = bool(health["ready"])
-    reason = health["reason"]
-    if (
-        ready
-        and config.get("done_dir")
-        and health.get("done_dir") != config["done_dir"]
-    ):
-        ready = False
-        reason = LogMessage(
-            "Haul completed folder differs from the saved configuration"
+def _log_pyload_health(health):
+    if health["ready"]:
+        info(translate("Connection to pyLoad successful"))
+    else:
+        warn(
+            translate(
+                "pyLoad is not ready: {reason}", reason=health["reason"].localized
+            )
         )
+
+
+def server_status_fields(health, config=None):
     return {
         "configured": bool(health["configured"]),
         "reachable": bool(health["reachable"]),
-        "ready": ready,
-        "reason": reason,
+        "ready": bool(health["ready"]),
+        "reason": health["reason"],
     }
+
+
+def haul_status_fields(health, config):
+    fields = server_status_fields(health)
+    if (
+        fields["ready"]
+        and config.get("done_dir")
+        and health.get("done_dir") != config["done_dir"]
+    ):
+        fields["ready"] = False
+        fields["reason"] = LogMessage(
+            "Haul completed folder differs from the saved configuration"
+        )
+    return fields
 
 
 def _maintain_jd():

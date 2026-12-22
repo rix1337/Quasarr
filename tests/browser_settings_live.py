@@ -549,6 +549,36 @@ class SettingsLiveTests(unittest.TestCase):
         self.assertEqual("jdownloader", Config("Downloader").get("backend"))
         self.assertEqual("synthetic-haul-token", Config("Downloader").get("haul_token"))
 
+    def test_pyload_form_saves_the_folder_and_keeps_the_key_out_of_the_page(self):
+        self.enterContext(
+            patch(
+                "quasarr.downloads.backends.pyload.validate_config",
+                return_value=dict(
+                    configured=True,
+                    reachable=True,
+                    ready=True,
+                    reason="",
+                    done_dir="/downloads",
+                ),
+            )
+        )
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.open("/settings/downloader")
+        self.page.fill("#pyload-url", "http://pyload.invalid:8000")
+        self.page.fill("#pyload-token", "pl_synthetic-key")
+        self.page.fill("#pyload-import-root", "/data/pyload")
+        self.page.locator("#select-pyload").click()
+        expect(self.page.locator("#page-status")).to_contain_text("pyLoad connected")
+        expect(self.page.locator("#pyload-token")).to_have_value("")
+        expect(self.page.locator("#pyload-import-root")).to_have_value("/data/pyload")
+        self.assertNotIn("pl_synthetic-key", self.page.content())
+        saved = Config("Downloader")
+        self.assertEqual("pyload", saved.get("backend"))
+        self.assertEqual("pl_synthetic-key", saved.get("pyload_token"))
+        self.assertEqual("/data/pyload", saved.get("pyload_import_root"))
+        self.open("/")
+        expect(self.page.locator("#tile-downloader .tile-title")).to_have_text("pyLoad")
+
     def test_jdownloader_connect_verifies_then_the_device_is_chosen_in_place(self):
         self.open("/settings/downloader")
         expect(self.page.locator("#page-status")).to_contain_text("Not set up")

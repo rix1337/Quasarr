@@ -13,14 +13,14 @@ def render_help():
 <div class="dash groups help">
   <h2 class="dash-title" data-ui>Help</h2>
 
-  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader or Haul, which downloads the files for your apps to import.</p>
+  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
   <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
-    <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader or Haul, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
+    <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
   </a>
   <p class="help-diagram-note" data-ui>Click the diagram to open it full size.</p>
 
   <ol>
-    <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a> <span data-ui>or</span> <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a>.</li>
+    <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: your downloader, then at least one site.</li>
     <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
@@ -98,7 +98,7 @@ def render_help():
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <a href="/settings/crypters"><strong data-ui>Settings → Link protection services</strong></a>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
   <h3 id="downloader" data-ui>Downloader</h3>
-  <p data-ui>Quasarr works with JDownloader and Haul. Choose one during setup and switch at any time in Settings. Running downloads stay with the program that started them.</p>
+  <p data-ui>Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Running downloads stay with the program that started them.</p>
 
   <h4 id="jdownloader" translate="no">JDownloader</h4>
   <blockquote>
@@ -121,6 +121,34 @@ def render_help():
     <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
     <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
   </ol>
+
+  <h4 id="pyload" translate="no">pyLoad</h4>
+  <blockquote>
+    <p data-ui><span aria-hidden="true">⚠️</span> <span data-ui>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</span></p>
+  </blockquote>
+  <ol>
+    <li data-ui>Quasarr changes pyLoad's settings for your apps itself, for example to unpack archives.</li>
+    <li data-ui><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</li>
+    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>If your apps see pyLoad's download folder under a different path, enter that path too.</li>
+  </ol>
+  <details>
+    <summary data-ui>What works differently with pyLoad</summary>
+    <ul>
+      <li data-ui>pyLoad checks most links only when it downloads them. If a mirror turns out to be offline, Quasarr starts the next one.</li>
+      <li data-ui>pyLoad does not report failed extractions. The download then counts as completed, but your app finds nothing to import.</li>
+      <li data-ui>pyLoad has one password per package. If a release has one for its archives and one for its links, Quasarr uses the archive password.</li>
+      <li data-ui>Links to folders of a file hoster are skipped.</li>
+      <li data-ui>pyLoad cannot delete files through its API. Without the script below, they stay when a download is deleted, and you clean them up yourself.</li>
+    </ul>
+  </details>
+  <details>
+    <summary data-ui>Delete files with pyLoad</summary>
+    <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
+    <pre translate="no"><code>#!/bin/sh
+case "$4" in *"[quasarr-delete]") ;; *) exit 0 ;; esac
+case "$3" in */Quasarr-*--*) rm -rf -- "$3" ;; esac</code></pre>
+  </details>
 
   <h3 data-ui>Categories and mirrors</h3>
   <p data-ui><span data-ui>Manage them under</span> <a href="/categories"><strong data-ui>Categories</strong></a>.</p>

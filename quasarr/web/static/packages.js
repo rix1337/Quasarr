@@ -115,11 +115,11 @@ function confirmDelete(packageId, packageName, isCaptcha) {
     const content = uiNode('div');
     content.append(uiNode('p', 'modal-package-name', packageName),
         uiNode('p', 'modal-warning', isCaptcha
-            ? 'Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.'
-            : 'This will permanently delete the package AND all associated files from disk. This action cannot be undone!'));
+            ? 'Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files. pyLoad needs the script from the help page for that.'
+            : 'This will permanently delete the package and all its files. pyLoad needs the script from the help page to delete files. This action cannot be undone!'));
     packageModal('Delete Package?', content, [
         modalButton('Cancel'),
-        modalButton(isCaptcha ? 'Delete Package' : 'Delete Package & Files', () =>
+        modalButton('Delete Package', () =>
             submitBrowserAction('/packages/delete/' + encodeURIComponent(packageId), packageName), 'danger')
     ]);
 }

@@ -139,6 +139,13 @@ def settings_status(ctx):
             if health["ready"]
             else ("error", "Haul · {reason}", {"reason": {"key": health["reason"]}})
         )
+    elif selected == "pyload":
+        health = downloader["backends"]["pyload"]
+        downloader_summary = (
+            ("ok", "pyLoad connected", None)
+            if health["ready"]
+            else ("error", "pyLoad · {reason}", {"reason": {"key": health["reason"]}})
+        )
     elif jd["connected"]:
         downloader_summary = (
             "ok",
@@ -535,6 +542,50 @@ def _haul_settings(ctx, active):
     )
 
 
+def _pyload_settings(ctx, active):
+    actions = []
+    if active or ctx.get("pyload_url"):
+        actions.append(_action("save-pyload", "Save pyLoad connection", submit=True))
+    if not active:
+        actions.append(
+            _action(
+                "select-pyload",
+                "Validate and use pyLoad",
+                submit=True,
+                attributes=' data-activate="true"',
+            )
+        )
+    return _form(
+        group(
+            [
+                _field(
+                    "pyload-url", "pyLoad base URL", ctx.get("pyload_url", ""), "url"
+                ),
+                _field(
+                    "pyload-token",
+                    "API key",
+                    "",
+                    "password",
+                    extra=' autocomplete="new-password"',
+                ),
+                _field(
+                    "pyload-import-root",
+                    "Download folder in your apps (optional)",
+                    ctx.get("pyload_import_root", ""),
+                ),
+                *actions,
+            ],
+            "pyLoad",
+            note="pyload-status",
+            foot=(
+                "<span data-ui>Leave the API key blank to keep the saved one.</span> "
+                "<span data-ui>Leave the folder empty if your apps use the same path as pyLoad.</span>"
+            ),
+        ),
+        "pyload-form",
+    )
+
+
 def _jdownloader(ctx, active):
     select = (
         [
@@ -599,10 +650,13 @@ def _jdownloader(ctx, active):
 
 def _downloader(ctx):
     selected = ctx.get("downloader_status", {}).get("selected")
-    haul = _haul_settings(ctx, selected == "haul")
-    jd = _jdownloader(ctx, selected == "jdownloader")
+    forms = {
+        "jdownloader": _jdownloader(ctx, selected == "jdownloader"),
+        "haul": _haul_settings(ctx, selected == "haul"),
+        "pyload": _pyload_settings(ctx, selected == "pyload"),
+    }
     if selected is None:
-        return jd + haul
+        return "".join(forms.values())
 
     selection = group(
         [
@@ -614,7 +668,8 @@ def _downloader(ctx):
             )
         ]
     )
-    return selection + (haul + jd if selected == "haul" else jd + haul)
+    # The selected downloader comes first.
+    return selection + forms.pop(selected) + "".join(forms.values())
 
 
 def _locked(names, name):

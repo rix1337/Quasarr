@@ -125,11 +125,13 @@ class SettingsPageTests(unittest.TestCase):
         self.assertIn('class="page-title" data-ui>Downloader</h2>', body)
         self.assertIn('id="select-jdownloader"', body)
         self.assertIn('id="select-haul"', body)
+        self.assertIn('id="select-pyload"', body)
         Config("Downloader").save("backend", "jdownloader")
         _, body = self.call("/settings/downloader")
         self.assertIn("New downloads use JDownloader", body)
         self.assertNotIn('id="select-jdownloader"', body)
         self.assertIn('id="select-haul"', body)
+        self.assertIn('id="select-pyload"', body)
         # links saved before the page covered both keep working
         headers, _ = self.call("/settings/jdownloader")
         self.assertIn(headers["status"], (302, 303))
@@ -251,6 +253,7 @@ class SettingsPageTests(unittest.TestCase):
         verbatim = {
             "QuasarrCompanion",
             "Haul",
+            "pyLoad",
             "Discord",
             "Telegram",
             "Pushover",

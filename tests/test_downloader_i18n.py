@@ -136,6 +136,8 @@ class DownloaderCatalogTests(unittest.TestCase):
         for name in (
             "haul.py",
             "haul_http.py",
+            "pyload.py",
+            "pyload_http.py",
             "job_rows.py",
             "job_store.py",
             "lifecycle.py",

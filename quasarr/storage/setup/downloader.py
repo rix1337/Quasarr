@@ -5,6 +5,7 @@ from bottle import Bottle, request, response
 from quasarr.downloads.backends.config import (
     haul_config,
     jd_configured,
+    pyload_config,
     selected_backend,
 )
 from quasarr.downloads.backends.job_store import selection_lock
@@ -12,6 +13,8 @@ from quasarr.downloads.backends.lifecycle import (
     haul_health,
     haul_status_fields,
     jd_health,
+    pyload_health,
+    server_status_fields,
 )
 from quasarr.i18n import translate
 from quasarr.providers import web_server
@@ -27,19 +30,24 @@ from quasarr.web.setup import (
     device_page,
     downloader_page,
     haul_setup_page,
+    pyload_setup_page,
     render_reconnect_success,
 )
 
 
 def downloader_status(shared_state):
-    from quasarr.downloads.backends.haul import has_jobs
+    from quasarr.downloads.backends import haul, pyload
 
     selected = selected_backend(shared_state)
     status = {"selected": selected, "backends": {}}
     if selected == "jdownloader" or jd_configured(shared_state):
         status["backends"]["jdownloader"] = jd_health(shared_state)
-    if selected == "haul" or has_jobs(shared_state):
-        status["backends"]["haul"] = haul_health(shared_state)
+    for name, module, health in (
+        ("haul", haul, haul_health),
+        ("pyload", pyload, pyload_health),
+    ):
+        if selected == name or module.has_jobs(shared_state):
+            status["backends"][name] = health(shared_state)
     return status
 
 
@@ -54,15 +62,15 @@ def _failure(message, is_setup, status=400, health=None):
     return result
 
 
-def save_downloader_settings(shared_state, *, is_setup=False):
-    from quasarr.downloads.backends.haul import (
-        drop_removals,
-        has_jobs,
-        holds_server,
-        validate_config,
-    )
-    from quasarr.downloads.backends.locations import normalize_root, normalize_url
+def _form_value(data, key):
+    if request.content_type.startswith("application/json"):
+        value = data.get(key, "")
+    else:
+        value = data.getunicode(key, "")
+    return value.strip() if isinstance(value, str) else ""
 
+
+def save_downloader_settings(shared_state, *, is_setup=False):
     raw = (
         request.json
         if request.content_type.startswith("application/json")
@@ -70,7 +78,6 @@ def save_downloader_settings(shared_state, *, is_setup=False):
     )
     data = raw if hasattr(raw, "get") else {}
     name = data.get("backend")
-    selected = selected_backend(shared_state)
     if name == "jdownloader" and not is_setup:
         if not jd_configured(shared_state):
             return _failure("Configure a JDownloader device first", is_setup)
@@ -81,84 +88,107 @@ def save_downloader_settings(shared_state, *, is_setup=False):
         with selection_lock:
             Config("Downloader", create=False).save("backend", name)
         return {"success": True, "backend": name}
+    if name in ("haul", "pyload"):
+        return _save_server(shared_state, name, data, is_setup)
+    return _failure("Select a supported downloader", is_setup)
 
-    if name != "haul":
-        return _failure("Select a supported downloader", is_setup)
+
+def _save_server(shared_state, name, data, is_setup):
+    """Validate and save a downloader that Quasarr reaches by address and key."""
+    from quasarr.downloads.backends import haul, pyload
+    from quasarr.downloads.backends.locations import normalize_root, normalize_url
+
+    is_haul = name == "haul"
+    module = haul if is_haul else pyload
+    read_config = haul_config if is_haul else pyload_config
+    status_fields = haul_status_fields if is_haul else server_status_fields
+
+    def still_owns_jobs():
+        return _failure(
+            "Haul still owns jobs. Keep its address and folder mapping until they finish and are removed."
+            if is_haul
+            else "pyLoad still owns jobs. Keep its address and folder until they finish and are removed.",
+            is_setup,
+            409,
+        )
 
     activate = is_setup or data.get("activate") is not False
-    saved = haul_config(shared_state)
-
-    def form_value(key):
-        if request.content_type.startswith("application/json"):
-            value = data.get(key, "")
-        else:
-            value = data.getunicode(key, "")
-        return value.strip() if isinstance(value, str) else ""
-
-    url = normalize_url(form_value("url"))
-    token = form_value("token")
-    mapping = form_value("import_root")
+    selected = selected_backend(shared_state)
+    saved = read_config(shared_state)
+    url = normalize_url(_form_value(data, "url"))
+    token = _form_value(data, "token")
     candidate = {
         "url": url,
         "token": token or (saved.get("token", "") if url == saved.get("url") else ""),
-        "import_root": normalize_root(mapping) if mapping else "",
     }
-    if mapping and not candidate["import_root"]:
-        return _failure("Provide an absolute Haul import folder", is_setup)
+    folder = _form_value(data, "import_root")
+    candidate["import_root"] = normalize_root(folder) if folder else ""
+    if folder and not candidate["import_root"]:
+        return _failure(
+            "Provide an absolute Haul import folder"
+            if is_haul
+            else "The pyLoad folder path must be absolute.",
+            is_setup,
+        )
     if any(saved.get(key, "") != candidate[key] for key in ("url", "import_root")):
-        if holds_server(shared_state):
-            return _failure(
-                "Haul still owns jobs. Keep its address and folder mapping until they finish and are removed.",
-                is_setup,
-                409,
-            )
+        if module.holds_server(shared_state):
+            return still_owns_jobs()
     if not token and url != saved.get("url"):
-        return _failure("Enter the API token for this Haul address", is_setup)
+        return _failure(
+            "Enter the API token for this Haul address"
+            if is_haul
+            else "Enter the API key for this pyLoad address",
+            is_setup,
+        )
     try:
-        health = validate_config(candidate, configure=True)
+        health = module.validate_config(candidate, configure=True)
     except Exception:
-        return _failure("Could not check the Haul connection", is_setup, 502)
+        return _failure(
+            "Could not check the Haul connection"
+            if is_haul
+            else "Could not check the pyLoad connection",
+            is_setup,
+            502,
+        )
     if not health["ready"]:
         return _failure(
             health["reason"],
             is_setup,
             400 if health["reachable"] or not health["configured"] else 502,
-            haul_status_fields(health, candidate),
+            status_fields(health, candidate),
         )
     candidate["done_dir"] = health["done_dir"]
     with selection_lock:
-        if saved != haul_config(shared_state) or selected != selected_backend(
+        if saved != read_config(shared_state) or selected != selected_backend(
             shared_state
         ):
             return _failure(
                 "Downloader settings changed. Reload and retry.", is_setup, 409
             )
-        moved = has_jobs(shared_state) and any(
+        moved = module.has_jobs(shared_state) and any(
             saved.get(key) != candidate[key]
             for key in ("url", "done_dir", "import_root")
         )
-        if moved and holds_server(shared_state):
-            return _failure(
-                "Haul still owns jobs. Keep its address and folder mapping until they finish and are removed.",
-                is_setup,
-                409,
-            )
-        updates = {"haul_" + key: value for key, value in candidate.items()}
+        if moved and module.holds_server(shared_state):
+            return still_owns_jobs()
+        updates = {f"{name}_{key}": value for key, value in candidate.items()}
         if activate:
             updates["backend"] = name
         Config("Downloader", create=False).save_many(updates)
         if moved:
-            drop_removals(shared_state)
-        shared_state.update("haul_health", haul_status_fields(health, candidate))
+            module.drop_removals(shared_state)
+        shared_state.update(f"{name}_health", status_fields(health, candidate))
 
     if is_setup:
         web_server.finish_setup_step()
-        return render_reconnect_success("Haul is ready")
+        return render_reconnect_success(
+            "Haul is ready" if is_haul else "pyLoad is ready"
+        )
     return {"success": True, "backend": name if activate else selected}
 
 
 def downloader_config(shared_state):
-    """Serve the required downloader step with either backend available."""
+    """Serve the required downloader step with every backend available."""
     app = Bottle()
     add_no_cache_headers(app)
     setup_auth(app)
@@ -166,9 +196,10 @@ def downloader_config(shared_state):
     app.get("/", callback=downloader_page)
     app.get("/jdownloader", callback=device_page)
     app.get("/haul", callback=haul_setup_page)
+    app.get("/pyload", callback=pyload_setup_page)
 
     @app.post("/api/setup/downloader")
-    def store_haul():
+    def store_server():
         return save_downloader_settings(shared_state, is_setup=True)
 
     @app.post("/api/verify_jdownloader")

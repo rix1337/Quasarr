@@ -6,7 +6,7 @@
 
 Downloads are read from the same package snapshot that feeds the
 SABnzbd-compatible queue and history (protected DB, failed DB and the jobs of
-JDownloader and Haul). The only native-specific state is the origin of
+JDownloader, Haul and pyLoad). The only native-specific state is the origin of
 downloads created through the native API: the release they came from, so a
 failed download can be retried and keeps its original release title.
 """
@@ -367,7 +367,7 @@ def serialize_record(record, origins):
             progress["percent"] = None
             progress["eta_seconds"] = None
         elif record.get("state"):
-            # Haul reports its own states instead of deriving them from bytes
+            # Haul and pyLoad report their own states instead of deriving them from bytes
             state, stage = record["state"], record["stage"]
         elif error:
             stage, state = "downloading", "failed"

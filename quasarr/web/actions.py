@@ -32,15 +32,15 @@ def confirm_delete(package_id):
     if request.path.startswith("/captcha/"):
         return confirm_action(
             "Delete Package?",
-            "Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.",
+            "Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files. pyLoad needs the script from the help page for that.",
             "Delete Package",
             "/captcha",
             package_id,
         )
     return confirm_action(
         "Delete Package?",
-        "This will permanently delete the package AND all associated files from disk. This action cannot be undone!",
-        "Delete Package &amp; Files",
+        "This will permanently delete the package and all its files. pyLoad needs the script from the help page to delete files. This action cannot be undone!",
+        "Delete Package",
         "/packages",
         package_id,
     )
