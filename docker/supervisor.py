@@ -6,8 +6,10 @@ import signal
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 from threading import Thread
 from urllib.parse import quote
+from uuid import uuid4
 
 from quasarr_local_ipc import request
 from requests import RequestException
@@ -17,6 +19,8 @@ from quasarr.providers.log import configure_error_log, get_logger
 _BROWSER_LOG_LINE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} (TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|CRIT(?:ICAL)?) +(.*)$"
 )
+_PROC = Path("/proc")
+_RUN_ID = "QUASARR_RUN_ID"
 
 
 def relay_browser_logs(stream, default_level):
@@ -61,12 +65,34 @@ def stop_process(process):
             process.wait()
 
 
+def kill_leftovers(run_id):
+    """Kill everything a supervised process started and did not take down with it.
+
+    Chromium runs in its own session and belongs to dumb-init, so neither the process
+    group nor the parent leads back to the run. The inherited environment does.
+    """
+    marker = f"{_RUN_ID}={run_id}".encode()
+    for _ in range(10):
+        found = False
+        for entry in _PROC.glob("[0-9]*"):
+            try:
+                if marker in (entry / "environ").read_bytes().split(b"\0"):
+                    found = True
+                    os.kill(int(entry.name), signal.SIGKILL)
+            except OSError:
+                continue
+        if not found:
+            return
+        time.sleep(0.1)
+
+
 class Child:
     def __init__(self, command, *, quiet=False, relay_logs=False):
         self.command = command
         self.quiet = quiet
         self.relay_logs = relay_logs
         self.process = None
+        self.run_id = None
         self.started = 0
         self.retry_at = 0
         self.delay = 1
@@ -77,6 +103,7 @@ class Child:
             if self.process.poll() is None:
                 return
             self.process = None
+            kill_leftovers(self.run_id)
             if now - self.started >= 60:
                 self.delay = 1
             self.defer(now)
@@ -84,10 +111,11 @@ class Child:
             return
 
         output = subprocess.DEVNULL if self.quiet else None
+        self.run_id = uuid4().hex
         try:
             self.process = subprocess.Popen(
                 self.command,
-                env=env,
+                env={**env, _RUN_ID: self.run_id},
                 stdout=subprocess.PIPE if self.relay_logs else output,
                 stderr=subprocess.PIPE if self.relay_logs else output,
                 text=self.relay_logs,
@@ -111,6 +139,8 @@ class Child:
 
     def reset(self):
         stop_process(self.process)
+        if self.process:
+            kill_leftovers(self.run_id)
         self.process = None
         self.retry_at = 0
         self.delay = 1
