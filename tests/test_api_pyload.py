@@ -1,9 +1,11 @@
 """pyLoad as the selected downloader, through the DDL API and the SABnzbd API."""
 
 import json
+import re
 import tempfile
 import threading
 import unittest
+from html import unescape
 from unittest.mock import patch
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
@@ -17,6 +19,7 @@ from quasarr.api.arr import setup_arr_routes
 from quasarr.api.native import downloads as native_downloads
 from quasarr.api.native import setup_native_routes
 from quasarr.api.native.releases import encode_release_id
+from quasarr.api.packages import setup_packages_routes
 from quasarr.downloads import submit_final_download_urls
 from quasarr.downloads.backends import haul, owner_for_delete, pyload, submit
 from quasarr.downloads.backends import pyload_http as http
@@ -26,6 +29,7 @@ from quasarr.downloads.backends.job_store import Observations
 from quasarr.providers import jd_cache, shared_state
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.actions import confirm_delete
 
 
 class PyloadApiTests(unittest.TestCase):
@@ -256,6 +260,55 @@ class PyloadApiTests(unittest.TestCase):
                 self.assertEqual("accepted", submit(shared_state, request).status)
             forget.assert_called_once_with(shared_state, package_id)
             self.assertEqual("pyload", owner_for_delete(shared_state, package_id))
+
+    def test_delete_prompts_follow_the_downloader_that_holds_the_package(self):
+        owned = "Quasarr_tv_" + "c" * 32
+        other = "Quasarr_tv_" + "d" * 32
+        submit(shared_state, DownloadRequest(owned, _TITLE, (_PLAIN,)))
+        setup_packages_routes(self.app)
+        self.app.get("/captcha/delete/<package_id>", callback=confirm_delete)
+        downloads = {
+            "queue": [
+                {"nzo_id": owned, "filename": "[Downloading] A", "cat": "tv"},
+                {"nzo_id": other, "filename": "[Downloading] B", "cat": "tv"},
+            ],
+            "history": [
+                {"nzo_id": "foreign", "name": "C", "category": "not_quasarr"},
+            ],
+        }
+
+        def page(path):
+            env = {}
+            setup_testing_defaults(env)
+            env["PATH_INFO"] = path
+            return b"".join(self.app(env, lambda *_: None)).decode()
+
+        for backend in ("pyload", "haul", "jdownloader"):
+            self.config.save("backend", backend)
+            with self.subTest(backend):
+                for path in ("/packages/delete/", "/captcha/delete/"):
+                    self.assertIn("script from the help page", page(path + owned))
+                    self.assertNotIn("pyLoad", page(path + other))
+                self.assertNotIn("&amp; Files", page("/packages/delete/" + owned))
+                self.assertIn(
+                    "Delete Package &amp; Files", page("/packages/delete/" + other)
+                )
+                with (
+                    patch("quasarr.api.packages._downloads", return_value=downloads),
+                    patch.object(
+                        pyload.pyload_store, "jobs", wraps=pyload.pyload_store.jobs
+                    ) as jobs,
+                ):
+                    html = page("/packages")
+                jobs.assert_called_once()
+                rows = [
+                    json.loads(unescape(row))
+                    for row in re.findall('data-package="([^"]+)"', html)
+                ]
+                self.assertEqual(
+                    {owned: True, other: False, "foreign": False},
+                    {row["id"]: row["inPyload"] for row in rows},
+                )
 
 
 if __name__ == "__main__":

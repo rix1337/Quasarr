@@ -7,6 +7,7 @@ from html import escape
 from urllib.parse import quote
 
 from quasarr.constants import DOWNLOAD_CATEGORIES
+from quasarr.downloads.backends.config import BACKENDS
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.web import icon
 
@@ -64,6 +65,7 @@ def _package_actions(
     extraction="",
     eta="",
     percentage="",
+    in_pyload=False,
 ):
     details = dict(
         id=str(package_id),
@@ -74,6 +76,7 @@ def _package_actions(
         size=size,
         storage=storage,
         isCaptcha=captcha,
+        inPyload=in_pyload,
         extractionStatus=_extraction_label(extraction) if extraction else "",
         eta=eta,
         percentage=str(percentage),
@@ -97,7 +100,7 @@ def _package_actions(
     """
 
 
-def _render_queue_item(item):
+def _render_queue_item(item, pyload_ids=()):
     filename = item.get("filename", "Unknown")
     percentage = item.get("percentage", 0)
     if not isinstance(percentage, (int, float)):
@@ -145,6 +148,7 @@ def _render_queue_item(item):
         captcha=is_captcha,
         eta=eta,
         percentage="" if is_captcha else percentage,
+        in_pyload=nzo_id in pyload_ids,
     )
 
     cat_html = f'<span title="{escape(_category_label(cat))}">{cat_emoji}</span>'
@@ -168,7 +172,7 @@ def _render_queue_item(item):
     """
 
 
-def _render_history_item(item):
+def _render_history_item(item, pyload_ids=()):
     name = item.get("name", "Unknown")
     status = item.get("status", "Unknown")
     bytes_val = item.get("bytes", 0)
@@ -209,6 +213,7 @@ def _render_history_item(item):
         size_str,
         storage,
         extraction=extraction_status,
+        in_pyload=nzo_id in pyload_ids,
     )
 
     cat_html = f'<span title="{escape(_category_label(category))}">{cat_emoji}</span>'
@@ -235,8 +240,11 @@ def _render_history_item(item):
     '''
 
 
-def render_packages_content(downloads):
-    """Render just the packages content (used for both full page and AJAX refresh)."""
+def render_packages_content(downloads, pyload_ids=()):
+    """Render just the packages content (used for both full page and AJAX refresh).
+
+    `pyload_ids` are the packages pyLoad holds. Deleting those warns differently.
+    """
     if downloads is None:
         return '<p class="status-line error">Downloader disconnected</p>'
     queue = downloads.get("queue", [])
@@ -256,7 +264,9 @@ def render_packages_content(downloads):
     # Build queue section (only if has items)
     queue_html = ""
     if quasarr_queue:
-        queue_items = "".join(_render_queue_item(item) for item in quasarr_queue)
+        queue_items = "".join(
+            _render_queue_item(item, pyload_ids) for item in quasarr_queue
+        )
         queue_html = f"""
             <div class="section">
                 <h3>Downloads in progress <span class="count">{len(quasarr_queue)}</span></h3>
@@ -268,7 +278,7 @@ def render_packages_content(downloads):
     history_html = ""
     if quasarr_history:
         history_items = "".join(
-            _render_history_item(item) for item in quasarr_history[:10]
+            _render_history_item(item, pyload_ids) for item in quasarr_history[:10]
         )
         history_html = f"""
             <div class="section">
@@ -286,13 +296,15 @@ def render_packages_content(downloads):
             other_items += (
                 f'<h4>Queue <span class="count">{len(other_queue)}</span></h4>'
             )
-            other_items += "".join(_render_queue_item(item) for item in other_queue)
+            other_items += "".join(
+                _render_queue_item(item, pyload_ids) for item in other_queue
+            )
         if other_history:
             other_items += (
                 f'<h4>History <span class="count">{len(other_history)}</span></h4>'
             )
             other_items += "".join(
-                _render_history_item(item) for item in other_history[:5]
+                _render_history_item(item, pyload_ids) for item in other_history[:5]
             )
 
         plural = "s" if other_count != 1 else ""
@@ -311,13 +323,19 @@ def render_packages_content(downloads):
             </div>
         '''
 
-    # Only show "no downloads" if there's literally nothing
+    unavailable = downloads.get("unavailable_backends", [])
+    warnings = "".join(
+        f'<p class="status-line error">{escape(BACKENDS[name])} unavailable</p>'
+        for name in unavailable
+        if name in BACKENDS
+    )
     empty_html = ""
-    if not has_any_content:
+    if not has_any_content and not unavailable:
         empty_html = '<p class="empty-message">No packages</p>'
 
     return f"""
         <div class="packages-container">
+            {warnings}
             {queue_html}
             {history_html}
             {other_html}
@@ -326,7 +344,7 @@ def render_packages_content(downloads):
     """
 
 
-def render_packages(downloads, deleted):
+def render_packages(downloads, deleted, pyload_ids=()):
     if downloads is None:
         return render_centered_html(
             f'<h2>Packages</h2>{render_packages_content(None)}<a href="/">Overview</a>'
@@ -341,7 +359,7 @@ def render_packages(downloads, deleted):
             '<div class="status-message error" data-ui>Failed to delete package.</div>'
         )
 
-    packages_content = render_packages_content(downloads)
+    packages_content = render_packages_content(downloads, pyload_ids)
 
     packages_html = f"""
         <div class="section-tools"><h2>Packages</h2>

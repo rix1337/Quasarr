@@ -18,7 +18,7 @@ from quasarr.providers import shared_state
 from quasarr.providers.log import configure_error_log, crit, error, info, warn
 
 HEALTH_INTERVAL = 30
-# pyLoad allows 100 requests per minute, and one check takes seven.
+# pyLoad allows 100 requests per minute, and one check takes nine.
 PYLOAD_HEALTH_INTERVAL = 60
 JD_CHECK_INTERVAL = 300
 
@@ -210,6 +210,15 @@ def _maintain_jd():
             error(translate("Error starting downloads: {e}", e=e))
 
 
+def _jd_check_interval(selected):
+    from quasarr.downloads.backends import mixed_mode
+
+    # Next to another downloader no request reconnects JDownloader, only this worker.
+    if selected and not mixed_mode(shared_state):
+        return JD_CHECK_INTERVAL
+    return HEALTH_INTERVAL
+
+
 def jdownloader_connection(shared_state_dict, shared_state_lock):
     try:
         shared_state.set_state(shared_state_dict, shared_state_lock)
@@ -243,7 +252,7 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
                 if selected and not maintained:
                     _maintain_jd()
                 maintained = selected
-                time.sleep(JD_CHECK_INTERVAL if selected else HEALTH_INTERVAL)
+                time.sleep(_jd_check_interval(selected))
                 if not jd_connection.check_device(shared_state.values.get("device")):
                     warn(translate("Lost connection to JDownloader. Reconnecting..."))
                     shared_state.update("device", False)

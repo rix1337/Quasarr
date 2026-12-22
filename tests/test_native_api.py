@@ -973,7 +973,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package") as delete,
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                return_value=([], False),
+                return_value=([], ("jdownloader",)),
             ),
         ):
             status, _, body = call(
@@ -991,7 +991,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package", return_value=False),
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                side_effect=[([{"id": PACKAGE_ID}], True), ([], False)],
+                side_effect=[([{"id": PACKAGE_ID}], ()), ([], ("jdownloader",))],
             ),
         ):
             status, _, body = call(
@@ -1020,7 +1020,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package") as delete,
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                return_value=([], False),
+                return_value=([], ("jdownloader",)),
             ),
         ):
             status, _, body = call(
@@ -1229,7 +1229,7 @@ class DownloadEndpointTests(NativeTestCase):
     def test_grab_needs_a_connected_snapshot_to_rule_out_a_duplicate(self):
         with mock.patch(
             "quasarr.api.native.native_downloads.downloads_snapshot",
-            return_value=([], False),
+            return_value=([], ("jdownloader",)),
         ):
             (status, _, body), download = self.grab()
         self.assertEqual(

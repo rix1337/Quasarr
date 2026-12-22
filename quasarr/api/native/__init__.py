@@ -126,8 +126,10 @@ def _empty_response(status, headers=None):
     return result
 
 
-def _downloader_unavailable():
-    name = config.BACKENDS.get(config.selected_backend(shared_state), "A downloader")
+def _downloader_unavailable(backend=None):
+    name = config.BACKENDS.get(
+        backend or config.selected_backend(shared_state), "A downloader"
+    )
     return ApiError(
         503, "downloader_unavailable", f"{name} is not connected to Quasarr"
     )
@@ -626,12 +628,12 @@ def _require_downloader():
         raise _downloader_unavailable()
 
 
-def _require_owner(download_id, connected):
+def _require_owner(download_id, unread):
     """Only the downloader holding a download has to be reachable to change it."""
-    if not connected and not native_downloads.only_others_unread(
-        owner_for_delete(shared_state, download_id)
-    ):
-        raise _downloader_unavailable()
+    if unread:
+        owner = owner_for_delete(shared_state, download_id)
+        if owner is None or owner in unread:
+            raise _downloader_unavailable(owner)
 
 
 def _expected_package_id(reference, client_type, category):
@@ -665,10 +667,8 @@ def _run_grab(release_id, reference, category, request_from):
     with _grab_lock(expected_id):
         # One fresh snapshot answers both "does it exist?" and "what state is
         # it in?" and is reused by the next GET /downloads.
-        items, connected = native_downloads.downloads_snapshot(max_age=0)
-        if not connected and not native_downloads.only_others_unread(
-            config.selected_backend(shared_state)
-        ):
+        items, unread = native_downloads.downloads_snapshot(max_age=0)
+        if config.selected_backend(shared_state) in unread:
             # A stale list can't tell whether the download already exists
             raise _downloader_unavailable()
         existing = next((i for i in items if i["id"] == expected_id), None)
@@ -832,7 +832,7 @@ def list_downloads():
         clamp=True,
     )
 
-    items, connected = native_downloads.downloads_snapshot()
+    items, unread = native_downloads.downloads_snapshot()
     if ids:
         items = [item for item in items if item["id"] in ids]
     if states:
@@ -845,7 +845,7 @@ def list_downloads():
         "total": len(items),
         "offset": offset,
         "limit": limit,
-        "downloader_connected": connected,
+        "downloader_connected": not unread,
     }
     if ids:
         found = {item["id"] for item in items}
@@ -894,8 +894,8 @@ def _remove(download_id, delete_data=True):
     with _grab_lock(download_id):
         # A fresh read first: removing while the downloader is offline must
         # answer instead of waiting for it
-        items, connected = native_downloads.downloads_snapshot(max_age=0)
-        _require_owner(download_id, connected)
+        items, unread = native_downloads.downloads_snapshot(max_age=0)
+        _require_owner(download_id, unread)
         if not any(item["id"] == download_id for item in items):
             return False
         removed = delete_package(
@@ -909,9 +909,9 @@ def _remove(download_id, delete_data=True):
         native_downloads.invalidate_snapshot()
         # Part of a download can survive its removal (a CAPTCHA being handed
         # to the downloader is in both), so only a fresh read tells
-        items, connected = native_downloads.downloads_snapshot(max_age=0)
+        items, unread = native_downloads.downloads_snapshot(max_age=0)
         still_there = any(item["id"] == download_id for item in items)
-        _require_owner(download_id, connected)
+        _require_owner(download_id, unread)
         if still_there:
             raise ApiError(
                 503,
@@ -980,8 +980,8 @@ def retry_download(download_id):
     # Checking the state and replacing the download happen under one lock, so
     # two retries cannot both delete and re-grab
     with _grab_lock(download_id):
-        items, connected = native_downloads.downloads_snapshot(max_age=0)
-        _require_owner(download_id, connected)
+        items, unread = native_downloads.downloads_snapshot(max_age=0)
+        _require_owner(download_id, unread)
         item = next((i for i in items if i["id"] == download_id), None)
         if item is None:
             raise ApiError(

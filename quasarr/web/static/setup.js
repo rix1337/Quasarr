@@ -12,17 +12,35 @@
         });
     }
 
-    if (document.getElementById('reconnectBtn')) {
-        async function reconnect() {
-            try {
-                const response = await fetch('/', {method: 'HEAD', cache: 'no-store'});
-                if (response.ok) return location.replace('/');
-            } catch {
-                // A setup transition may outlive this request.
-            }
-            setTimeout(reconnect, 750);
+    async function reconnect() {
+        try {
+            const response = await fetch('/', {method: 'HEAD', cache: 'no-store'});
+            if (response.ok) return location.replace('/');
+        } catch {
+            // A setup transition may outlive this request.
         }
-        setTimeout(reconnect, 650);
+        setTimeout(reconnect, 750);
+    }
+    if (document.getElementById('reconnectBtn')) setTimeout(reconnect, 650);
+
+    // Stay on the form, so a failed check keeps what was entered without the server echoing it.
+    async function submitInPlace(form, save) {
+        const done = busyButton(save, 'Saving...');
+        try {
+            const response = await quasarrApiFetch(form.action, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(Object.fromEntries(new FormData(form)))
+            });
+            // Another tab already finished this step.
+            if (response.status === 404) return location.replace('/');
+            const result = await response.json();
+            // The button stays busy until the next step answers.
+            if (result.success) return setTimeout(reconnect, 650);
+            showModal('Error', result.message || 'Could not save');
+        } catch {
+            showModal('Error', 'Quasarr did not answer');
+        }
+        done();
     }
 
     const verify = document.getElementById('verifyForm');
@@ -64,6 +82,10 @@
         const skip = form.querySelector('[data-skip]');
         form.onsubmit = event => {
             if (save.disabled) return event.preventDefault();
+            if ('retry' in form.dataset) {
+                event.preventDefault();
+                return submitInPlace(form, save);
+            }
             busyButton(save, 'Saving...');
             if (skip) skip.disabled = true;
         };

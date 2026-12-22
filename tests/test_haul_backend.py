@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -15,6 +16,7 @@ from quasarr.downloads.backends.haul import (
     HaulBackend,
     forget_receipt,
     has_jobs,
+    haul_store,
     owns,
     validate_config,
 )
@@ -52,6 +54,8 @@ class _Haul:
     def __init__(self):
         self.settings = deepcopy(_SETTINGS)
         self.settings_writable = True
+        self.ignored_settings = ()
+        self.start_works = True
         self.packages = []
         self.collector = []
         self.calls = []
@@ -72,7 +76,10 @@ class _Haul:
             if method == "PUT":
                 if not self.settings_writable:
                     return _Response(400)
-                self.settings = deepcopy(kwargs["json"])
+                self.settings = {
+                    name: self.settings[name] if name in self.ignored_settings else new
+                    for name, new in deepcopy(kwargs["json"]).items()
+                }
             return _Response(200, self.settings)
         if path == "packages":
             if not self.package_readable:
@@ -106,8 +113,12 @@ class _Haul:
                 ]
             return _Response(204)
         if path.startswith("packages/") and path.endswith("/start"):
+            if not self.start_works:
+                return _Response(500)
             self.start(int(path.split("/")[1]))
             return _Response(204)
+        if path.startswith("packages/") and path.endswith("/extract"):
+            return _Response(202)
         if path.startswith("packages/") and method == "DELETE":
             native_id = int(path.split("/")[1])
             for rows in (self.packages, self.collector):
@@ -657,6 +668,260 @@ class TestHaulBackend(unittest.TestCase):
         self.assertTrue(validate_config(_CONFIG, configure=True)["ready"])
         self.assertEqual({method for method, *_ in self.server.calls}, {"GET"})
 
+    def test_a_setting_haul_ignores_is_not_reported_as_applied(self):
+        for name, wrong in (("deleteArchives", False), ("askArchivePassword", True)):
+            with self.subTest(name):
+                self.server.settings = {**_SETTINGS, name: wrong}
+                self.server.ignored_settings = (name,)
+                with patch(
+                    "quasarr.downloads.backends.haul_http.log_setting"
+                ) as logged:
+                    health = validate_config(_CONFIG, configure=True)
+                self.assertFalse(health["ready"])
+                self.assertTrue(health["reason"])
+                logged.assert_called_once_with(name, "Haul", not wrong, False)
+                self.server.ignored_settings = ()
+                self.assertTrue(validate_config(_CONFIG, configure=True)["ready"])
+
+    def test_changed_options_block_new_jobs_but_not_running_ones(self):
+        self.assertEqual(self.backend.submit(self.request).status, "accepted")
+        self.server.download()
+        self.server.settings.update(askArchivePassword=True, autoExtract=False)
+        self.assertEqual(self.backend.snapshot().history[0]["status"], "Completed")
+        other = DownloadRequest("Quasarr_other", _TITLE, (_LINK,))
+        self.assertEqual(self.backend.submit(other).status, "unavailable")
+
+    def test_removal_before_arrival_is_remembered(self):
+        self.server.link_outcome = "timeout"
+        self.assertEqual(self.backend.submit(self.request).status, "unknown")
+        late, self.server.collector = self.server.collector, []
+        self.assertFalse(self.backend.remove(_ID))
+        self.assertEqual(self.backend.submit(self.request).status, "rejected")
+        self.assertEqual(len(self.backend.snapshot().queue), 1)
+        self.server.collector = late
+        self.assertEqual(self.backend.snapshot().queue, [])
+        self.assertEqual(self.server.collector, [])
+        self.assertFalse(has_jobs(self.state))
+
+    def test_link_check_time_starts_after_folder_expansion(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.collector[0]["createdAt"] = 5_000
+        self.collect((_LINK, "opaque", "unknown", {"createdAt": 305_000}))
+        now = time.time()
+        for elapsed, started in ((130, 0), (410, 0), (430, 1)):
+            with patch(
+                "quasarr.downloads.backends.haul.time.time", return_value=now + elapsed
+            ):
+                self.backend.snapshot()
+            self.assertEqual(len(self.server.packages), started)
+
+    def test_refused_start_is_not_logged_and_repeats(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.collect((_LINK, "Example.txt", "online"))
+        self.server.start_works = False
+        with patch("quasarr.downloads.backends.haul.info") as logged:
+            self.backend.snapshot()
+        logged.assert_not_called()
+        self.server.start_works = True
+        self.backend.snapshot()
+        self.assertEqual(len(self.server.packages), 1)
+
+    def test_link_left_behind_by_the_start_fails_the_release(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download()
+        downloads = self.server.packages[0]["downloads"]
+        downloads.append(dict(downloads[0], status="collected", online="offline"))
+        (row,) = self.backend.snapshot().history
+        self.assertIn("offline", str(row["fail_message"]))
+
+    def snapshot_at(self, now, advance=True):
+        with patch("time.monotonic", return_value=now):
+            return self.backend.snapshot(advance)
+
+    def extractions(self):
+        return sum(path.endswith("/extract") for _, path, _ in self.server.calls)
+
+    def test_skipped_extraction_is_requested_once_and_then_fails(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar")
+        for now, sent in ((100, 0), (150, 0), (170, 1), (200, 1)):
+            self.assertEqual(len(self.snapshot_at(now).queue), 1)
+            self.assertEqual(self.extractions(), sent)
+        for advance in (True, False):
+            (row,) = self.snapshot_at(240, advance).history
+            self.assertIn("did not extract", str(row["fail_message"]))
+        self.server.packages[0]["extract"] = "running"
+        self.assertEqual(len(self.snapshot_at(250).queue), 1)
+        # Haul lost it again. It is not asked a second time.
+        self.server.packages[0]["extract"] = None
+        self.assertEqual(len(self.snapshot_at(300).queue), 1)
+        self.assertEqual(len(self.snapshot_at(311).history), 1)
+        self.assertEqual(self.extractions(), 1)
+
+    def test_plain_reads_never_fail_an_extraction_nobody_asked_for(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar")
+        for now in (100, 200, 900):
+            self.assertEqual(len(self.snapshot_at(now, advance=False).queue), 1)
+        self.assertEqual(self.extractions(), 0)
+        self.assertEqual(len(self.snapshot_at(901).queue), 1)
+        self.assertEqual(self.extractions(), 1)
+
+    def test_unanswered_extraction_request_is_repeated(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar")
+        self.snapshot_at(100)
+        send = self.backend.http.send
+        for answer in (None, _Response(503)):
+            with patch.object(
+                self.backend.http,
+                "send",
+                side_effect=lambda method, path, answer=answer, **kwargs: (
+                    answer if method == "POST" else send(method, path, **kwargs)
+                ),
+            ):
+                self.assertEqual(len(self.snapshot_at(300).queue), 1)
+        self.assertEqual(len(self.snapshot_at(400).queue), 1)
+        self.assertEqual(self.extractions(), 1)
+
+    def test_extraction_is_not_requested_for_a_changed_or_removed_package(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar")
+        self.snapshot_at(100)
+        (job,) = haul_store.jobs(self.state)
+        package = self.server.packages[0]
+        for change in (
+            {"extract": "running"},
+            {"downloads": [dict(package["downloads"][0], status="downloading")]},
+            {"downloads": []},
+        ):
+            with self.subTest(change), patch.dict(package, change):
+                self.backend._extract(job)
+        self.server.packages.clear()
+        self.backend._extract(job)
+        self.server.packages.append(package)
+        extract = self.backend._extract
+
+        def removed_first(stale):
+            self.assertTrue(self.backend.remove(_ID))
+            self.server.packages.append(package)
+            extract(stale)
+
+        with patch.object(self.backend, "_extract", removed_first):
+            self.snapshot_at(200)
+        self.assertEqual(self.extractions(), 0)
+
+    def test_extraction_request_waits_for_the_cleanup_lock(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar")
+        (job,) = haul_store.jobs(self.state)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with haul_store.cleanup_lock:
+                future = pool.submit(self.backend._extract, job)
+                with self.assertRaises(TimeoutError):
+                    future.result(timeout=0.2)
+                self.assertTrue(self.backend.remove(_ID))
+            future.result(timeout=5)
+        self.assertEqual(self.extractions(), 0)
+
+    def test_missing_or_truncated_output_fails_after_a_while(self):
+        self.assertTrue(self.backend.submit(self.request))
+        truncated = [self.server.file_entry("Example.txt", 5)]
+        cases = (
+            ("Example.txt", None, [], {}),
+            ("Example.txt", None, truncated, {}),
+            ("Example.txt", None, truncated, {"loaded": 5}),
+            ("Example.rar", "done", [], {}),
+        )
+        for start, (name, extract, contents, sizes) in enumerate(cases, 1):
+            with self.subTest(name=name, contents=contents, sizes=sizes):
+                self.server.download(name=name, extract=extract, **sizes)
+                self.server.contents = contents
+                now = start * 1000
+                self.assertEqual(len(self.snapshot_at(now).queue), 1)
+                self.assertEqual(len(self.snapshot_at(now + 59).queue), 1)
+                (row,) = self.snapshot_at(now + 60).history
+                self.assertIn("missing or have the wrong size", row["fail_message"])
+        self.server.folder = False
+        self.assertEqual(len(self.snapshot_at(9000).history), 1)
+        # Output that shows up after all still completes the job.
+        self.server.download()
+        self.assertEqual(self.snapshot_at(9001).history[0]["status"], "Completed")
+
+    def test_growing_output_restarts_the_wait(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download()
+        for now, size in ((100, 3), (155, 6), (210, 9)):
+            self.server.contents = [self.server.file_entry("Example.txt", size)]
+            self.assertEqual(len(self.snapshot_at(now).queue), 1)
+        self.assertEqual(len(self.snapshot_at(269).queue), 1)
+        self.assertEqual(len(self.snapshot_at(270).history), 1)
+
+    def test_outages_and_unknown_reads_never_count_as_missing_output(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download()
+        unknown = [dict(self.server.file_entry("Example.txt", 0), size=None)]
+        for start, (name, value) in enumerate(
+            (
+                ("package_readable", False),
+                ("files_readable", False),
+                ("extracting", {"percent": 1}),
+                ("contents", unknown),
+            ),
+            1,
+        ):
+            with self.subTest(name):
+                now = start * 1000
+                self.server.download(status="downloading")
+                self.snapshot_at(now - 1)
+                self.server.download()
+                self.server.contents = []
+                self.assertEqual(len(self.snapshot_at(now).queue), 1)
+                with patch.object(self.server, name, value):
+                    self.assertEqual(len(self.snapshot_at(now + 10).queue), 1)
+                    self.assertEqual(len(self.snapshot_at(now + 500).queue), 1)
+                self.assertEqual(len(self.snapshot_at(now + 501).queue), 1)
+                self.assertEqual(len(self.snapshot_at(now + 561).history), 1)
+
+    def test_message_keys_decide_the_extraction_error(self):
+        self.assertTrue(self.backend.submit(self.request))
+        name = "The.Password.rar"
+        for key, expected in (
+            ("server_extract_wrongPassword", "password"),
+            ("server_extract_partsMissing", "volumes"),
+            ("server_extract_notDownloaded", "volumes"),
+            ("server_extract_noSpace", "failed."),
+        ):
+            self.server.download(name=name, extract="failed")
+            self.server.packages[0]["extractError"] = f'\x02["{key}",{{"a":"{name}"}}]'
+            (row,) = self.backend.snapshot().history
+            self.assertIn(expected, str(row["fail_message"]))
+
+    def test_nested_archive_counts_as_extracted(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar", extract="done")
+        self.server.contents = [
+            dict(self.server.file_entry("Inner.zip", 9), kind="archive")
+        ]
+        self.assertEqual(self.backend.snapshot().history[0]["status"], "Completed")
+
+    def test_manual_package_in_a_parent_folder_does_not_block_jobs(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download()
+        manual = [
+            dict(self.server.packages[0], id=number, targetDir=folder, source="manual")
+            for number, folder in ((98, ""), (99, "Quasarr"))
+        ]
+        self.server.packages += manual
+        self.assertEqual(self.backend.snapshot().history[0]["status"], "Completed")
+        self.assertTrue(self.backend.remove(_ID))
+        self.assertEqual(self.server.packages, manual)
+        nested = dict(manual[0], targetDir=f"{self.server.target}/Extras")
+        self.assertEqual(self.backend.submit(self.request).status, "accepted")
+        nested["targetDir"] = f"{self.server.target}/Extras"
+        self.server.packages.append(nested)
+        self.assertFalse(self.backend.remove(_ID))
+
     def test_time_left_comes_from_size_and_speed(self):
         self.assertTrue(self.backend.submit(self.request))
         clock = SimpleNamespace(monotonic=lambda: self.now)
@@ -695,6 +960,156 @@ class TestHaulBackend(unittest.TestCase):
         self.assertEqual(self.backend.submit(self.request).status, "accepted")
         self.assertRegex(self.server.target, r"^Quasarr/Example-Release--[0-9a-f]{32}$")
         self.assertNotEqual(first, self.server.target)
+
+    def grab_again(self):
+        """Replace the job by a later grab of the same release, already loaded."""
+        haul_store.drop_removals(self.state)
+        self.server.packages.clear()
+        self.server.collector.clear()
+        self.assertEqual(self.restart().submit(self.request).status, "accepted")
+        self.server.download()
+
+    def assert_untouched(self, calls):
+        (job,) = haul_store.jobs(self.state)
+        self.assertEqual((job["state"], job["delete_files"]), ("attached", 0))
+        self.assertEqual(len(self.server.packages), 1)
+        self.assertTrue(self.server.folder)
+        self.assertEqual(
+            [call[:2] for call in self.server.calls[calls:] if call[0] != "GET"], []
+        )
+
+    def test_stale_poll_never_removes_a_later_grab(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(name="Example.rar", extract="running")
+        self.assertFalse(self.backend.remove(_ID))
+        resume = self.backend._resume_removal
+        calls = []
+
+        def grabbed_first(stale):
+            self.grab_again()
+            calls.append(len(self.server.calls))
+            return resume(stale)
+
+        with patch.object(self.backend, "_resume_removal", grabbed_first):
+            self.backend.snapshot()
+        self.assert_untouched(*calls)
+
+    def test_removal_that_waited_for_the_lock_never_removes_a_later_grab(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download()
+        read = threading.Event()
+        find = self.backend._job
+
+        def job(*args, **kwargs):
+            result = find(*args, **kwargs)
+            read.set()
+            return result
+
+        with (
+            patch.object(self.backend, "_job", job),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            with haul_store.cleanup_lock:
+                future = pool.submit(self.backend.remove, _ID)
+                self.assertTrue(read.wait(timeout=5))
+                self.assertTrue(self.restart().remove(_ID))
+                self.grab_again()
+                calls = len(self.server.calls)
+            self.assertFalse(future.result(timeout=5))
+        self.assert_untouched(calls)
+
+    def check_replaced_after(self, step):
+        self.server.link_outcome = 200
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.collector.clear()
+        change = self.backend._change
+        claims = []
+
+        def replace(job, state, *args):
+            changed = change(job, state, *args)
+            if state == step:
+                haul_store.drop_removals(self.state)
+                self.server.link_outcome = "timeout"
+                self.restart().submit(self.request)
+                # Haul does not list the package of the new grab yet.
+                self.server.collector.clear()
+                claims.extend(haul_store.jobs(self.state))
+            return changed
+
+        with patch.object(self.backend, "_change", replace):
+            self.assertFalse(self.backend.remove(_ID))
+        self.assertEqual(claims[0]["state"], "claimed")
+        self.assertEqual(
+            [tuple(job) for job in haul_store.jobs(self.state)],
+            [tuple(job) for job in claims],
+        )
+        with patch("quasarr.downloads.backends.haul.CLAIM_TIMEOUT", 0):
+            self.assertTrue(self.backend.remove(_ID))
+
+    def test_job_replaced_during_a_removal_is_left_alone(self):
+        for step in ("removing_package", "removing_files"):
+            with self.subTest(step):
+                self.check_replaced_after(step)
+
+    def test_stale_poll_never_starts_or_extracts_a_later_grab(self):
+        self.assertTrue(self.backend.submit(self.request))
+        (stale,) = haul_store.jobs(self.state)
+        self.assertTrue(self.backend.remove(_ID))
+        self.assertTrue(self.backend.submit(self.request))
+        self.collect((_LINK, "Example.txt", "online"))
+        self.backend._start(stale)
+        self.assertEqual(self.server.packages, [])
+        self.server.download(name="Example.rar")
+        self.backend._extract(stale)
+        self.assertEqual(self.extractions(), 0)
+
+    def check_racing_submission(self, steps, delete_files):
+        self.assertEqual(self.backend.submit(self.request).status, "unknown")
+        # Haul creates the package after the removal looked for it.
+        late = self.server.collector[:]
+        self.server.collector.clear()
+        left = list(steps)
+        change = self.backend._change
+
+        def race(job, state, *args):
+            if left:
+                self.server.collector[:] = late
+                (current,) = haul_store.jobs(self.state)
+                self.assertTrue(change(current, left.pop(0), late[0]["id"]))
+            return change(job, state, *args)
+
+        with patch.object(self.backend, "_change", race):
+            self.assertTrue(self.backend.remove(_ID, delete_files))
+        self.assertEqual(left, [])
+        self.assertEqual(self.server.collector, [])
+        self.assertFalse(has_jobs(self.state))
+
+    def test_removal_survives_every_step_of_a_racing_submission(self):
+        self.server.link_outcome = "timeout"
+        for steps in (("claimed",), ("claimed", "attached")):
+            for delete_files in (True, False):
+                with self.subTest(steps, delete_files=delete_files):
+                    self.check_racing_submission(steps, delete_files)
+
+    def test_removal_that_loses_to_a_submission_is_kept_during_an_outage(self):
+        self.server.link_outcome = "timeout"
+        self.assertEqual(self.backend.submit(self.request).status, "unknown")
+        change = self.backend._change
+        raced = []
+
+        def race(job, state, *args):
+            if not raced:
+                raced.append(change(job, "attached", 1))
+            return change(job, state, *args)
+
+        self.server.package_readable = False
+        with patch.object(self.backend, "_change", race):
+            self.assertFalse(self.backend.remove(_ID))
+        self.assertEqual(raced, [True])
+        self.assertTrue(haul_store.removing(self.state, _ID))
+        self.server.package_readable = True
+        self.assertEqual(self.backend.snapshot().queue, [])
+        self.assertFalse(self.server.collector or has_jobs(self.state))
 
 
 if __name__ == "__main__":

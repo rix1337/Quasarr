@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from quasarr.downloads.backends import lifecycle
 from quasarr.downloads.backends.contract import DownloadRequest, Snapshot
 from quasarr.downloads.backends.jdownloader import JDownloaderBackend
 from quasarr.downloads.packages import delete_package, get_packages
@@ -123,6 +124,46 @@ class JDownloaderBackendTests(unittest.TestCase):
             "DELETE_ALL", "REMOVE_LINKS_ONLY", "SELECTED", [12], [1]
         )
         sleep.assert_called_once_with(0.5)
+
+    def test_removal_trusts_the_package_lists_over_the_cleanup_answer(self):
+        package = {"uuid": 1, "name": "Sample.Release", "comment": PACKAGE_ID}
+        for answer in (False, RequestTimeoutException("fixture")):
+            with self.subTest(answer=answer):
+                self.device.downloads.query_packages.side_effect = [[package], []]
+                self.device.downloads.cleanup.side_effect = [answer]
+                self.assertTrue(self.backend.remove(PACKAGE_ID))
+
+    def test_removal_does_not_depend_on_the_collecting_check(self):
+        package = {"uuid": 1, "name": "Sample.Release", "comment": PACKAGE_ID}
+        self.device.linkgrabber.is_collecting.side_effect = RequestTimeoutException(
+            "fixture"
+        )
+        self.device.downloads.query_packages.side_effect = [[package], []]
+        self.assertTrue(self.backend.remove(PACKAGE_ID))
+
+    def test_one_unreadable_list_keeps_the_other_jobs_visible(self):
+        self.device.linkgrabber.query_packages.side_effect = RequestTimeoutException(
+            "fixture"
+        )
+        self.device.downloads.query_packages.return_value = [
+            {"uuid": 1, "name": "Sample.Release", "comment": PACKAGE_ID}
+        ]
+        self.device.downloads.query_links.return_value = [_link(12, 1)]
+        snapshot = self.backend.snapshot()
+        self.assertEqual([PACKAGE_ID], [row["nzo_id"] for row in snapshot.queue])
+        self.assertFalse(snapshot.available)
+
+    def test_worker_checks_jdownloader_more_often_next_to_another_downloader(self):
+        for mixed, selected, expected in (
+            (False, True, lifecycle.JD_CHECK_INTERVAL),
+            (True, True, lifecycle.HEALTH_INTERVAL),
+            (True, False, lifecycle.HEALTH_INTERVAL),
+        ):
+            with (
+                self.subTest(mixed=mixed, selected=selected),
+                patch("quasarr.downloads.backends.mixed_mode", return_value=mixed),
+            ):
+                self.assertEqual(expected, lifecycle._jd_check_interval(selected))
 
     def _delete_by_title(self, packages, title, local=(), package_id=PACKAGE_ID):
         """Delete with JDownloader holding these packages. Return what it removed."""

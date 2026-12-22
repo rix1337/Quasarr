@@ -117,7 +117,8 @@ def render_help():
 
   <h4 id="haul" translate="no">Haul</h4>
   <ol>
-    <li data-ui>Quasarr changes Haul's settings for your apps itself. Haul only needs an archive extractor, which its Docker image includes.</li>
+    <li data-ui>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</li>
+    <li data-ui>Haul needs an archive extractor. Its Docker image includes one.</li>
     <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
     <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
   </ol>
@@ -127,7 +128,7 @@ def render_help():
     <p data-ui><span aria-hidden="true">⚠️</span> <span data-ui>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</span></p>
   </blockquote>
   <ol>
-    <li data-ui>Quasarr changes pyLoad's settings for your apps itself, for example to unpack archives.</li>
+    <li data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</li>
     <li data-ui><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</li>
     <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
     <li data-ui>If your apps see pyLoad's download folder under a different path, enter that path too.</li>
@@ -146,8 +147,12 @@ def render_help():
     <summary data-ui>Delete files with pyLoad</summary>
     <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
     <pre translate="no"><code>#!/bin/sh
-case "$4" in *"[quasarr-delete]") ;; *) exit 0 ;; esac
-case "$3" in */Quasarr-*--*) rm -rf -- "$3" ;; esac</code></pre>
+LC_ALL=C
+case "$4" in "[quasarr-"*"][quasarr-delete]") ;; *) exit 0 ;; esac
+case "$3" in /*) name=${3##*/} ;; *) exit 0 ;; esac
+case "$name" in Quasarr-*--*) id=${name##*--} ;; *) exit 0 ;; esac
+case "$id" in *[!0-9a-f]*) exit 0 ;; esac
+if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
   </details>
 
   <h3 data-ui>Categories and mirrors</h3>

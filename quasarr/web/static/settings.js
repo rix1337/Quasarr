@@ -177,7 +177,10 @@ function confirmRegenerateApiKey() {
 const jdUser = $('jd-user');
 const jdPass = $('jd-pass');
 
+const selectJD = $('select-jdownloader');
 function resetVerification() {
+    ++jdList;
+    if (selectJD) selectJD.disabled = true;
     $('jd-device-section').hidden = true;
     // "Choose a device" belonged to the list that is gone
     if ($('page-status').dataset.pending) refreshPageStatus();
@@ -195,6 +198,8 @@ let jdList = 0;
 function showDevices(names, chosen) {
     const generation = ++jdList;
     const current = () => generation === jdList;
+    const user = jdUser.value;
+    const pass = jdPass.value;
     const list = $('jd-devices');
     const radios = () => [...list.querySelectorAll('input')];
     let run;
@@ -218,13 +223,11 @@ function showDevices(names, chosen) {
     run = Groups.autosave(
         () => (radios().find(radio => radio.checked) || {}).value || '',
         device => {
+            if (selectJD) selectJD.disabled = true;
             const task = jdSaves.then(async () => {
                 if (current()) note('jd-save-status', '', 'Saving...');
-                const {ok, data} = await send('/api/jdownloader/save', {user: jdUser.value, pass: jdPass.value, device});
-                if (ok) {
-                    $('jd-current-device').value = device;
-                    if ($('select-jdownloader')) $('select-jdownloader').disabled = false;
-                }
+                const {ok, data} = await send('/api/jdownloader/save', {user, pass, device});
+                if (ok) $('jd-current-device').value = device;
                 return {ok, message: failure(data, 'Could not save')};
             });
             jdSaves = task.catch(() => {});
@@ -237,6 +240,7 @@ function showDevices(names, chosen) {
         },
         () => {
             if (!current()) return;
+            if (selectJD) selectJD.disabled = false;
             connectLabel($('verifyJDCredentials'), true);
             saved('jd-save-status');
             refreshPageStatus();

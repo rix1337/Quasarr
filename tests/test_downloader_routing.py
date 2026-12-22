@@ -10,9 +10,11 @@ from wsgiref.util import setup_testing_defaults
 
 from bottle import Bottle
 from test_haul_backend import _CONFIG, _ID, _LINK, _TITLE, _Haul
+from test_pyload_backend import _KEY, _Pyload
 
 from quasarr.api.arr import setup_arr_routes
 from quasarr.downloads import package_id_exists, submit_final_download_urls
+from quasarr.downloads.backends import pyload_http, removal_pending
 from quasarr.downloads.backends.haul import HaulBackend, owns
 from quasarr.downloads.backends.jdownloader import JDownloaderBackend
 from quasarr.downloads.packages import delete_package
@@ -96,7 +98,6 @@ class RoutingTests(unittest.TestCase):
             self.assertIn("haul", queue["unavailable_backends"])
             self.assertEqual(queue["slots"][0]["nzo_id"], _ID)
             self.assertEqual(self.api("history")["history"]["slots"], [])
-            self.assertFalse(self.api("queue", name="delete", value=_ID)["status"])
             self.server.package_readable = True
             self.server.download(name="Example.7z.001")
             self.assertEqual(self.api("history")["history"]["slots"], [])
@@ -110,6 +111,73 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(sum(path == "links" for _, path, _ in self.server.calls), 1)
         self.assertFalse(owns(shared_state, _ID))
         self.assertFalse(self.server.folder)
+
+    def test_delete_during_ambiguous_handoff_survives_switch_and_outage(self):
+        self.server.link_outcome = "timeout"
+        result = submit_final_download_urls(shared_state, [_LINK], _TITLE, "", _ID)
+        self.assertTrue(result["success"])
+        self.config.save("backend", "jdownloader")
+        self.server.package_readable = False
+        self.assertFalse(self.api("queue", name="delete", value=_ID)["status"])
+        self.assertTrue(owns(shared_state, _ID))
+        self.server.package_readable = True
+        self.assertEqual(self.api("queue")["queue"]["slots"], [])
+        self.assertEqual(self.server.collector, [])
+        self.assertFalse(owns(shared_state, _ID))
+
+    def grab(self):
+        return submit_final_download_urls(shared_state, [_LINK], _TITLE, "", _ID)
+
+    def test_new_grab_keeps_the_choice_about_files_in_haul(self):
+        for delete_files in (False, True):
+            with self.subTest(delete_files):
+                self.server.calls.clear()
+                self.assertTrue(self.grab()["success"])
+                self.server.download()
+                self.server.package_readable = False
+                self.assertFalse(
+                    delete_package(shared_state, _ID, delete_files=delete_files)
+                )
+                self.server.package_readable = True
+                self.assertTrue(removal_pending(shared_state, _ID))
+                self.assertTrue(self.grab()["success"])
+                self.assertFalse(removal_pending(shared_state, _ID))
+                self.assertEqual(
+                    delete_files,
+                    any(path == "files/delete" for _, path, _ in self.server.calls),
+                )
+                # The fake has one folder and would show the kept one as the new job's.
+                self.server.folder = False
+                self.assertTrue(delete_package(shared_state, _ID))
+
+    def test_new_grab_keeps_the_choice_about_files_in_pyload(self):
+        server = _Pyload()
+        self.enterContext(patch.object(pyload_http.requests, "request", server.request))
+        self.enterContext(patch.object(pyload_http, "READ_TTL_SECONDS", 0))
+        self.enterContext(patch.object(pyload_http, "_reads", {}))
+        self.config.save_many(
+            {
+                "backend": "pyload",
+                "pyload_url": "http://pyload.invalid:8000",
+                "pyload_token": _KEY,
+                "pyload_done_dir": "/downloads",
+                "pyload_import_root": "/imports",
+            }
+        )
+        for delete_files in (False, True):
+            with self.subTest(delete_files):
+                server.scripts.clear()
+                self.assertTrue(self.grab()["success"])
+                server.outcomes = {"deletePackages": [429]}
+                self.assertFalse(
+                    delete_package(shared_state, _ID, delete_files=delete_files)
+                )
+                self.assertTrue(removal_pending(shared_state, _ID))
+                self.assertTrue(self.grab()["success"])
+                self.assertFalse(removal_pending(shared_state, _ID))
+                ((_, password),) = server.scripts
+                self.assertEqual(delete_files, password.endswith("[quasarr-delete]"))
+                self.assertTrue(delete_package(shared_state, _ID))
 
     def test_missing_id_cannot_remove_first_owned_job(self):
         self.assertTrue(

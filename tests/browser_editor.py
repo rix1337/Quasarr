@@ -720,11 +720,10 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertTrue(button.is_disabled())
         ready.check()
         self.assertTrue(button.is_enabled())
-        self.page.route(
-            "https://demo.invalid/step", lambda r: r.fulfill(body="Example")
-        )
+        destination = "https://demo.invalid/step?quasarr_lang=es"
+        self.page.route(destination, lambda r: r.fulfill(body="Example"))
         button.click()
-        self.page.wait_for_url("https://demo.invalid/step")
+        self.page.wait_for_url(destination)
         self.page.go_back()
         self.page.locator("#open-provider:enabled").wait_for()
         self.assertFalse(self.page.locator("#setup-guide").evaluate("el => el.open"))
@@ -911,6 +910,25 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.get_by_role("button", name="Cancelar").click()
         buttons.last.click()
         self.assertNotIn("CAPTCHA", self.page.locator(".modal-warning").inner_text())
+
+    def test_delete_modal_mentions_the_script_only_for_pyload_packages(self):
+        self.pending = 1
+        rows = [
+            dict(filename="[CAPTCHA not solved!] A", cat="movies", nzo_id="one"),
+            dict(filename="B", cat="movies", nzo_id="two"),
+        ]
+        for pyload_ids in ((), ("one", "two")):
+            self.render_fixture(
+                lambda ids=pyload_ids: render_packages({"queue": rows}, None, ids)
+            )
+            for index in (0, 1):
+                self.page.locator('[data-action="delete"]').nth(index).click()
+                warning = self.page.locator(".modal-warning")
+                expect(warning).to_contain_text("archivos")
+                self.assertEqual(bool(pyload_ids), "pyLoad" in warning.inner_text())
+                files = self.page.get_by_role("button", name="Eliminar paquete y")
+                self.assertEqual(int(not pyload_ids and index == 1), files.count())
+                self.page.get_by_role("button", name="Cancelar").click()
 
     def test_package_modal_and_live_badge_preserve_user_data(self):
         title = 'Example "A" & <b>sample</b>'

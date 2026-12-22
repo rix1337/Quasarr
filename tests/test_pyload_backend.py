@@ -34,6 +34,7 @@ _TITLE = "Example Release"
 _KEY = "pl_synthetic-key"
 _A = [f"https://one.invalid/Example.7z.00{n}" for n in (1, 2)]
 _B = [f"https://two.invalid/Example.7z.00{n}" for n in (1, 2)]
+_C = [f"https://three.invalid/Example.7z.00{n}" for n in (1, 2)]
 _FOLDER = "https://one.invalid/folder/x"
 _PLAIN = "https://files.invalid/Example.txt"
 _EXTRACT = {
@@ -44,6 +45,7 @@ _EXTRACT = {
     "deltotrash": False,
 }
 FINISHED, OFFLINE, ONLINE, QUEUED, FAILED, PROCESSING = 0, 1, 2, 3, 8, 13
+TEMP_OFFLINE = 6
 _READS = {
     "getServerVersion",
     "statusServer",
@@ -361,6 +363,59 @@ class MirrorTests(PyloadTestCase):
         second["links"][0]["status"] = OFFLINE
         self.assertFailed("offline")
 
+    def poll_overtaken_by(self, change):
+        """Poll while something else happens between its read and its action."""
+        read = pyload_http.PyloadHTTP.state
+        before = []
+
+        def outdated(http):
+            state = deepcopy(read(http))
+            with patch.object(pyload_http.PyloadHTTP, "state", read):
+                change()
+            before.extend(deepcopy(self.server.packages))
+            return state
+
+        with patch.object(pyload_http.PyloadHTTP, "state", outdated):
+            self.poll()
+        return before
+
+    def test_outdated_failure_does_not_delete_the_mirror_started_since(self):
+        # Even a failure of the new mirror is not the one the outdated poll saw.
+        for status in (QUEUED, OFFLINE):
+            with self.subTest(status=status):
+                first = self.start(*_A, *_B, *_C)
+                first["links"][1]["status"] = OFFLINE
+
+                def switch(status=status):
+                    for _ in range(3):
+                        self.poll()
+                    self.server.queued["links"][0]["status"] = status
+
+                before = self.poll_overtaken_by(switch)
+                self.assertEqual(before, self.server.packages)
+                self.assertEqual(
+                    _B, [link["url"] for link in self.server.queued["links"]]
+                )
+                # The third mirror is still parked, so there was one to switch to.
+                self.assertEqual(1, len(self.server.getCollectorData()))
+
+                # A current poll still replaces a failed mirror.
+                self.server.queued["links"][0]["status"] = OFFLINE
+                for _ in range(3):
+                    self.poll()
+                self.assertEqual(
+                    _C, [link["url"] for link in self.server.queued["links"]]
+                )
+                self.assertTrue(self.backend().remove(_ID))
+
+    def test_outdated_failure_does_not_delete_a_restarted_mirror(self):
+        link = self.start(*_A, *_B)["links"][1]
+        for status in (OFFLINE, TEMP_OFFLINE, FAILED):
+            with self.subTest(status=status):
+                link["status"] = status
+                before = self.poll_overtaken_by(lambda: link.update(status=QUEUED))
+                self.assertEqual(before, self.server.packages)
+
     def test_finished_mirror_drops_the_spare_one(self):
         self.start(*_A, *_B)
         self.assertEqual(2, len(self.server.packages))
@@ -606,6 +661,32 @@ class RemovalTests(PyloadTestCase):
         self.assertEqual([folder], self.cleaned)
         self.assertEqual([], self.server.packages)
 
+    def test_partial_files_of_a_package_deleted_in_pyload_are_deleted(self):
+        folder = self.start(_PLAIN)["folder"]
+        self.server.packages.clear()
+        self.assertTrue(self.backend().remove(_ID))
+        self.assertEqual([folder], self.cleaned)
+
+    def test_files_are_deleted_after_a_refused_cleanup_of_a_cleared_package(self):
+        for function in ("setPackageData", "deletePackages"):
+            with self.subTest(function):
+                self.server.scripts.clear()
+                self.start(_PLAIN)
+                folder = self.server.finish()
+                self.poll()
+                self.server.packages.clear()
+                self.server.outcomes = {function: [429]}
+                self.assertFalse(self.backend().remove(_ID))
+                self.assertIsNone(self.poll())
+                self.assertEqual([folder], self.cleaned)
+                self.assertEqual([], self.server.packages)
+
+    def test_files_of_a_package_moved_to_the_collector_are_deleted(self):
+        package = self.start(_PLAIN)
+        package["dest"] = 0
+        self.assertTrue(self.backend().remove(_ID))
+        self.assertEqual([package["folder"]], self.cleaned)
+
     def test_choice_about_files_outlives_a_refused_removal(self):
         for delete_files in (True, False):
             for function in ("setPackageData", "deletePackages"):
@@ -620,6 +701,15 @@ class RemovalTests(PyloadTestCase):
                     self.assertFalse(has_jobs(self.state))
                     self.assertEqual([], self.server.packages)
                     self.assertEqual([folder] if delete_files else [], self.cleaned)
+
+    def test_keep_files_clears_a_failed_mirror_deletion_marker(self):
+        first = self.start(*_A, *_B)
+        first["links"][1]["status"] = OFFLINE
+        self.server.outcomes = {"deletePackages": [429]}
+        self.poll()
+        self.assertTrue(first["password"].endswith("[quasarr-delete]"))
+        self.assertTrue(self.backend().remove(_ID, delete_files=False))
+        self.assertEqual([], self.cleaned)
 
     def test_files_of_a_failed_mirror_are_deleted(self):
         first = self.start(*_A, *_B)
@@ -643,11 +733,16 @@ class RemovalTests(PyloadTestCase):
             (job, "[quasarr-0][quasarr-delete]", True),
             (job, "[quasarr-0]", False),
             (job, "", False),
+            (job, "secret[quasarr-delete]", False),
             ("Holiday photos", "[quasarr-0][quasarr-delete]", False),
+            ("Quasarr-own--files", "[quasarr-0][quasarr-delete]", False),
+            (f"Quasarr-own--{'z' * 32}", "[quasarr-0][quasarr-delete]", False),
+            # Only the folder itself counts, not the ones above it.
+            (f"{job}/Holiday photos", "[quasarr-0][quasarr-delete]", False),
         ):
             with self.subTest(folder=folder, password=password):
                 target = root / folder
-                target.mkdir(exist_ok=True)
+                target.mkdir(parents=True, exist_ok=True)
                 (target / "file.mkv").touch()
                 subprocess.run(["sh", path, "1", _TITLE, target, password], check=True)
                 self.assertEqual(not deleted, target.exists())
@@ -706,6 +801,203 @@ class RemovalTests(PyloadTestCase):
                 self.assertEqual([], self.server.packages)
         self.sleep.assert_not_called()
 
+    def test_removal_before_arrival_is_remembered(self):
+        for delete_files in (True, False):
+            with (
+                self.subTest(delete_files),
+                patch.object(pyload_backend, "CLAIM_TIMEOUT", 360),
+            ):
+                self.server.scripts.clear()
+                self.server.outcomes = {"addFiles": "lost"}
+                self.assertEqual("unknown", self.submit(_PLAIN).status)
+                self.server.outcomes = {}
+                late, self.server.packages = self.server.packages, []
+                self.assertFalse(self.backend().remove(_ID, delete_files))
+                self.assertEqual("rejected", self.submit(_PLAIN).status)
+                self.assertIn("Removal pending", self.poll()["filename"])
+                self.server.packages = late
+                self.assertIsNone(self.poll())
+                self.assertEqual([], self.server.packages)
+                self.assertFalse(has_jobs(self.state))
+                self.assertEqual(int(delete_files), len(self.cleaned))
+                self.assertNotIn("pushToQueue", [n for n, _ in self.server.calls])
+
+    def test_removal_during_a_grab_leaves_nothing_behind(self):
+        real = self.server.request
+        for function in ("addPackage", "setPackageData", "addFiles"):
+            for ran in (False, True):
+                for delete_files in (True, False):
+                    removed = []
+
+                    def remove_meanwhile(
+                        method,
+                        url,
+                        function=function,
+                        ran=ran,
+                        delete_files=delete_files,
+                        removed=removed,
+                        **kwargs,
+                    ):
+                        now = url.endswith(f"/{function}") and not removed
+                        if now and not ran:
+                            removed.append(None)
+                            removed[0] = self.backend().remove(_ID, delete_files)
+                        response = real(method, url, **kwargs)
+                        if now and ran:
+                            removed.append(None)
+                            removed[0] = self.backend().remove(_ID, delete_files)
+                        return response
+
+                    with (
+                        self.subTest(f"{function} {ran} {delete_files}"),
+                        patch.object(pyload_backend, "CLAIM_TIMEOUT", 360),
+                        patch.object(pyload_http.requests, "request", remove_meanwhile),
+                    ):
+                        self.server.scripts.clear()
+                        self.assertEqual("unknown", self.submit(_PLAIN).status)
+                        self.assertEqual(1, len(removed))
+                        self.assertIsNone(self.poll())
+                        self.assertEqual([], self.server.packages)
+                        self.assertFalse(has_jobs(self.state))
+                        if not delete_files:
+                            self.assertEqual([], self.cleaned)
+        self.assertNotIn("pushToQueue", [name for name, _ in self.server.calls])
+
+    def test_removal_that_races_with_the_grab_is_not_lost(self):
+        self.server.outcomes = {"addFiles": "lost"}
+        self.submit(_PLAIN)
+        backend, change = self.backend(), PyloadBackend._change
+        outcomes = [False]
+
+        def lose_once(job, *args, **kwargs):
+            return outcomes.pop() if outcomes else change(backend, job, *args, **kwargs)
+
+        with patch.object(backend, "_change", lose_once):
+            self.assertTrue(backend.remove(_ID))
+        self.assertEqual([], self.server.packages)
+
+    def replace(self, *urls):
+        """Let another worker finish the removal and grab the release again."""
+        old = pyload_backend.pyload_store.jobs(self.state, _ID)[0]
+        pyload_backend.pyload_store.transition(self.state, old, "removed")
+        self.assertEqual("accepted", self.submit(*urls).status)
+        new = pyload_backend.pyload_store.jobs(self.state, _ID)[0]
+        self.assertNotEqual(old["nonce"], new["nonce"])
+        return new
+
+    def assertUntouched(self, job):
+        (current,) = pyload_backend.pyload_store.jobs(self.state, _ID)
+        self.assertEqual(tuple(job), tuple(current))
+        self.assertIsNotNone(self.server.find(job["native_id"]))
+
+    def test_stale_poll_does_not_remove_a_new_grab(self):
+        self.start(_PLAIN)
+        self.server.outcomes = {"deletePackages": [429]}
+        self.assertFalse(self.backend().remove(_ID))
+        backend = self.backend()
+        (stale,) = pyload_backend.pyload_store.jobs(self.state, _ID)
+        state = backend.http.state()
+        new = self.replace(_PLAIN)
+        self.assertFalse(backend._resume_removal(stale, state))
+        self.assertUntouched(new)
+
+    def test_removal_retry_does_not_remove_a_new_grab(self):
+        self.start(_PLAIN)
+        backend, new = self.backend(), []
+
+        def replaced_meanwhile(*_, **__):
+            # Only the first attempt loses. A second one would hit the new job.
+            backend._change = change
+            new.append(self.replace(_PLAIN))
+            return False
+
+        change, backend._change = backend._change, replaced_meanwhile
+        self.assertFalse(backend.remove(_ID))
+        self.assertUntouched(new[0])
+
+    def test_stale_poll_steps_leave_a_new_grab_alone(self):
+        for step in ("_merge", "_start", "_next_mirror"):
+            with self.subTest(step):
+                self.start(*_A, *_B)
+                (stale,) = pyload_backend.pyload_store.jobs(self.state, _ID)
+                self.server.packages.clear()
+                new = self.replace(*_A, *_B)
+                args = [stale]
+                if step == "_next_mirror":
+                    self.poll()
+                    (new,) = pyload_backend.pyload_store.jobs(self.state, _ID)
+                    args.append(self.server.queued["pid"])
+                if step == "_merge":
+                    opened = self.server.addPackage("Opened folder", [_PLAIN], 0)
+                    self.server.setPackageData(
+                        opened, {"password": f"[quasarr-{new['nonce']}]"}
+                    )
+                before = deepcopy(self.server.packages)
+                getattr(self.backend(), step)(*args)
+                self.assertUntouched(new)
+                self.assertEqual(before, self.server.packages)
+                self.assertTrue(self.backend().remove(_ID))
+
+    def test_grab_removed_or_replaced_meanwhile_withdraws_only_itself(self):
+        store, real = pyload_backend.pyload_store, self.server.request
+        for function in ("addPackage", "setPackageData", "addFiles"):
+            for replaced in (False, True):
+                claims = []
+
+                def interfere(
+                    method,
+                    url,
+                    function=function,
+                    replaced=replaced,
+                    claims=claims,
+                    **kwargs,
+                ):
+                    if function == "addFiles" and url.endswith("/addFiles"):
+                        response = _Response(429, {}, {"Retry-After": "1"})
+                    else:
+                        response = real(method, url, **kwargs)
+                    if url.endswith(f"/{function}") and not claims:
+                        (old,) = store.jobs(self.state, _ID)
+                        claims.append(old)
+                        store.transition(self.state, old, "removed")
+                        if replaced:
+                            new = store.claim(
+                                self.state,
+                                _ID,
+                                _TITLE,
+                                self.backend().instance,
+                                new_job_folder("Quasarr-", _TITLE),
+                            )
+                            # A removal of the new grab is not this one's to finish.
+                            store.transition(self.state, new, "removing_package")
+                    return response
+
+                with (
+                    self.subTest(function=function, replaced=replaced),
+                    patch.object(pyload_http.requests, "request", interfere),
+                ):
+                    self.assertEqual("unknown", self.submit(_PLAIN).status)
+                    self.assertEqual([], self.server.packages)
+                    jobs = store.jobs(self.state, _ID)
+                    if replaced:
+                        self.assertNotEqual(claims[0]["nonce"], jobs[0]["nonce"])
+                        self.assertEqual("removing_package", jobs[0]["state"])
+                        store.drop_removals(self.state)
+                    else:
+                        self.assertEqual([], jobs)
+
+    def test_removal_of_a_grab_that_never_arrived_ends(self):
+        self.server.outcomes = {"addFiles": "lost"}
+        self.submit(_PLAIN)
+        self.server.packages.clear()
+        with patch.object(pyload_backend, "CLAIM_TIMEOUT", 360):
+            self.assertFalse(self.backend().remove(_ID, delete_files=False))
+            self.assertIsNotNone(self.poll())
+        self.assertIsNone(self.poll())
+        self.assertFalse(has_jobs(self.state))
+        self.server.outcomes = {}
+        self.assertEqual("accepted", self.submit(_PLAIN).status)
+
     def test_outage_and_foreign_package_in_the_folder_block_removal(self):
         package = self.start(_PLAIN)
         self.server.outcomes = {"getQueueData": "timeout"}
@@ -746,6 +1038,8 @@ class ConfigTests(PyloadTestCase):
             ("enabled", "Activate"),
             ("waitall", "waiting"),
             ("destination", "empty"),
+            ("delete", "archive cleanup"),
+            ("deltotrash", "archive cleanup"),
         ):
             with self.subTest(option):
                 value = _EXTRACT[option]
@@ -782,6 +1076,16 @@ class ConfigTests(PyloadTestCase):
         self.server.calls.clear()
         self.assertTrue(validate_config(self.config, configure=True)["ready"])
         self.assertNotIn("setConfigValue", [name for name, _ in self.server.calls])
+
+    def test_a_change_counts_only_once_pyload_reports_it(self):
+        self.server.extract["waitall"] = True
+        with patch.object(self.server, "setConfigValue", lambda **_: None):
+            health = validate_config(self.config, configure=True)
+        self.assertFalse(health["ready"])
+        self.assertIn("waiting", str(health["reason"]))
+        # The answer is lost, but pyLoad made the change.
+        self.server.outcomes = {"setConfigValue": "lost"}
+        self.assertTrue(validate_config(self.config, configure=True)["ready"])
 
     def test_only_the_selected_server_is_set_up_until_it_is_ready(self):
         checks = []

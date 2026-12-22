@@ -30,6 +30,7 @@ __all__ = [
     "forget_receipt",
     "has_jobs",
     "holds_server",
+    "jobs",
     "owns",
     "removing",
     "validate_config",
@@ -57,6 +58,7 @@ _ARCHIVE = re.compile(
 FINISHED, OFFLINE, ONLINE, QUEUED, SKIPPED, WAITING = 0, 1, 2, 3, 4, 5
 TEMP_OFFLINE, STARTING, FAILED, ABORTED, DECRYPTING = 6, 7, 8, 9, 10
 PROCESSING = 13
+_LINK_FAILURES = {OFFLINE, TEMP_OFFLINE, FAILED}
 
 # pyLoad refuses these before it runs the call.
 _NOT_RUN = {401, 403, 404, 405, 413, 429}
@@ -68,6 +70,7 @@ forget_receipt = pyload_store.forget_receipt
 owns = pyload_store.owns
 removing = pyload_store.removing
 holds_server = pyload_store.holds_server
+jobs = pyload_store.jobs
 drop_removals = pyload_store.drop_removals
 # Records of the last successful read, for the native API during an outage.
 _last_known = {}
@@ -82,6 +85,17 @@ def _unknown():
     return Submission(
         "unknown", LogMessage("pyLoad submission is pending confirmation.")
     )
+
+
+def _existing(job):
+    if job["state"].startswith("removing_"):
+        return Submission(
+            "rejected",
+            LogMessage(
+                "The previous download is still being removed. Try again later."
+            ),
+        )
+    return Submission("accepted") if job["state"] == "attached" else _unknown()
 
 
 def archive_name(name):
@@ -115,7 +129,7 @@ class PyloadBackend:
         return self.http.validate(self.config)
 
     def _current_health(self):
-        # The worker keeps this current. A full check costs seven requests.
+        # The worker keeps this current. A full check costs nine requests.
         known = self.shared_state.values.get("pyload_health")
         if isinstance(known, dict) and known.get("ready"):
             return known
@@ -129,6 +143,11 @@ class PyloadBackend:
             return None
         rows = pyload_store.jobs(self.shared_state, package_id, include_removed)
         return rows[0] if rows else None
+
+    def _refresh(self, job, include_removed=False):
+        """The same job as stored now, or None if it is gone or was replaced."""
+        current = self._job(job["package_id"], include_removed)
+        return current if current and current["nonce"] == job["nonce"] else None
 
     def _change(self, job, state, native_id=None, delete_files=False):
         return pyload_store.transition(
@@ -170,9 +189,11 @@ class PyloadBackend:
         return result
 
     def _submit(self, request):
+        from quasarr.downloads.backends import existing_submission
+
         job = self._job(request.package_id)
         if job is not None:
-            return Submission("accepted") if job["state"] == "attached" else _unknown()
+            return _existing(job)
         urls = valid_urls(request.urls)
         if not urls:
             return Submission(
@@ -183,8 +204,15 @@ class PyloadBackend:
         # Settings and claims share this lock. Recheck after network reads so
         # switching instances or submitting in another worker cannot race us.
         with pyload_store.selection_lock:
-            if self._job(request.package_id) is not None:
-                return _unknown()
+            job = self._job(request.package_id)
+            if job is not None:
+                return _existing(job)
+            # A parallel grab may have used another downloader before a switch.
+            existing = existing_submission(
+                self.shared_state, request.package_id, skip="pyload"
+            )
+            if existing is not None:
+                return existing
             if self.shared_state.values.get("configfile"):
                 from quasarr.downloads.backends.config import (
                     pyload_config,
@@ -220,11 +248,14 @@ class PyloadBackend:
         before that point never leaves work behind.
         """
         native_id = self._create_package(job, wait=True)
-        if native_id is None or not self._change(job, "claimed", native_id):
+        if native_id is None:
             return self._not_staged(job)
-        job = self._job(request.package_id)
-        if job is None:
-            return _unknown()
+        if not self._change(job, "claimed", native_id):
+            return self._withdraw(job, native_id)
+        current = self._refresh(job)
+        if not _still_claimed(current, native_id):
+            return self._withdraw(job, native_id)
+        job = current
         # pyLoad has a single password for hoster links and archives.
         password = request.archive_password or request.download_password or ""
         marked = self.http.send(
@@ -237,11 +268,16 @@ class PyloadBackend:
                 "password": _marker(job) + password,
             },
         )
+        # Each call can wait for the rate limit, and a removal can come in meanwhile.
+        if not _still_claimed(self._refresh(job), native_id):
+            return self._withdraw(job, native_id)
         if marked is None or marked.status_code != 200:
             self.http.send("deletePackages", wait=True, package_ids=[native_id])
             return self._not_staged(job)
         added = self.http.send("addFiles", wait=True, package_id=native_id, links=urls)
         if added is not None and added.status_code in _NOT_RUN:
+            if not _still_claimed(self._refresh(job), native_id):
+                return self._withdraw(job, native_id)
             self.http.send("deletePackages", wait=True, package_ids=[native_id])
             return self._not_staged(job)
         # The links may be in pyLoad now. From here on the job is never sent again.
@@ -262,6 +298,17 @@ class PyloadBackend:
             return None
         return next((row["pid"] for row in packages if row["name"] == name), None)
 
+    def _withdraw(self, job, native_id):
+        """Finish a removal that came in before pyLoad got the links."""
+        # Nothing was downloaded, so there are no files to decide about.
+        deleted = self.http.send("deletePackages", wait=True, package_ids=[native_id])
+        if deleted is not None and deleted.status_code == 200:
+            current = self._refresh(job)
+            if current is not None and current["state"] == "removing_package":
+                self._change(current, "removed")
+        # Otherwise polling removes the package. The grab is over either way.
+        return _unknown()
+
     def _not_staged(self, job):
         pyload_store.release(self.shared_state, job, staged=True)
         return Submission(
@@ -272,7 +319,7 @@ class PyloadBackend:
 
     def snapshot(self, advance=True):
         jobs = pyload_store.jobs(self.shared_state)
-        rows = JobRows(_last_known, LogMessage("pyLoad unavailable"), _log_state)
+        rows = JobRows(jobs, _last_known, LogMessage("pyLoad unavailable"), _log_state)
         _observed.keep(jobs)
         if not jobs:
             return Snapshot(rows.queue, rows.history)
@@ -355,9 +402,9 @@ class PyloadBackend:
         rows.wait(job, LogMessage("Checking links"))
 
     @staticmethod
-    def _advance(step, job):
+    def _advance(step, *args):
         try:
-            step(job)
+            step(*args)
         except PyloadReadError as exc:
             # Too many requests is not an outage. The next poll repeats the step.
             if exc.status != 429:
@@ -396,7 +443,7 @@ class PyloadBackend:
         start, and once a mirror failed and only the other ones are left.
         """
         with pyload_store.cleanup_lock:
-            job = self._job(job["package_id"])
+            job = self._refresh(job)
             if job is None or job["state"].startswith("removing_"):
                 return
             owned = _owned_packages(job, self.http.packages())
@@ -412,7 +459,7 @@ class PyloadBackend:
                         self.shared_state, job, target_dir=folder
                     ):
                         return
-                    job = self._job(job["package_id"])
+                    job = self._refresh(job)
                     if job is None:
                         return
                 if not self._change(job, job["state"], main["pid"]):
@@ -443,7 +490,7 @@ class PyloadBackend:
     def _start(self, job):
         # Shared with removal: a poll must never start a package being deleted.
         with pyload_store.cleanup_lock:
-            job = self._job(job["package_id"])
+            job = self._refresh(job)
             if job is None or job["state"].startswith("removing_"):
                 return
             package = self._staged_package(job)
@@ -503,15 +550,21 @@ class PyloadBackend:
                 return False
         return True
 
-    def _next_mirror(self, job):
+    def _next_mirror(self, job, failed_pid):
         """Drop the failed mirror. The next poll starts one that is left."""
         with pyload_store.cleanup_lock:
-            job = self._job(job["package_id"])
+            job = self._refresh(job)
             if job is None or job["state"].startswith("removing_"):
                 return
             owned = _owned_packages(job, self.http.packages())
             running = [package for package in owned if not package["collector"]]
             if not running or len(running) == len(owned) or _extracting(running):
+                return
+            # The poll may be outdated: another one may have started the next
+            # mirror since, or the failed links may have been restarted.
+            if [package["pid"] for package in running] != [failed_pid] or not any(
+                link["status"] in _LINK_FAILURES for link in running[0]["links"]
+            ):
                 return
             # Parts of a failed mirror are of no use, so their files can go too.
             if not self._delete(job, running, delete_files=True):
@@ -544,9 +597,9 @@ class PyloadBackend:
             else 0
             for link in links
         )
-        if spare and statuses & {OFFLINE, TEMP_OFFLINE, FAILED}:
+        if spare and statuses & _LINK_FAILURES:
             if advance:
-                self._advance(self._next_mirror, job)
+                self._advance(self._next_mirror, job, package["pid"])
             rows.wait(job, LogMessage("Checking links"))
             return
         if statuses & {OFFLINE, TEMP_OFFLINE}:
@@ -615,8 +668,12 @@ class PyloadBackend:
 
     def remove(self, package_id, delete_files=True):
         try:
+            # Read before waiting for the lock: only this job was meant.
+            job = self._job(package_id, include_removed=True)
             with pyload_store.cleanup_lock:
-                removed = self._remove(package_id, delete_files)
+                removed = job is not None and self._remove(
+                    self._refresh(job, include_removed=True), delete_files
+                )
         except (PyloadReadError, sqlite3.Error):
             removed = False
         if removed:
@@ -634,13 +691,20 @@ class PyloadBackend:
             )
         return removed
 
-    def _resume_removal(self, job, state):
+    def retry_removal(self, job):
+        """Retry a pending removal, but leave a newer job of the release alone."""
+        return self._resume_removal(job)
+
+    def _resume_removal(self, job, state=None):
         """Finish a removal that pyLoad was too busy for, or could not be asked for."""
         try:
-            if _extracting(_owned_packages(job, state["packages"])):
-                return False
+            if state is not None:
+                owned = _owned_packages(job, state["packages"])
+                if _extracting(owned) or _links_may_follow(job, owned):
+                    return False
             with pyload_store.cleanup_lock:
-                removed = self._remove(job["package_id"], False)
+                # A finished removal may have made room for a new job by now.
+                removed = self._remove(self._refresh(job, include_removed=True), False)
         except (PyloadReadError, sqlite3.Error):
             return False
         if removed:
@@ -652,8 +716,7 @@ class PyloadBackend:
             )
         return removed
 
-    def _remove(self, package_id, delete_files):
-        job = self._job(package_id, include_removed=True)
+    def _remove(self, job, delete_files):
         if job is None:
             return False
         if job["state"] == "removed":
@@ -665,16 +728,22 @@ class PyloadBackend:
             except PyloadReadError:
                 pass
         owned = _owned_packages(job, packages or [])
-        if job["state"] == "claimed" and not owned and _may_be_submitting(job):
-            return False
-        if job["state"] != "removing_package" or (
+        while job["state"] != "removing_package" or (
             delete_files and not job["delete_files"]
         ):
-            if not self._change(job, "removing_package", delete_files=delete_files):
+            # The grab changes the job too. Repeat, so that no removal gets lost.
+            self._change(job, "removing_package", delete_files=delete_files)
+            job = self._refresh(job, include_removed=True)
+            if job is None:
                 return False
-            job = self._job(package_id)
+            if job["state"] == "removed":
+                return True
         if packages is None:
             # The next poll that reaches pyLoad finishes this.
+            return False
+        if _links_may_follow(job, owned):
+            # pyLoad must not get links for a package that is gone. Polling
+            # removes it once they arrived, or once the grab must be over.
             return False
         if owned:
             # pyLoad cannot interrupt an extraction, and deleting the package
@@ -683,30 +752,37 @@ class PyloadBackend:
                 return False
             if not self._delete(job, owned, job["delete_files"]):
                 return False
-        elif job["delete_files"] and job["finished_size"] is not None:
-            # Already cleared in pyLoad. Its script still needs a package that
-            # names the folder.
+        elif job["delete_files"] and job["native_id"] is not None:
+            # Already cleared in pyLoad, maybe with partial files left. Its script
+            # still needs a package that names the folder.
             package_id = self._create_package(job)
             if package_id is None or not self._delete(
-                job, [{"pid": package_id, "collector": False}], delete_files=True
+                job, [{"pid": package_id, "collector": True}], delete_files=True
             ):
                 return False
         return self._change(job, "removed")
 
     def _delete(self, job, packages, delete_files):
-        for package in packages:
-            # Nothing is ever downloaded in the collector.
-            if delete_files and not package["collector"]:
-                marked = self.http.send(
-                    "setPackageData",
-                    package_id=package["pid"],
-                    data={
-                        "_folder": job["target_dir"],
-                        "password": _marker(job) + DELETE_FILES,
-                    },
-                )
-                if marked is None or marked.status_code != 200:
-                    return False
+        # One marked package is enough. It can be in the collector: the user can move
+        # a started one there, and one made only for the script never leaves it.
+        marker = _marker(job) + DELETE_FILES
+        running = [package for package in packages if not package["collector"]]
+        targets = running or packages[:1]
+        if not delete_files:
+            # An earlier mirror cleanup may have marked a package before
+            # pyLoad refused to delete it. Honor a subsequent keep-files request.
+            targets = [p for p in packages if p["password"] == marker]
+        for package in targets:
+            marked = self.http.send(
+                "setPackageData",
+                package_id=package["pid"],
+                data={
+                    "_folder": job["target_dir"],
+                    "password": marker if delete_files else _marker(job),
+                },
+            )
+            if marked is None or marked.status_code != 200:
+                return False
         deleted = self.http.send(
             "deletePackages", package_ids=[package["pid"] for package in packages]
         )
@@ -746,6 +822,21 @@ def _owned_packages(job, packages):
 
 def _may_be_submitting(job):
     return time.time() - job["submitted_at"] < CLAIM_TIMEOUT
+
+
+def _still_claimed(job, native_id):
+    return (
+        job is not None and job["state"] == "claimed" and job["native_id"] == native_id
+    )
+
+
+def _links_may_follow(job, owned):
+    """Whether a grab may still create the package or hand over its links."""
+    return (
+        job["finished_size"] is None
+        and not any(package["links"] for package in owned)
+        and _may_be_submitting(job)
+    )
 
 
 def _extracting(packages):

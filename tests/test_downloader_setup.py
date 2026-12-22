@@ -138,6 +138,44 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertIsNone(selected_backend(shared_state))
         self.assertNotIn(self.candidate["token"].encode(), body)
 
+    def test_failed_setup_can_be_retried_without_echoing_the_key(self):
+        reason = "The connection check failed."
+        failed = {**self.validate.return_value, "ready": False, "reason": reason}
+        with (
+            patch.object(web_server, "serve_setup", side_effect=lambda app: app),
+            patch.object(web_server, "finish_setup_step") as finish,
+            patch(
+                "quasarr.downloads.backends.pyload.validate_config", return_value=failed
+            ),
+        ):
+            self.validate.return_value = failed
+            app = downloader_config(shared_state)
+            for name in ("haul", "pyload"):
+                self.assertIn(b"data-retry", self.request(f"/{name}", app=app)[1])
+                candidate = {**self.candidate, "backend": name}
+                for form in (False, True):
+                    with self.subTest(name=name, form=form):
+                        status, body = self.request(
+                            "/api/setup/downloader", candidate, form=form, app=app
+                        )
+                        self.assertEqual(status, 400)
+                        self.assertNotIn(candidate["token"].encode(), body)
+                        self.assertIn(reason.encode(), body)
+                        if form:
+                            self.assertIn(f'href="/{name}"'.encode(), body)
+                        else:
+                            self.assertFalse(json.loads(body)["success"])
+            finish.assert_not_called()
+            self.assertIsNone(selected_backend(shared_state))
+
+            self.validate.return_value = {**failed, "ready": True, "reason": ""}
+            status, body = self.request(
+                "/api/setup/downloader", self.candidate, app=app
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"success": True, "backend": "haul"})
+            finish.assert_called_once()
+
     def test_haul_first_run_finishes_without_jd_and_keeps_token_secret(self):
         with (
             patch.object(web_server, "serve_setup", side_effect=lambda app: app),
@@ -187,6 +225,7 @@ class DownloaderSetupTests(unittest.TestCase):
             self.assertEqual(self.request("/settings", changed)[0], 409)
             rotated = dict(self.candidate, token="synthetic-new-token", activate=False)
             self.assertEqual(self.request("/settings", rotated)[0], 200)
+            self.assertFalse(self.validate.call_args.kwargs["configure"])
             _, body = self.request("/status")
         self.assertEqual(set(json.loads(body)["backends"]), {"jdownloader", "haul"})
         self.assertEqual(haul_config(shared_state)["token"], "synthetic-new-token")
@@ -318,6 +357,7 @@ class DownloaderSetupTests(unittest.TestCase):
             self.assertEqual(selected_backend(shared_state), "haul")
             kept = dict(candidate, token="", activate=False)
             self.assertEqual(self.request("/settings", kept)[0], 200)
+            self.assertFalse(validate.call_args.kwargs["configure"])
             self.assertEqual(selected_backend(shared_state), "haul")
 
     def test_pyload_worker_checks_the_server_and_reports_changes_once(self):

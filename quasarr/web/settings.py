@@ -536,7 +536,13 @@ def _haul_settings(ctx, active):
             ],
             "Haul",
             note="haul-status",
-            foot="Leave the token blank to keep the saved token.",
+            foot=(
+                "<span data-ui>Leave the token blank to keep the saved token.</span> "
+                if ctx.get("haul_url")
+                else ""
+            )
+            + "<span data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</span> "
+            "<span data-ui>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</span>",
         ),
         "haul-form",
     )
@@ -578,8 +584,13 @@ def _pyload_settings(ctx, active):
             "pyLoad",
             note="pyload-status",
             foot=(
-                "<span data-ui>Leave the API key blank to keep the saved one.</span> "
-                "<span data-ui>Leave the folder empty if your apps use the same path as pyLoad.</span>"
+                (
+                    "<span data-ui>Leave the API key blank to keep the saved one.</span> "
+                    if ctx.get("pyload_url")
+                    else '<span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. '
+                )
+                + "<span data-ui>Leave the folder empty if your apps use the same path as pyLoad.</span> "
+                "<span data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</span>"
             ),
         ),
         "pyload-form",

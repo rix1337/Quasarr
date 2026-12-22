@@ -61,21 +61,24 @@ class HaulHTTP:
             raise HaulReadError(200) from None
 
     def configure(self):
-        """Change the settings Quasarr needs and leave all others as they are."""
+        """Change the settings Quasarr needs and return those Haul then reports."""
         settings = self.read("settings")
         if not isinstance(settings, dict):
-            return
+            return settings
         changes = {
             name: value
             for name, value in _SETTINGS.items()
             if name in settings and settings[name] != value
         }
         if not changes:
-            return
-        response = self.send("PUT", "settings", json={**settings, **changes})
-        success = response is not None and response.status_code == 200
+            return settings
+        self.send("PUT", "settings", json={**settings, **changes})
+        # Haul ignores fields it does not know, so only a second read is proof.
+        settings = self.read("settings")
         for name, value in changes.items():
-            log_setting(name, "Haul", value, success)
+            applied = isinstance(settings, dict) and settings.get(name) is value
+            log_setting(name, "Haul", value, applied)
+        return settings
 
     def validate(self, config, *, require_extraction=True, configure=False):
         result = dict(configured=False, reachable=False, ready=False)
@@ -89,9 +92,7 @@ class HaulHTTP:
         else:
             result["configured"] = True
             try:
-                if configure:
-                    self.configure()
-                settings = self.read("settings")
+                settings = self.configure() if configure else self.read("settings")
             except HaulReadError as exc:
                 result["reachable"] = exc.status is not None
                 if exc.status in {401, 403}:
@@ -131,6 +132,11 @@ def _settings_problem(settings, expected_root, require_extraction):
         return LogMessage("Install an archive extractor for Haul.")
     if settings.get("removeArchiveDownloads") is not False:
         return LogMessage("Disable removal of archive downloads in Haul.")
+    # Versions without these options do not report them.
+    if settings.get("deleteArchives", True) is not True:
+        return LogMessage("Enable deleting archives after extraction in Haul.")
+    if settings.get("askArchivePassword", False) is not False:
+        return LogMessage("Disable asking for archive passwords in Haul.")
     return ""
 
 

@@ -90,15 +90,17 @@ def haul_setup_page():
     return render_form(
         "Set up Haul",
         """
-        <p>Quasarr changes Haul's settings for your apps itself. Haul only needs an archive extractor, which its Docker image includes.</p>
-        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup>
+        <p>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</p>
+        <p>Haul needs an archive extractor. Its Docker image includes one.</p>
+        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup data-retry>
             <input type="hidden" name="backend" value="haul">
             <label for="haul-url">Haul base URL</label>
             <input type="url" id="haul-url" name="url" required>
             <label for="haul-token">API token</label>
-            <input type="password" id="haul-token" name="token" autocomplete="new-password">
+            <input type="password" id="haul-token" name="token" required autocomplete="new-password">
             <label for="haul-import-root">Import folder mapping (optional)</label>
             <input type="text" id="haul-import-root" name="import_root">
+            <p>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</p>
             <button type="submit" class="btn-primary">Validate and use Haul</button>
         </form>
         <p><a href="/" data-ui>Choose a downloader</a></p>
@@ -111,13 +113,14 @@ def pyload_setup_page():
         "Set up pyLoad",
         """
         <p>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</p>
-        <p>Quasarr changes pyLoad's settings for your apps itself, for example to unpack archives.</p>
-        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup>
+        <p>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</p>
+        <p><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</p>
+        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup data-retry>
             <input type="hidden" name="backend" value="pyload">
             <label for="pyload-url">pyLoad base URL</label>
             <input type="url" id="pyload-url" name="url" required>
             <label for="pyload-token">API key</label>
-            <input type="password" id="pyload-token" name="token" autocomplete="new-password">
+            <input type="password" id="pyload-token" name="token" required autocomplete="new-password">
             <label for="pyload-import-root">Download folder in your apps (optional)</label>
             <input type="text" id="pyload-import-root" name="import_root">
             <p>Leave the folder empty if your apps use the same path as pyLoad.</p>

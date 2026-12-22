@@ -29,8 +29,6 @@ def _snapshot(device, cache, advance):
     # === LINKGRABBER PACKAGES ===
     linkgrabber_packages = cache.linkgrabber_packages
     linkgrabber_links = cache.linkgrabber_links
-    if cache.read_failed is True:
-        return Snapshot([], [], available=False)
 
     debug(
         translate(
@@ -125,8 +123,6 @@ def _snapshot(device, cache, advance):
     # === DOWNLOADER PACKAGES ===
     downloader_packages = cache.downloader_packages
     downloader_links = cache.downloader_links
-    if cache.read_failed is True:
-        return Snapshot([], [], available=False)
 
     debug(
         translate(
@@ -262,11 +258,15 @@ def _snapshot(device, cache, advance):
             )
 
     downloads = _format_rows(packages)
-    linkgrabber_collecting = bool(cache.is_collecting)
-    linkgrabber = {
-        "is_collecting": linkgrabber_collecting,
-        "is_stopped": not linkgrabber_collecting,
-    }
+    linkgrabber = None
+    linkgrabber_collecting = False
+    if advance:
+        # Only starting packages needs this. A delete must not fail over it.
+        linkgrabber_collecting = bool(cache.is_collecting)
+        linkgrabber = {
+            "is_collecting": linkgrabber_collecting,
+            "is_stopped": not linkgrabber_collecting,
+        }
 
     # === AUTO-START QUASARR PACKAGES ===
     if (
@@ -415,7 +415,8 @@ def _snapshot(device, cache, advance):
     return Snapshot(
         downloads["queue"],
         downloads["history"],
-        available=not cache.stale,
+        # The lists that could be read stay visible next to one that could not.
+        available=not cache.stale and cache.read_failed is not True,
         linkgrabber=linkgrabber,
         records=packages,
     )
@@ -446,8 +447,21 @@ class JDownloaderBackend:
         # The legacy API waits for JDownloader, so its jobs never look gone.
         return self.shared_state.get_device()
 
+    def _selected(self):
+        if not self.shared_state.values.get("configfile"):
+            return True
+        from quasarr.downloads.backends.config import selected_backend
+
+        return selected_backend(self.shared_state) == "jdownloader"
+
     def submit(self, request):
+        unavailable = object()
+
         def send(device):
+            # Reconnecting can take minutes. Never add links to a downloader the
+            # user has switched away from in the meantime.
+            if not self._selected():
+                return unavailable
             return device.linkgrabber.add_links(
                 params=[
                     {
@@ -464,9 +478,11 @@ class JDownloaderBackend:
                 ]
             )
 
-        unavailable = object()
         response = self.shared_state.run_device_request(
-            "submit links to linkgrabber", send, default=unavailable
+            "submit links to linkgrabber",
+            send,
+            default=unavailable,
+            wanted=self._selected,
         )
         if response is not unavailable and response:
             return Submission("accepted")
@@ -576,20 +592,9 @@ class JDownloaderBackend:
     @staticmethod
     def _remove_native(device, cache, package, mode):
         package_uuid = package["uuid"]
-        cleanup_succeeded = True
-        for name, api, links, packages in (
-            (
-                "linkgrabber",
-                device.linkgrabber,
-                cache.linkgrabber_links,
-                cache.linkgrabber_packages,
-            ),
-            (
-                "downloader",
-                device.downloads,
-                cache.downloader_links,
-                cache.downloader_packages,
-            ),
+        for name, api, links in (
+            ("linkgrabber", device.linkgrabber, cache.linkgrabber_links),
+            ("downloader", device.downloads, cache.downloader_links),
         ):
             link_ids = (
                 get_links_matching_package_uuid(package, links)
@@ -597,33 +602,26 @@ class JDownloaderBackend:
                 else []
             )
             try:
-                response = api.cleanup(
-                    "DELETE_ALL", mode, "SELECTED", link_ids, [package_uuid]
-                )
+                api.cleanup("DELETE_ALL", mode, "SELECTED", link_ids, [package_uuid])
             except Exception as e:
                 debug(translate("delete_package: JDownloader cleanup failed: {e}", e=e))
-                response = False
-            if response is False and any(
-                row.get("uuid") == package_uuid for row in packages
-            ):
-                cleanup_succeeded = False
 
-        # Cleanup is asynchronous. Require both reads in the same polling pass.
+        # Cleanup is asynchronous, and JDownloader can finish it after the request
+        # timed out. Only the package lists tell, both read in the same pass.
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             lg_gone = _package_absent(device.linkgrabber.query_packages, package_uuid)
             dl_gone = _package_absent(device.downloads.query_packages, package_uuid)
             if lg_gone and dl_gone:
-                if cleanup_succeeded:
-                    info(
-                        translate(
-                            "Deleted package <y>{deleted_title}</y> from JDownloader",
-                            deleted_title=package.get("filename")
-                            or package.get("name")
-                            or "Unknown",
-                        )
+                info(
+                    translate(
+                        "Deleted package <y>{deleted_title}</y> from JDownloader",
+                        deleted_title=package.get("filename")
+                        or package.get("name")
+                        or "Unknown",
                     )
-                return cleanup_succeeded
+                )
+                return True
             time.sleep(0.5)
 
         info(

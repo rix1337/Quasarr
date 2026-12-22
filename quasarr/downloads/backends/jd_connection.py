@@ -118,6 +118,8 @@ def connect_device():
 
 
 _reconnect = threading.local()
+# Seconds until a waiting request notices that it is no longer wanted
+WANTED_CHECK_INTERVAL = 3
 
 
 @contextmanager
@@ -147,9 +149,23 @@ def connection_lost():
     return getattr(_reconnect, "lost", False)
 
 
-def get_device():
+def _wait_to_reconnect(seconds, wanted):
+    """Sleep between reconnects, but end early once the device is not wanted."""
+    if wanted is None:
+        time.sleep(seconds)
+        return
+    deadline = time.monotonic() + seconds
+    while wanted() and (remaining := deadline - time.monotonic()) > 0:
+        time.sleep(min(remaining, WANTED_CHECK_INTERVAL))
+
+
+def get_device(wanted=None):
+    """Wait for a connected device.
+
+    wanted: Optional callable. Once it returns False, stop waiting and return None.
+    """
     attempts = 0
-    while True:
+    while wanted is None or wanted():
         try:
             if check_device(shared_state.values["device"]):
                 break
@@ -211,12 +227,14 @@ def get_device():
         if connect_device():
             break
 
-        time.sleep(sleep_time)
+        _wait_to_reconnect(sleep_time, wanted)
+    else:
+        return None
 
     return shared_state.values["device"]
 
 
-def run_device_request(request_name, request_fn, default=None):
+def run_device_request(request_name, request_fn, default=None, wanted=None):
     """
     Execute a JDownloader request with one graceful reconnect+retry on
     auth/timeout errors.
@@ -225,9 +243,14 @@ def run_device_request(request_name, request_fn, default=None):
         request_name: Human-readable operation label for logs
         request_fn: Callable accepting a connected device
         default: Value returned if both attempts fail
+        wanted: Optional callable. Once it returns False, no further reconnect
+            or attempt starts and default is returned
     """
     try:
-        result = request_fn(get_device())
+        device = get_device() if wanted is None else get_device(wanted)
+        if device is None:
+            return default
+        result = request_fn(device)
         if result is False:
             # The transport answers False when JDownloader can't be reached
             mark_lost()
@@ -242,6 +265,8 @@ def run_device_request(request_name, request_fn, default=None):
         )
 
     shared_state.update("device", False)
+    if wanted is not None and not wanted():
+        return default
     if not connect_device():
         error(
             translate(

@@ -1022,5 +1022,10 @@
   "pyLoad is downloading <y>{title}</y>": "pyLoad télécharge <y>{title}</y>",
   "pyLoad is extracting <y>{title}</y>": "pyLoad extrait <y>{title}</y>",
   "pyLoad is not ready: {reason}": "pyLoad n’est pas prêt : {reason}",
-  "pyLoad paused <y>{title}</y>": "pyLoad a mis <y>{title}</y> en pause"
+  "pyLoad paused <y>{title}</y>": "pyLoad a mis <y>{title}</y> en pause",
+  "pyLoad could not enable archive cleanup. Check the API key’s Settings permission.": "pyLoad n’a pas pu activer la suppression des archives. Vérifiez que la clé API dispose de l’autorisation « Settings ».",
+  "Enable deleting archives after extraction in Haul.": "Activez la suppression des archives après extraction dans Haul.",
+  "Disable asking for archive passwords in Haul.": "Désactivez la demande de mot de passe des archives dans Haul.",
+  "Output files in Haul are missing or have the wrong size.": "Des fichiers de sortie sont manquants dans Haul ou leur taille est incorrecte.",
+  "Haul did not extract the archive.": "Haul n’a pas extrait l’archive."
 }

@@ -6,6 +6,7 @@ from bottle import redirect, request
 
 from quasarr.downloads.backends import (
     mixed_mode,
+    pyload,
     removal_pending,
     submission_ready,
 )
@@ -21,6 +22,13 @@ def _downloads():
     if mixed_mode(shared_state) or submission_ready(shared_state):
         return get_packages(shared_state)
     return None
+
+
+def _pyload_ids(downloads):
+    """Packages pyLoad holds, read once for the whole list."""
+    if downloads is None:
+        return set()
+    return {job["package_id"] for job in pyload.pyload_store.jobs(shared_state)}
 
 
 def setup_packages_routes(app):
@@ -45,7 +53,8 @@ def setup_packages_routes(app):
     @require_api_key
     def packages_content_api():
         """AJAX endpoint - returns just the packages content HTML for background refresh."""
-        return render_packages_content(_downloads())
+        downloads = _downloads()
+        return render_packages_content(downloads, _pyload_ids(downloads))
 
     @app.get("/api/packages/status")
     @require_api_key
@@ -74,4 +83,7 @@ def setup_packages_routes(app):
 
     @app.get("/packages")
     def packages_status():
-        return render_packages(_downloads(), request.query.get("deleted"))
+        downloads = _downloads()
+        return render_packages(
+            downloads, request.query.get("deleted"), _pyload_ids(downloads)
+        )

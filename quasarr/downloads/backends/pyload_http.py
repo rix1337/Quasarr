@@ -28,8 +28,6 @@ _SETTINGS = (
     ("plugin", "ExtractArchive", "deltotrash", False),
     ("plugin", "ExtractArchive", "enabled", True),
 )
-# Downloads work without these, so a check does not spend requests on them.
-_CLEANUP = {"delete", "deltotrash"}
 
 _RETRYABLE_READ = {500, 502, 503, 504}
 _reads_lock = threading.Lock()
@@ -227,23 +225,15 @@ class PyloadHTTP:
             )
         }
         for section, category, option, wanted in _SETTINGS:
-            if option in _CLEANUP and not configure:
-                continue
-            value = self.read(
-                "getConfigValue", category=category, option=option, section=section
-            )
+            where = {"category": category, "option": option, "section": section}
+            value = self.read("getConfigValue", **where)
             if configure and value != wanted:
-                response = self.send(
-                    "setConfigValue",
-                    category=category,
-                    option=option,
-                    value=wanted,
-                    section=section,
-                )
-                success = response is not None and response.status_code == 200
-                log_setting(option, f"pyLoad/{category}", wanted, success)
-                if success:
-                    value = wanted
+                response = self.send("setConfigValue", value=wanted, **where)
+                # pyLoad answers 200 even if it ignored the change, and a lost
+                # answer may have changed it. Only its own value tells.
+                if response is None or response.status_code == 200:
+                    value = self.read("getConfigValue", **where)
+                log_setting(option, f"pyLoad/{category}", wanted, value == wanted)
             settings[option] = value
         return settings
 
@@ -304,6 +294,10 @@ def _settings_problem(settings, config):
         )
     if settings["destination"]:
         return LogMessage("In ExtractArchive, leave the extraction folder empty.")
+    if settings["delete"] is not True or settings["deltotrash"] is not False:
+        return LogMessage(
+            "pyLoad could not enable archive cleanup. Check the API key’s Settings permission."
+        )
     return ""
 
 

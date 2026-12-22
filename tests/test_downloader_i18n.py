@@ -131,6 +131,23 @@ class DownloaderCatalogTests(unittest.TestCase):
             missing = {t for t in texts if t.lstrip("✓ ") not in catalog}
             self.assertEqual(missing, set(), language)
 
+    def test_delete_prompts_are_in_each_language(self):
+        script = PACKAGE / "web" / "static" / "packages.js"
+        texts = set(
+            re.findall(
+                r"'((?:Remove this package|This will permanently|Delete Package)[^']*)'",
+                script.read_text(encoding="utf-8"),
+            )
+        )
+        self.assertEqual(len(texts), 7)
+        page = (PACKAGE / "web" / "actions.py").read_text(encoding="utf-8")
+        for text in texts:
+            self.assertIn(f'"{text.replace("&", "&amp;")}"', page)
+        for language in ("de", "es", "fr"):
+            path = PACKAGE / "web" / "static" / "i18n" / f"{language}.json"
+            catalog = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual({t for t in texts if not catalog.get(t)}, set(), language)
+
     def test_backends_never_send_log_language_to_the_browser(self):
         logs = {"crit", "debug", "error", "info", "trace", "warn"}
         for name in (

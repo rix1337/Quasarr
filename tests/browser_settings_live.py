@@ -544,6 +544,10 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page.locator("#page-status")).to_contain_text("Haul connected")
         self.assertEqual("haul", Config("Downloader").get("backend"))
 
+        self.page.fill("#jd-pass", "changed")
+        expect(self.page.locator("#select-jdownloader")).to_be_disabled()
+        self.page.locator("#verifyJDCredentials").click()
+        expect(self.page.locator("#select-jdownloader")).to_be_enabled()
         self.page.locator("#select-jdownloader").click()
         expect(self.page.locator("#page-status")).to_contain_text("Connected to pc")
         self.assertEqual("jdownloader", Config("Downloader").get("backend"))

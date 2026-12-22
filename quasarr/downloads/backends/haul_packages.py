@@ -34,15 +34,10 @@ def sanitize_relative(value):
     )
 
 
-def overlapping(left, right):
-    left, right = left.casefold(), right.casefold()
-    return (
-        not left
-        or not right
-        or left == right
-        or left.startswith(right + "/")
-        or right.startswith(left + "/")
-    )
+def within(path, folder):
+    """A parent does not count: a manual package may use the completed folder itself."""
+    path, folder = path.casefold(), folder.casefold()
+    return path == folder or path.startswith(folder + "/")
 
 
 def archive_name(name):
@@ -78,7 +73,7 @@ def _view(http, collector):
 
 
 def owned_package(job, packages):
-    """Report one exact owner. Even overlapping native folders block action."""
+    """Report one exact owner. A foreign package in or below the folder blocks action."""
     matches = [
         package
         for package in packages
@@ -92,7 +87,7 @@ def owned_package(job, packages):
         if package not in matches
         and (
             package["id"] == job["native_id"]
-            or overlapping(sanitize_relative(package["targetDir"]), job["target_dir"])
+            or within(sanitize_relative(package["targetDir"]), job["target_dir"])
         )
     ]
     if conflicts or len(matches) > 1:
@@ -161,58 +156,67 @@ class JobFiles:
                 raise HaulReadError()
             parent = entry["path"]
             metadata = entry.get("package")
-            if metadata is not None and (
-                not isinstance(metadata, dict) or metadata.get("id") != native_id
+            if (
+                parent == target
+                and metadata is not None
+                and (not isinstance(metadata, dict) or metadata.get("id") != native_id)
             ):
                 raise HaulReadError()
         return self.folder(parent)
 
     def verify_output(self, target, package, archive):
+        """Return a verdict and the files it is based on.
+
+        True is verified and False is missing or a wrong size. None means the
+        listings do not prove either.
+        """
+        seen = set()
         folder = self.job_folder(target, package["id"])
-        if folder is None or folder[1]:
-            return False
+        if folder is None:
+            return False, seen
+        if folder[1]:
+            return None, seen
         expected = defaultdict(dict)
         for download in package["downloads"]:
             name, subdir = download["name"], download.get("subdir")
             relative = sanitize_relative(subdir) if subdir else ""
             file_path = f"{target}/{relative}" if relative else target
             if "/" in name or "\\" in name or name in expected[file_path]:
-                return False
+                return None, seen
             expected[file_path][name] = download["bytesDone"]
         pending = [target]
         actual = set()
-        extracted = False
+        unknown = False
         visits = 0
         while pending:
             visits += 1
-            if visits > _MAX_FOLDERS:
-                return False
-            path = pending.pop()
+            if archive and visits > _MAX_FOLDERS:
+                return None, seen
+            path = pending.pop(0)
             entries, extracting = self.folder(path)
             if extracting:
-                return False
+                return None, seen
             for name, entry in entries.items():
                 if entry["dir"]:
-                    pending.append(entry["path"])
+                    # Plain downloads are only ever in the folders Haul named.
+                    if archive or any(
+                        within(folder, entry["path"]) for folder in expected
+                    ):
+                        pending.append(entry["path"])
                     continue
                 size = entry.get("size")
                 if type(size) is not int or size < 0:
+                    unknown = unknown or archive or name in expected.get(path, {})
                     continue
+                seen.add((path, name, size))
                 if name in expected.get(path, {}):
                     if size == expected[path][name]:
                         actual.add((path, name))
-                elif (
-                    entry.get("kind") != "archive"
-                    and not archive_name(name)
-                    and size > 0
-                ):
-                    extracted = True
-        return (
-            extracted
-            if archive
-            else all(
-                (path, name) in actual
-                for path, names in expected.items()
-                for name in names
-            )
-        )
+                elif archive and size > 0:
+                    # Nothing else writes here. It may be an archive itself.
+                    return True, seen
+        if not archive and all(
+            (path, name) in actual for path, names in expected.items() for name in names
+        ):
+            return True, seen
+        return None if unknown else False, seen

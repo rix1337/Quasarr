@@ -34,6 +34,7 @@ __all__ = [
     "forget_receipt",
     "has_jobs",
     "holds_server",
+    "jobs",
     "owns",
     "removing",
     "validate_config",
@@ -51,10 +52,14 @@ forget_receipt = haul_store.forget_receipt
 owns = haul_store.owns
 removing = haul_store.removing
 holds_server = haul_store.holds_server
+jobs = haul_store.jobs
 drop_removals = haul_store.drop_removals
 _last_known = {}
 _observed = Observations()
+# When this process asked Haul to extract, by the nonce of the job.
+_extraction_asked = {}
 _NOT_CREATED = {401, 403, 413, 415, 422}
+_VOLUME_ERRORS = ("server_extract_partsMissing", "server_extract_notDownloaded")
 _DOWNLOAD_STATES = {
     "collected",
     "crawling",
@@ -73,6 +78,17 @@ def has_jobs(shared_state):
 
 def _unknown():
     return Submission("unknown", LogMessage("Haul submission is pending confirmation."))
+
+
+def _existing(job):
+    if job["state"].startswith("removing_"):
+        return Submission(
+            "rejected",
+            LogMessage(
+                "The previous download is still being removed. Try again later."
+            ),
+        )
+    return Submission("accepted") if job["state"] == "attached" else _unknown()
 
 
 class HaulBackend:
@@ -99,6 +115,13 @@ class HaulBackend:
             return None
         rows = haul_store.jobs(self.shared_state, package_id, include_removed)
         return rows[0] if rows else None
+
+    def _refresh(self, job, include_removed=False):
+        """The job as stored now. A later grab of the same release is another job."""
+        current = self._job(job["package_id"], include_removed)
+        if current is None or current["nonce"] != job["nonce"]:
+            return None
+        return current
 
     def _packages(self):
         return package_views(self.http)
@@ -139,9 +162,11 @@ class HaulBackend:
         return result
 
     def _submit(self, request):
+        from quasarr.downloads.backends import existing_submission
+
         job = self._job(request.package_id, include_removed=True)
         if job is not None and job["state"] != "removed":
-            return Submission("accepted") if job["state"] == "attached" else _unknown()
+            return _existing(job)
         urls = valid_urls(request.urls)
         if not urls:
             return Submission(
@@ -154,9 +179,13 @@ class HaulBackend:
         with haul_store.selection_lock:
             job = self._job(request.package_id, include_removed=True)
             if job is not None and job["state"] != "removed":
-                return (
-                    Submission("accepted") if job["state"] == "attached" else _unknown()
-                )
+                return _existing(job)
+            # A parallel grab may have used another downloader before a switch.
+            existing = existing_submission(
+                self.shared_state, request.package_id, skip="haul"
+            )
+            if existing is not None:
+                return existing
             if self.shared_state.values.get("configfile"):
                 from quasarr.downloads.backends.config import (
                     haul_config,
@@ -244,11 +273,14 @@ class HaulBackend:
 
     def snapshot(self, advance=True):
         jobs = haul_store.jobs(self.shared_state)
-        rows = JobRows(_last_known, LogMessage("Haul unavailable"), _log_state)
+        rows = JobRows(jobs, _last_known, LogMessage("Haul unavailable"), _log_state)
         _observed.keep(jobs)
+        for nonce in _extraction_asked.keys() - {job["nonce"] for job in jobs}:
+            _extraction_asked.pop(nonce, None)
         if not jobs:
             return Snapshot(rows.queue, rows.history)
-        available = self.health()["ready"]
+        # Running jobs stay readable whatever the options for new ones are.
+        available = self.http.validate(self.config, require_extraction=False)["ready"]
         packages = []
         if available:
             try:
@@ -264,6 +296,7 @@ class HaulBackend:
                 # Verified once. Clearing finished packages in Haul is fine.
                 rows.completed(job)
             elif not available or not self._owns_instance(job):
+                _restart_waits(job)
                 rows.unavailable(job)
             else:
                 self._snapshot_job(job, packages, advance, rows, files)
@@ -298,6 +331,7 @@ class HaulBackend:
                 return
             self._progress(job, package, advance, rows, files)
         except HaulReadError:
+            _restart_waits(job)
             rows.unavailable(
                 job, LogMessage("Haul ownership or output could not be verified")
             )
@@ -321,7 +355,8 @@ class HaulBackend:
         downloads = package["downloads"]
         if not all(_link_is_valid(d, package["id"]) for d in downloads):
             return None
-        timed_out = time.time() - job["submitted_at"] >= LINK_CHECK_TIMEOUT
+        waited = time.time() - job["submitted_at"] - _crawl_seconds(package)
+        timed_out = waited >= LINK_CHECK_TIMEOUT
         if not links_resolved(downloads, timed_out):
             return None
         return choose_mirror(downloads)
@@ -329,7 +364,7 @@ class HaulBackend:
     def _start(self, job):
         # Shared with removal: a poll must never start a package being deleted.
         with haul_store.cleanup_lock:
-            job = self._job(job["package_id"])
+            job = self._refresh(job)
             if job is None or job["state"] != "attached":
                 return
             package = owned_package(job, self._packages())
@@ -347,7 +382,9 @@ class HaulBackend:
                 and package["collector"]
                 and {download["id"] for download in package["downloads"]} == chosen
             ):
-                self.http.send("POST", f"packages/{package['id']}/start")
+                response = self.http.send("POST", f"packages/{package['id']}/start")
+                if response is None or not 200 <= response.status_code < 300:
+                    return
                 info(
                     translate(
                         "Starting <y>{title}</y> in Haul with {count} links",
@@ -361,6 +398,7 @@ class HaulBackend:
         if not downloads or not all(
             _download_is_valid(download, package["id"]) for download in downloads
         ):
+            _restart_waits(job)
             rows.wait(job, LogMessage("Awaiting Haul progress"))
             return
         states = {download["status"] for download in downloads}
@@ -371,14 +409,25 @@ class HaulBackend:
         archive = extract is not None or any(
             archive_name(download["name"]) for download in downloads
         )
+        finished = states == {"finished"}
+        skipped = finished and archive and extract is None
+        settled = finished and (not archive or extract == "done")
+        if not finished:
+            # A new download may be extracted again.
+            _extraction_asked.pop(job["nonce"], None)
+        if not skipped and not settled:
+            _restart_waits(job)
         failure = _failure(package, downloads, states)
+        verified = False
+        if not failure and skipped:
+            failure = self._unextracted(job, advance)
+        elif not failure and settled:
+            verified, failure = self._output(job, package, archive, loaded, files)
         if failure:
             rows.finish(job, loaded, archive, failure)
             return
         label, state, stage = LogMessage("Queued"), "queued", "downloading"
-        if extract in {"pending", "running"} or (
-            archive and extract is None and states == {"finished"}
-        ):
+        if extract in {"pending", "running"} or skipped:
             label, state, stage = LogMessage("Extracting"), "extracting", "extraction"
         elif "downloading" in states:
             label, state = LogMessage("Downloading"), "downloading"
@@ -386,18 +435,10 @@ class HaulBackend:
             label, state = LogMessage("Paused"), "paused"
         elif any(download.get("retryAt") is not None for download in downloads):
             label = LogMessage("Waiting to retry")
-        elif states == {"finished"}:
+        elif finished:
             label = LogMessage("Awaiting output")
             state, stage = "extracting", "extraction"
-        if (
-            loaded > 0
-            and all(
-                d.get("size") is None or d["bytesDone"] >= d["size"] for d in downloads
-            )
-            and states == {"finished"}
-            and (not archive or extract == "done")
-            and files.verify_output(job["target_dir"], package, archive)
-        ):
+        if verified:
             if advance:
                 haul_store.record(
                     self.shared_state,
@@ -414,10 +455,76 @@ class HaulBackend:
             _observed.stopped(job)
         rows.wait(job, label, state, stage, total, loaded, archive, eta)
 
+    @staticmethod
+    def _output(job, package, archive, loaded, files):
+        """Whether the output is verified, and why it no longer can be."""
+        downloads = package["downloads"]
+        verdict, seen = files.verify_output(job["target_dir"], package, archive)
+        complete = loaded > 0 and all(
+            d.get("size") is None or d["bytesDone"] >= d["size"] for d in downloads
+        )
+        if verdict is None or (verdict and complete):
+            _observed.unchanged_for(job, "output", None)
+            return bool(verdict), ""
+        # Files may still be moved into the folder, so any change starts over.
+        progress = (
+            package["id"],
+            frozenset(seen),
+            tuple((d["name"], d["bytesDone"], d.get("size")) for d in downloads),
+        )
+        if _observed.unchanged_for(job, "output", progress) < MISSING_TIMEOUT:
+            return False, ""
+        return False, LogMessage(
+            "Output files in Haul are missing or have the wrong size."
+        )
+
+    def _unextracted(self, job, advance):
+        """Ask once for an extraction Haul skipped, as after a restart of Haul."""
+        idle = _observed.unchanged_for(job, "unextracted", True)
+        asked = _extraction_asked.get(job["nonce"])
+        if asked is not None:
+            if time.monotonic() - asked >= MISSING_TIMEOUT:
+                return LogMessage("Haul did not extract the archive.")
+        elif advance and idle >= MISSING_TIMEOUT:
+            self._extract(job)
+        return ""
+
+    def _extract(self, job):
+        # Shared with removal: a poll must never extract a package being deleted.
+        with haul_store.cleanup_lock:
+            job = self._refresh(job)
+            if (
+                job is None
+                or job["state"] != "attached"
+                or job["nonce"] in _extraction_asked
+            ):
+                return
+            package = owned_package(job, self._packages())
+            if (
+                package is None
+                or package["collector"]
+                or package["extract"] is not None
+                or not package["downloads"]
+                or not all(
+                    _download_is_valid(download, package["id"])
+                    and download["status"] == "finished"
+                    for download in package["downloads"]
+                )
+            ):
+                return
+            response = self.http.send("POST", f"packages/{package['id']}/extract")
+            # Without an answer from Haul itself the next poll asks again.
+            if response is not None and (
+                response.status_code < 500 and response.status_code != 429
+            ):
+                _extraction_asked[job["nonce"]] = time.monotonic()
+
     def remove(self, package_id, delete_files=True):
         try:
+            # Read before waiting for the lock: only this job was meant.
+            job = self._job(package_id, include_removed=True)
             with haul_store.cleanup_lock:
-                removed = self._remove(package_id, delete_files)
+                removed = job is not None and self._remove(job, delete_files)
         except (HaulReadError, sqlite3.Error):
             removed = False
         if removed:
@@ -435,11 +542,15 @@ class HaulBackend:
             )
         return removed
 
+    def retry_removal(self, job):
+        """Retry a pending removal, but leave a newer job of the release alone."""
+        return self._resume_removal(job)
+
     def _resume_removal(self, job):
         """Finish a removal that Haul was too busy for, or could not be asked for."""
         try:
             with haul_store.cleanup_lock:
-                removed = self._remove(job["package_id"], False)
+                removed = self._remove(job, False)
         except (HaulReadError, sqlite3.Error):
             return False
         if removed:
@@ -451,35 +562,42 @@ class HaulBackend:
             )
         return removed
 
-    def _remove(self, package_id, delete_files):
-        job = self._job(package_id, include_removed=True)
-        if job is None:
-            return False
-        if job["state"] == "removed":
-            return True
-        packages = None
-        if (
-            self._owns_instance(job)
-            and self.http.validate(self.config, require_extraction=False)["ready"]
-        ):
-            try:
-                packages = self._packages()
-            except HaulReadError:
-                pass
-        package = owned_package(job, packages or [])
-        if job["state"] == "claimed" and package is None and _may_still_arrive(job):
-            return False
-        active = job["state"] in ("claimed", "attached")
-        if active or (delete_files and not job["delete_files"]):
+    def _remove(self, job, delete_files):
+        while True:
+            job = self._refresh(job, include_removed=True)
+            if job is None:
+                return False
+            if job["state"] == "removed":
+                return True
+            packages = None
+            if (
+                self._owns_instance(job)
+                and self.http.validate(self.config, require_extraction=False)["ready"]
+            ):
+                try:
+                    packages = self._packages()
+                except HaulReadError:
+                    pass
+            package = owned_package(job, packages or [])
+            active = job["state"] in ("claimed", "attached")
+            if not active and (job["delete_files"] or not delete_files):
+                break
+            # The grab changes the job too. Start over with fresh reads if it was
+            # faster, so that no removal gets lost and no new package is missed.
             state = "removing_package" if active else job["state"]
             native_id = package["id"] if package is not None else None
-            if not self._change(job, state, native_id, delete_files):
-                return False
-            job = self._job(package_id)
+            if self._change(job, state, native_id, delete_files):
+                job = self._refresh(job)
+                if job is None:
+                    return False
+                break
         if packages is None:
             # The next poll that reaches Haul finishes this.
             return False
         if job["state"] == "removing_package":
+            if package is None and job["native_id"] is None and _may_still_arrive(job):
+                # The package may still show up. Polling removes it then.
+                return False
             if package is not None:
                 # The engine's extraction task may move through several folders.
                 # Wait until it has stopped before dropping its durable state.
@@ -493,7 +611,9 @@ class HaulBackend:
                 return False
             if state == "removed":
                 return True
-            job = self._job(package_id)
+            job = self._refresh(job)
+            if job is None:
+                return False
         elif package is not None:
             # A package appeared between attempts. Keep its artifacts intact.
             return False
@@ -519,8 +639,25 @@ class HaulBackend:
         return self._change(job, "removed")
 
 
+def _restart_waits(job):
+    """Outages, unknown reads and progress never count towards a failure."""
+    _observed.unchanged_for(job, "output", None)
+    _observed.unchanged_for(job, "unextracted", None)
+    if job["nonce"] in _extraction_asked:
+        _extraction_asked[job["nonce"]] = time.monotonic()
+
+
 def _may_still_arrive(job):
     return time.time() - job["submitted_at"] < CLAIM_TIMEOUT
+
+
+def _crawl_seconds(package):
+    """How long expanding folders took. The links behind them are checked after it."""
+    times = [package.get("createdAt")]
+    times += [download.get("createdAt") for download in package["downloads"]]
+    if not all(type(value) is int for value in times):
+        return 0
+    return max(0, max(times) - times[0]) / 1000
 
 
 def _log_state(record, failure):
@@ -573,12 +710,25 @@ def _failure(package, downloads, states):
     # Native errors can contain URLs, passwords or filesystem paths.
     if package.get("extract") == "failed":
         error = package.get("extractError")
-        error = error.lower() if isinstance(error, str) else ""
-        if "password" in error:
+        error = error if isinstance(error, str) else ""
+        # Haul reports message keys. Older versions and extractors use plain text,
+        # which also holds file names, so a key decides first.
+        incomplete = any(key in error for key in _VOLUME_ERRORS)
+        if "server_extract_wrongPassword" in error or (
+            not incomplete
+            and "server_extract_noSpace" not in error
+            and "password" in error.lower()
+        ):
             return LogMessage("Haul extraction failed. Check the archive password.")
-        if "volume" in error:
+        if incomplete or "volume" in error.lower():
             return LogMessage("Haul extraction failed. Check the archive volumes.")
         return LogMessage("Haul extraction failed.")
+    if any(
+        download["status"] == "collected" and download.get("online") == "offline"
+        for download in downloads
+    ):
+        # Haul leaves these behind when it starts the package.
+        return LogMessage("A required Haul link is offline.")
     if "failed" in states:
         if any(download.get("online") == "offline" for download in downloads):
             return LogMessage("A required Haul link is offline.")

@@ -86,7 +86,7 @@ def invalidate_snapshot():
 
 
 def package_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
-    """Package records, whether every downloader in use could be read for them
+    """Package records, the downloaders that could not be read
     and when that read started.
 
     Both come from the same snapshot, so a concurrent refresh cannot pair
@@ -94,13 +94,7 @@ def package_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
     """
     with _snapshot_lock:
         package_records(max_age=max_age, _locked=True)
-        return _snapshot["records"], not _snapshot["unread"], _snapshot["started"]
-
-
-def only_others_unread(backend):
-    """Whether this downloader was read, and only another one was not."""
-    unread = _snapshot["unread"]
-    return bool(unread) and backend is not None and backend not in unread
+        return _snapshot["records"], _snapshot["unread"], _snapshot["started"]
 
 
 def package_records(max_age=SNAPSHOT_TTL_SECONDS, _locked=False):
@@ -421,9 +415,9 @@ def serialize_record(record, origins):
 
 
 def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
-    """Native downloads and whether every downloader in use was read for them."""
+    """Native downloads and the providers unavailable during this read."""
     origins = get_all_origins()
-    records, connected, read_at = package_snapshot(max_age=max_age)
+    records, unread, read_at = package_snapshot(max_age=max_age)
     # A package in the downloader outweighs a failure Quasarr recorded under the
     # same ID, for example a retry whose links got through after an error
     in_downloader = {
@@ -436,7 +430,7 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
     protected = set()
     for record in records:
         if record.get("type") == "failed" and record.get("comment") in in_downloader:
-            if connected:
+            if not unread:
                 retire_restored_failure(record["comment"])
             continue
         item = serialize_record(record, origins)
@@ -454,9 +448,9 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
             downloads.append(
                 initial_download(package_id, {}, {"title": origin.get("title")}, origin)
             )
-    if connected:
+    if not unread:
         prune_origins(origins, seen)
-    return downloads, connected
+    return downloads, unread
 
 
 def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):

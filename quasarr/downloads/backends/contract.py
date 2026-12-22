@@ -1,7 +1,7 @@
 """Process-local downloader interface. Public IDs stay stable across backends."""
 
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
@@ -38,3 +38,10 @@ class Downloader(Protocol):
     def snapshot(self, advance: bool = True) -> Snapshot: ...
     def remove(self, package_id: str, delete_files: bool = True) -> bool: ...
     def health(self) -> dict: ...
+
+
+@runtime_checkable
+class RemovalRetry(Protocol):
+    """Downloaders whose jobs Quasarr records itself. JDownloader is not one."""
+
+    def retry_removal(self, job) -> bool: ...

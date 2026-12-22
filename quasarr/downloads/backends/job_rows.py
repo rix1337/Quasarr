@@ -13,10 +13,12 @@ _last_known_lock = threading.Lock()
 class JobRows:
     """Each job once as a SABnzbd slot and once as a record for the native API."""
 
-    def __init__(self, last_known, unavailable_label, log_state):
+    def __init__(self, jobs, last_known, unavailable_label, log_state):
         self.queue, self.history, self.records = [], [], []
         self.failures = {}
         # Records of the last successful read, for the native API during an outage.
+        # A retry reuses the public ID but must never inherit an old import path.
+        self._nonces = {job["package_id"]: job["nonce"] for job in jobs}
         self._last_known = last_known
         self._unavailable_label = unavailable_label
         self._log_state = log_state
@@ -64,17 +66,19 @@ class JobRows:
     def unavailable(self, job, label=None):
         self.queue.append(_queue(job, label or self._unavailable_label))
         with _last_known_lock:
-            known = self._last_known.get(job["package_id"])
+            known = self._last_known.get(job["nonce"])
         self.records.append(known or _record(job, "queued", "link_collection"))
 
     def remember(self):
         with _last_known_lock:
             for record in self.records:
-                known = self._last_known.get(record["comment"])
+                known = self._last_known.get(self._nonces[record["comment"]])
                 if (known or {}).get("state") != record["state"]:
                     self._log_state(record, self.failures.get(record["comment"]))
             self._last_known.clear()
-            self._last_known.update({row["comment"]: row for row in self.records})
+            self._last_known.update(
+                {self._nonces[row["comment"]]: row for row in self.records}
+            )
 
 
 def _record(

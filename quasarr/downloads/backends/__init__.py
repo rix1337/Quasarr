@@ -1,6 +1,11 @@
 """Resolve new work separately from existing package ownership."""
 
-from quasarr.downloads.backends.contract import Downloader, DownloadRequest, Submission
+from quasarr.downloads.backends.contract import (
+    Downloader,
+    DownloadRequest,
+    RemovalRetry,
+    Submission,
+)
 from quasarr.i18n import LogMessage
 
 
@@ -44,6 +49,32 @@ def removal_pending(shared_state, package_id):
     return any(
         module.removing(shared_state, package_id) for module in _job_modules().values()
     )
+
+
+def _current_jobs(shared_state, package_id, skip=None):
+    if not package_id:
+        return []
+    return [
+        (name, job)
+        for name, module in _job_modules().items()
+        if name != skip
+        for job in module.jobs(shared_state, package_id)
+    ]
+
+
+def existing_submission(shared_state, package_id, skip=None):
+    """The answer to a grab that another job already covers, or None."""
+    jobs = _current_jobs(shared_state, package_id, skip)
+    if any(not job["state"].startswith("removing_") for _, job in jobs):
+        return Submission("accepted")
+    if jobs:
+        return Submission(
+            "rejected",
+            LogMessage(
+                "The previous download is still being removed. Try again later."
+            ),
+        )
+    return None
 
 
 def mixed_mode(shared_state):
@@ -90,20 +121,20 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
     from .config import selected_backend
     from .jd_connection import mark_lost
 
-    owner = _job_owner(shared_state, request.package_id)
-    if owner and not removal_pending(shared_state, request.package_id):
-        return Submission("accepted")
-    if owner and not backend_for(shared_state, owner).remove(request.package_id):
-        return Submission(
-            "rejected",
-            LogMessage(
-                "The previous download is still being removed. Try again later."
-            ),
-        )
+    for owner, job in _current_jobs(shared_state, request.package_id):
+        if job["state"].startswith("removing_"):
+            backend = backend_for(shared_state, owner)
+            if isinstance(backend, RemovalRetry):
+                # Only this job. A parallel grab may have replaced it by now.
+                backend.retry_removal(job)
+    # Read the selection first: a job claimed before a switch is then seen below.
     name = selected_backend(shared_state)
+    existing = existing_submission(shared_state, request.package_id)
+    if existing is not None:
+        return existing
     if name is None:
         return Submission("unavailable", LogMessage("Choose a downloader first."))
-    # Haul and pyLoad recheck the selected instance under the settings lock.
+    # Haul and pyLoad recheck selection and ownership under the settings lock.
     result = backend_for(shared_state, name).submit(request)
     if result.status == "unavailable":
         mark_lost()

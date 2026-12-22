@@ -18,7 +18,7 @@ from quasarr.downloads.backends.lifecycle import (
 )
 from quasarr.i18n import translate
 from quasarr.providers import web_server
-from quasarr.providers.html_templates import render_fail
+from quasarr.providers.html_templates import render_form
 from quasarr.providers.log import info
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import add_no_cache_headers, setup_auth
@@ -51,10 +51,17 @@ def downloader_status(shared_state):
     return status
 
 
+def _json_request():
+    return request.content_type.startswith("application/json")
+
+
 def _failure(message, is_setup, status=400, health=None):
     response.status = status
-    if is_setup:
-        return render_fail(message)
+    if is_setup and not _json_request():
+        # Without the setup script, return to the form instead of the selection.
+        name = request.forms.get("backend")
+        path = f"/{name}" if name in ("haul", "pyload") else "/"
+        return render_form(message, f'<a href="{path}">Back</a>')
     response.content_type = "application/json"
     result = {"success": False, "message": message}
     if health is not None:
@@ -63,7 +70,7 @@ def _failure(message, is_setup, status=400, health=None):
 
 
 def _form_value(data, key):
-    if request.content_type.startswith("application/json"):
+    if _json_request():
         value = data.get(key, "")
     else:
         value = data.getunicode(key, "")
@@ -71,11 +78,7 @@ def _form_value(data, key):
 
 
 def save_downloader_settings(shared_state, *, is_setup=False):
-    raw = (
-        request.json
-        if request.content_type.startswith("application/json")
-        else request.forms
-    )
+    raw = request.json if _json_request() else request.forms
     data = raw if hasattr(raw, "get") else {}
     name = data.get("backend")
     if name == "jdownloader" and not is_setup:
@@ -141,7 +144,9 @@ def _save_server(shared_state, name, data, is_setup):
             is_setup,
         )
     try:
-        health = module.validate_config(candidate, configure=True)
+        health = module.validate_config(
+            candidate, configure=activate or selected == name
+        )
     except Exception:
         return _failure(
             "Could not check the Haul connection"
@@ -181,9 +186,10 @@ def _save_server(shared_state, name, data, is_setup):
 
     if is_setup:
         web_server.finish_setup_step()
-        return render_reconnect_success(
-            "Haul is ready" if is_haul else "pyLoad is ready"
-        )
+        if not _json_request():
+            return render_reconnect_success(
+                "Haul is ready" if is_haul else "pyLoad is ready"
+            )
     return {"success": True, "backend": name if activate else selected}
 
 

@@ -163,12 +163,32 @@ class NativeHaulTests(unittest.TestCase):
 
     def test_haul_dropping_out_during_a_grab_is_not_a_failed_release(self):
         self.server.settings["autoExtract"] = False
+        self.server.settings_writable = False
         status, _, body = self.grab()
         self.assertEqual("unavailable", self.submitted.status)
         self.assertEqual(
             (503, "downloader_unavailable"), (status, body["error"]["code"])
         )
         self.assertEqual([], DataBase("failed").retrieve_all_titles() or [])
+
+    def test_regrab_during_outage_never_reuses_previous_import_path(self):
+        _, _, body = self.grab()
+        path = f"/downloads/{body['download']['id']}"
+        self.server.download()
+        self.assertEqual("completed", self.item()[0]["state"])
+        self.assertEqual(204, self.api("DELETE", path)[0])
+        self.assertEqual(201, self.grab()[0])
+        self.server.package_readable = False
+        self.assertEqual("queued", self.item()[0]["state"])
+
+    def test_unavailable_owner_is_named_after_switching(self):
+        _, _, body = self.grab()
+        path = f"/downloads/{body['download']['id']}"
+        Config("Downloader").save("backend", "pyload")
+        self.server.package_readable = False
+        status, _, body = self.api("DELETE", path)
+        self.assertEqual(503, status)
+        self.assertIn("Haul", body["error"]["message"])
 
     def test_unreachable_jdownloader_does_not_block_haul(self):
         Config("JDownloader").save_many(
