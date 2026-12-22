@@ -78,7 +78,7 @@ class BypassSubmitTests(unittest.TestCase):
         text = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", "", body)
         return status["code"], " ".join(re.sub(r"<[^>]+>", " ", text).split())
 
-    def test_archive_password_reaches_jdownloader_after_browser_unlock(self):
+    def test_archive_password_reaches_the_downloader_after_browser_unlock(self):
         db = DataBase("protected")
         data = json.loads(db.retrieve(PACKAGE))
         data.update(password="sample", archive_password="sample.invalid")
@@ -87,6 +87,7 @@ class BypassSubmitTests(unittest.TestCase):
             status, _ = self.submit()
         self.assertEqual("200 OK", status)
         self.assertEqual(submit.call_args.args[2], "sample.invalid")
+        self.assertEqual(submit.call_args.kwargs["download_password"], "sample")
 
     def test_second_submit_explains_the_package_is_already_solved(self):
         with patch.object(downloads, "download_package", return_value=True):
@@ -94,7 +95,7 @@ class BypassSubmitTests(unittest.TestCase):
             second_status, second = self.submit()
 
         self.assertEqual("200 OK", first_status)
-        self.assertIn("submitted to JDownloader", first)
+        self.assertIn("submitted to your downloader", first)
         # an empty "Error:" used to hide this
         self.assertEqual("404 Not Found", second_status)
         self.assertIn("already solved", second)

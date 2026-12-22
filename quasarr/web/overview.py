@@ -6,6 +6,7 @@
 from datetime import datetime, timezone
 from html import escape
 
+from quasarr.downloads.backends.config import BACKENDS
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.web.layout import json_for_script
 from quasarr.web.settings import LEGACY_ANCHORS, group, light, message, settings_status
@@ -90,6 +91,7 @@ def render_overview(*, ctx, pending, logout):
 
     captcha_key = "{count} waiting" if pending else "Nothing waiting"
     sponsor = [service("github", "CAPTCHA solving")] if "github" in status else []
+    selected = ctx.get("downloader_status", {}).get("selected")
     tiles = [
         _tile(
             "quasarr",
@@ -98,7 +100,7 @@ def render_overview(*, ctx, pending, logout):
             quasarr_status,
             extra=extra + uptime,
         ),
-        service("jdownloader", "JDownloader"),
+        service("downloader", BACKENDS.get(selected, "Downloader")),
         *sponsor,
         _tile(
             "sites",

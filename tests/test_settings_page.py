@@ -20,7 +20,7 @@ from quasarr.web.settings import SECTIONS, SLUGS, settings_status
 # one element each page must carry: the controls that moved there keep their ids
 CONTROLS = {
     "arr-connection": "apiKeyInput",
-    "jdownloader": "verifyJDCredentials",
+    "downloader": "verifyJDCredentials",
     "radarr": "radarrSaveBtn",
     "sonarr": "sonarrSaveBtn",
     "crypters": "crypter-enabled-" + next(iter(LINK_PROTECTION_NAMES)),
@@ -85,7 +85,7 @@ class SettingsPageTests(unittest.TestCase):
         expected.insert(2, ("github", "/settings/github"))
         self.assertEqual(expected, cards)
         self.assertEqual(7, len(SECTIONS))
-        self.assertIn('id="card-jdownloader"', body)
+        self.assertIn('id="card-downloader"', body)
         self.assertEqual(len(SLUGS) + 1, body.count('class="card-status"'))
         github = re.search(r'id="card-github".*?</a>', body, re.S)[0]
         self.assertIn("Needs the official Docker image", github)
@@ -119,6 +119,22 @@ class SettingsPageTests(unittest.TestCase):
                 self.assertNotIn("<details", body)
                 self.assertIn("/static/settings.js?v=", body)
 
+    def test_downloader_settings_always_offer_both_backends(self):
+        headers, body = self.call("/settings/downloader")
+        self.assertEqual(200, headers["status"])
+        self.assertIn('class="page-title" data-ui>Downloader</h2>', body)
+        self.assertIn('id="select-jdownloader"', body)
+        self.assertIn('id="select-haul"', body)
+        Config("Downloader").save("backend", "jdownloader")
+        _, body = self.call("/settings/downloader")
+        self.assertIn("New downloads use JDownloader", body)
+        self.assertNotIn('id="select-jdownloader"', body)
+        self.assertIn('id="select-haul"', body)
+        # links saved before the page covered both keep working
+        headers, _ = self.call("/settings/jdownloader")
+        self.assertIn(headers["status"], (302, 303))
+        self.assertTrue(headers["Location"].endswith("/settings/downloader"))
+
     def test_preferences_have_no_light_and_channels_show_on_or_off(self):
         _, board = self.call("/settings")
         for slug in ("crypters", "timeouts"):
@@ -133,7 +149,7 @@ class SettingsPageTests(unittest.TestCase):
 
     def test_credentials_sit_in_forms_with_their_own_connect_or_test_row(self):
         for slug, form, button in (
-            ("jdownloader", "jd-form", "verifyJDCredentials"),
+            ("downloader", "jd-form", "verifyJDCredentials"),
             ("radarr", "radarr-form", "radarrSaveBtn"),
             ("sonarr", "sonarr-form", "sonarrSaveBtn"),
         ):
@@ -141,7 +157,7 @@ class SettingsPageTests(unittest.TestCase):
                 _, body = self.call(f"/settings/{slug}")
                 inside = re.search(rf'<form id="{form}".*?</form>', body, re.S)[0]
                 self.assertRegex(inside, rf'<button type="submit"[^>]*id="{button}"')
-        _, jd = self.call("/settings/jdownloader")
+        _, jd = self.call("/settings/downloader")
         self.assertIn('autocomplete="off"', jd)
         self.assertIn('autocomplete="new-password"', jd)
         _, notifications = self.call("/settings/notifications")
@@ -234,6 +250,7 @@ class SettingsPageTests(unittest.TestCase):
         # names, versions and values the page shows as they are
         verbatim = {
             "QuasarrCompanion",
+            "Haul",
             "Discord",
             "Telegram",
             "Pushover",
@@ -351,9 +368,9 @@ class SettingsPageTests(unittest.TestCase):
             row = re.search(rf'id="card-{slug}".*?</a>', body, re.S)[0]
             self.assertIn("Not needed", row)
             self.assertIn("status-light none", row)
-        jd = re.search(r'id="card-jdownloader".*?</a>', body, re.S)[0]
+        jd = re.search(r'id="card-downloader".*?</a>', body, re.S)[0]
         self.assertIn("status-light warn", jd)
-        self.assertIn("Not set up", jd)
+        self.assertIn("Choose a downloader", jd)
 
     def test_the_pager_names_both_neighbours_and_stops_at_the_ends(self):
         for index, (slug, _, _) in enumerate(SECTIONS):
@@ -403,7 +420,7 @@ class SettingsPageTests(unittest.TestCase):
         arr = re.search(r'id="card-arr-connection".*?</a>', body, re.S)[0]
         self.assertNotIn("status-light", arr)
         self.assertIn(
-            "status-light", re.search(r'id="card-jdownloader".*?</a>', body, re.S)[0]
+            "status-light", re.search(r'id="card-downloader".*?</a>', body, re.S)[0]
         )
 
     def test_unknown_sections_return_to_the_board(self):
@@ -412,7 +429,7 @@ class SettingsPageTests(unittest.TestCase):
         self.assertTrue(headers["Location"].endswith("/settings"))
 
     def test_the_navigation_marks_settings_on_the_board_and_on_a_page(self):
-        for path in ("/settings", "/settings/jdownloader"):
+        for path in ("/settings", "/settings/downloader"):
             with self.subTest(path=path):
                 _, body = self.call(path)
                 current = re.findall(r'<a href="([^"]+)" aria-current="page"', body)
@@ -461,7 +478,7 @@ class SettingsPageTests(unittest.TestCase):
         self.assertNotIn('id="site-requirements"', main)
         self.assertNotIn('id="sites-needs"', main)
         for tile, href in (
-            ("jdownloader", "/settings/jdownloader"),
+            ("downloader", "/settings/downloader"),
             ("github", "/settings/github"),
             ("sites", "/sites"),
             ("captchas", "/captcha"),
@@ -531,6 +548,7 @@ class SettingsStatusTests(unittest.TestCase):
             "sonarr_ok": False,
             "crypters_enabled": {},
             "notification_settings": {},
+            "downloader_status": {"selected": "jdownloader"},
             "timeout_slow_mode_settings": {},
         }
         return settings_status({**base, **changes})
@@ -551,12 +569,12 @@ class SettingsStatusTests(unittest.TestCase):
                 "values": {"device": "box"},
                 "page_key": "Connected to {device}",
             },
-            connected["jdownloader"],
+            connected["downloader"],
         )
-        self.assertEqual("Not connected", self.ctx(jd_user="me")["jdownloader"]["key"])
+        self.assertEqual("Not connected", self.ctx(jd_user="me")["downloader"]["key"])
         # never set up is amber and says so; an account that does not connect is red
-        self.assertEqual("error", self.ctx(jd_user="me")["jdownloader"]["state"])
-        fresh = self.ctx()["jdownloader"]
+        self.assertEqual("error", self.ctx(jd_user="me")["downloader"]["state"])
+        fresh = self.ctx()["downloader"]
         self.assertEqual(("warn", "Not set up"), (fresh["state"], fresh["key"]))
 
     def test_an_unused_service_says_so_and_a_needed_one_counts_its_sites(self):

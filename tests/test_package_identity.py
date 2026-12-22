@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from quasarr.downloads import download, generate_deterministic_package_id
+from quasarr.downloads.backends.contract import Snapshot
 from quasarr.search.sources.templates.wx.download import Source as WxSource
 
 
@@ -60,7 +61,7 @@ class PackageIdentityTests(unittest.TestCase):
         shared_state.get_db.side_effect = lambda name: (
             failed_db if name == "failed" else protected_db
         )
-        packages = {"queue": [], "history": []}
+        packages = Snapshot([], [])
         shared_state.run_device_request.return_value = packages
         source = WxSource()
 
@@ -70,12 +71,16 @@ class PackageIdentityTests(unittest.TestCase):
             if source_result.get("terminal"):
                 failed_db.store(package_id, "failed")
                 return {"success": True, "failed": True}
-            packages["queue"].append({"nzo_id": package_id})
+            packages.queue.append({"nzo_id": package_id})
             return {"success": True}
 
         with (
             patch(
                 "quasarr.downloads.get_download_sources", return_value={"wx": source}
+            ),
+            patch(
+                "quasarr.downloads.backends.config.selected_backend",
+                return_value="jdownloader",
             ),
             patch("quasarr.downloads.get_download_category_mirrors", return_value=[]),
             patch("quasarr.downloads.download_category_exists", return_value=True),
@@ -133,7 +138,7 @@ class PackageIdentityTests(unittest.TestCase):
         self.assertNotIn("failed", retry)
         self.assertNotEqual(first["package_id"], second["package_id"])
         self.assertEqual(second["package_id"], retry["package_id"])
-        self.assertEqual(1, len(packages["queue"]))
+        self.assertEqual(1, len(packages.queue))
         self.assertEqual(3, get_links.call_count)
         self.assertEqual(2, process_links_mock.call_count)
 

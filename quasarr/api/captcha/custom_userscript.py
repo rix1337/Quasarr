@@ -68,7 +68,7 @@ _TEMPLATE = r"""// ==UserScript==
       transfer.transferUrl + "?pkg_id=" + encodeURIComponent(transfer.packageId) + "&" + parameter + "=" + value;
   }
 
-  // Sends the links to Quasarr, which hands them to JDownloader.
+  // Sends the links to Quasarr, which hands them to your downloader.
   async function sendLinksToQuasarr(links) {
     if (!transfer) return;
     const clean = links.map((link) => String(link).trim()).filter(Boolean);

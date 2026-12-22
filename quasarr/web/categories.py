@@ -253,7 +253,7 @@ def render_categories(
     </div>
     <section id="download-view">
     <h3>Download Categories</h3>
-    <p class="description">Manage categories used for organizing downloads in JDownloader.</p>
+    <p class="description">Manage categories used for organizing downloads.</p>
     <div class="category-list" id="downloadCategoryList">
         {download_list_items}
     </div>

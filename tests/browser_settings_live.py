@@ -80,6 +80,7 @@ class SettingsLiveTests(unittest.TestCase):
         self.enterContext(patch.object(auth, "_AUTH_USER", ""))
         self.enterContext(patch.object(auth, "_AUTH_PASS", ""))
         Config("API").save("key", "synthetic-api-key")
+        Config("Downloader").save("backend", "jdownloader")
         self.verified = []
         for target, replacement in (
             ("quasarr.providers.utils.is_browser_solver_available", lambda *_: True),
@@ -225,12 +226,12 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page.locator("main input, main details")).to_have_count(0)
         # Packages says what JDownloader is doing, not just where to look
         expect(self.page.locator("#tile-packages .tile-status")).to_have_text(
-            "Needs JDownloader"
+            "Downloader disconnected"
         )
         # the red light belongs to the JDownloader tile alone
         expect(self.page.locator("#tile-packages .status-light.error")).to_have_count(0)
         # never set up: amber, and still the only tile that says so
-        expect(self.page.locator("#tile-jdownloader .status-light.warn")).to_have_count(
+        expect(self.page.locator("#tile-downloader .status-light.warn")).to_have_count(
             1
         )
         expect(self.page.locator(".tile .status-light.error")).to_have_count(0)
@@ -241,16 +242,16 @@ class SettingsLiveTests(unittest.TestCase):
         # CAPTCHAs: a tile, no banner on top of it
         expect(self.page.locator("#captcha-action")).to_have_count(0)
         expect(self.page.locator("#tile-flaresolverr")).to_have_count(0)
-        self.page.locator("#tile-jdownloader").click()
-        expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
+        self.page.locator("#tile-downloader").click()
+        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
         self.open("/")
         self.page.locator("#tile-sites").click()
         expect(self.page).to_have_url(f"{self.base}/sites")
 
     def test_a_subpage_back_link_returns_to_the_page_you_came_from(self):
         self.open("/")
-        self.page.locator("#tile-jdownloader").click()
-        expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
+        self.page.locator("#tile-downloader").click()
+        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
         crumb = self.page.locator(".crumb-up")
         expect(crumb).to_have_attribute("href", "/")
         expect(crumb).to_contain_text("Back")
@@ -282,12 +283,12 @@ class SettingsLiveTests(unittest.TestCase):
         Config("SponsorsHelper").save("github_token", "synthetic-github-token")
         self.values.update(helper_active=True, helper_last_seen=time.time())
         self.open("/")
-        tile = self.page.locator("#tile-jdownloader + #tile-github")
+        tile = self.page.locator("#tile-downloader + #tile-github")
         expect(tile).to_be_visible()
         expect(tile).to_have_attribute("href", "/settings/github")
         expect(tile.locator(".status-light")).to_have_class("status-light ok")
         self.open("/settings")
-        link = self.page.locator("#card-jdownloader + #card-github")
+        link = self.page.locator("#card-downloader + #card-github")
         expect(link.locator(".status-light")).to_have_class("status-light ok")
         link.click()
         expect(self.page.locator(".settings-page .page-title")).to_have_text(
@@ -383,11 +384,11 @@ class SettingsLiveTests(unittest.TestCase):
 
     def test_back_traverses_two_settings_pages_without_revisiting_them(self):
         self.open("/settings")
-        self.page.locator("#card-jdownloader").click()
+        self.page.locator("#card-downloader").click()
         self.page.locator('a[href="/settings/radarr"]').click()
         expect(self.page).to_have_url(f"{self.base}/settings/radarr")
         self.page.locator(".crumb-up").click()
-        expect(self.page).to_have_url(f"{self.base}/settings/jdownloader")
+        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
         self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/settings")
 
@@ -440,7 +441,7 @@ class SettingsLiveTests(unittest.TestCase):
         expect(pager.locator(".pager-prev")).to_contain_text("Link protection services")
 
     def test_the_header_keeps_only_the_back_link_and_one_status_line(self):
-        self.open("/settings/jdownloader")
+        self.open("/settings/downloader")
         expect(self.page.locator(".crumbs a")).to_have_count(1)
         expect(self.page.locator(".page-status")).to_have_count(1)
         expect(self.page.locator("button", has_text="Save")).to_have_count(0)
@@ -492,8 +493,64 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page).to_have_url(f"{self.base}/settings/arr-connection")
         self.assertEqual("synthetic-api-key", Config("API").get("key"))
 
+    def test_downloader_switch_keeps_haul_token_out_of_the_page(self):
+        self.enterContext(
+            patch(
+                "quasarr.downloads.backends.haul.validate_config",
+                return_value=dict(
+                    configured=True,
+                    reachable=True,
+                    ready=True,
+                    reason="",
+                    done_dir="/completed",
+                ),
+            )
+        )
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.open("/settings/downloader")
+        self.page.fill("#haul-url", "https://haul.invalid")
+        self.page.fill("#haul-token", "synthetic-haul-token")
+        self.page.locator("#select-haul").click()
+        expect(self.page.locator("#page-status")).to_contain_text("Haul connected")
+        expect(self.page.locator("#haul-token")).to_have_value("")
+        self.assertNotIn("synthetic-haul-token", self.page.content())
+        self.assertEqual("haul", Config("Downloader").get("backend"))
+        self.assertFalse(Config("JDownloader", create=False).get("user"))
+
+        with patch.dict(
+            self.values,
+            haul_health=dict(
+                configured=True, reachable=False, ready=False, reason="Haul unavailable"
+            ),
+        ):
+            self.open("/")
+            expect(self.page.locator("#tile-downloader .tile-title")).to_have_text(
+                "Haul"
+            )
+            expect(self.page.locator("#tile-packages .tile-status")).to_have_text(
+                "Downloader disconnected"
+            )
+        self.page.locator("#tile-downloader").click()
+        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
+
+        expect(self.page.locator("#select-jdownloader")).to_be_disabled()
+        self.page.fill("#jd-user", "sample@example.invalid")
+        self.page.fill("#jd-pass", "sample")
+        self.page.locator("#verifyJDCredentials").click()
+        expect(self.page.locator("#jd-status")).to_have_text("Choose a device")
+        expect(self.page.locator("#page-status")).to_contain_text("Haul connected")
+        self.page.locator("#jd-devices label", has_text="pc").click()
+        expect(self.page.locator("#jd-save-status")).to_have_text("Saved")
+        expect(self.page.locator("#page-status")).to_contain_text("Haul connected")
+        self.assertEqual("haul", Config("Downloader").get("backend"))
+
+        self.page.locator("#select-jdownloader").click()
+        expect(self.page.locator("#page-status")).to_contain_text("Connected to pc")
+        self.assertEqual("jdownloader", Config("Downloader").get("backend"))
+        self.assertEqual("synthetic-haul-token", Config("Downloader").get("haul_token"))
+
     def test_jdownloader_connect_verifies_then_the_device_is_chosen_in_place(self):
-        self.open("/settings/jdownloader")
+        self.open("/settings/downloader")
         expect(self.page.locator("#page-status")).to_contain_text("Not set up")
         expect(self.page.locator("#page-status .status-light")).to_have_class(
             "status-light warn"
@@ -668,7 +725,7 @@ class SettingsLiveTests(unittest.TestCase):
     def test_old_overview_anchors_lead_to_the_new_pages(self):
         for old, page, field in (
             ("arrDetails", "radarr", "#radarrUrl"),
-            ("jdDetails", "jdownloader", "#jd-user"),
+            ("jdDetails", "downloader", "#jd-user"),
             (
                 "crypterDetails",
                 "crypters",
@@ -690,7 +747,7 @@ class SettingsLiveTests(unittest.TestCase):
         self.open("/settings")
         self.page.select_option("#ui-language", "de")
         expect(self.page.locator(".dash-title")).to_have_text("Einstellungen")
-        expect(self.page.locator("#card-jdownloader .card-status")).to_have_text(
+        expect(self.page.locator("#card-downloader .card-status")).to_have_text(
             "Nicht eingerichtet"
         )
         expect(self.page.locator("#card-timeouts .card-status")).to_have_text(
@@ -705,7 +762,7 @@ class SettingsLiveTests(unittest.TestCase):
         ).evaluate("input => input.click()")
         expect(self.page.locator("#crypter-status")).to_have_text("Gespeichert")
         self.open("/")
-        expect(self.page.locator("#tile-jdownloader .tile-status")).to_have_text(
+        expect(self.page.locator("#tile-downloader .tile-status")).to_have_text(
             "Nicht eingerichtet"
         )
         expect(self.page.locator("#tile-captchas .tile-status")).to_have_text(
@@ -895,7 +952,7 @@ class SettingsLiveTests(unittest.TestCase):
             create=True,
         ):
             pass
-        self.open("/settings/jdownloader")
+        self.open("/settings/downloader")
         expect(self.page.locator("#jd-device-section")).to_be_visible()
         expect(self.page.locator("#jd-devices input:checked")).to_have_value("box")
         self.page.locator("#jd-devices label", has_text="pc").click()
@@ -927,7 +984,7 @@ class SettingsLiveTests(unittest.TestCase):
     def test_every_list_page_starts_at_the_same_edge_and_width(self):
         self.add_a_site()
         edges = {}
-        for path in ("/settings", "/settings/jdownloader", "/sites"):
+        for path in ("/settings", "/settings/downloader", "/sites"):
             self.open(path)
             self.page.locator(".inner h2, .inner .page-title").first.wait_for()
             edges[path] = self.page.evaluate(
@@ -1121,7 +1178,7 @@ class SettingsLiveTests(unittest.TestCase):
         Config("JDownloader").save("password", "secret")
         Config("JDownloader").save("device", "box")
         self.values["device"] = object()
-        self.open("/settings/jdownloader")
+        self.open("/settings/downloader")
         box = self.page.locator('#jd-devices input[value="box"]')
         expect(box).to_be_checked()
         box.focus()
@@ -1136,7 +1193,7 @@ class SettingsLiveTests(unittest.TestCase):
         Config("JDownloader").save("password", "secret")
         Config("JDownloader").save("device", "box")
         self.values["device"] = object()
-        self.open("/settings/jdownloader")
+        self.open("/settings/downloader")
         expect(self.page.locator('#jd-devices input[value="box"]')).to_be_checked()
         self.page.route(
             "**/api/jdownloader/save",

@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 
 import unittest
+from pathlib import Path
 
-from quasarr.providers.log import _contexts_to_str
+from quasarr.providers.log import _contexts_to_str, get_logger
+
+PACKAGE = Path(__file__).resolve().parents[1] / "quasarr"
 
 
 def label(module):
@@ -25,6 +28,20 @@ class TemplateLogLabelTests(unittest.TestCase):
         self.assertEqual(("🔍🧲", "XY"), label("quasarr.search.sources.xy"))
         self.assertEqual(("🌌", ""), label("quasarr"))
         self.assertEqual(("🔌🧰", ""), label("quasarr.providers.utils"))
+
+    def test_downloaders_and_native_api_have_a_short_label(self):
+        labels = {}
+        for path in ("downloads/backends", "downloads/packages", "api/native"):
+            for file in (PACKAGE / path).glob("*.py"):
+                parts = file.relative_to(PACKAGE.parent).with_suffix("").parts
+                module = ".".join(parts).removesuffix(".__init__")
+                source = file.read_text(encoding="utf-8")
+                if "from quasarr.providers.log import" in source:
+                    labels[module] = get_logger(module).logger_alt._options[-1]
+        self.assertIn("quasarr.downloads.backends.haul", labels)
+        for module, extra in labels.items():
+            self.assertTrue(extra["context"], module)
+            self.assertNotRegex(extra["context"], "[a-z]", module)
 
 
 if __name__ == "__main__":

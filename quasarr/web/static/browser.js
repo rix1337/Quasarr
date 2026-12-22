@@ -108,19 +108,15 @@ function closeModal() {
     }
 }
 
-function submitBrowserAction(path, title = '') {
+function submitBrowserAction(path) {
     const form = document.createElement('form');
     form.method = 'post';
     form.action = path;
-    for (const [name, value] of Object.entries({
-        csrf: document.querySelector('meta[name="browser-action"]').content, title
-    })) {
-        const field = document.createElement('input');
-        field.type = 'hidden';
-        field.name = name;
-        field.value = value;
-        form.append(field);
-    }
+    const field = document.createElement('input');
+    field.type = 'hidden';
+    field.name = 'csrf';
+    field.value = document.querySelector('meta[name="browser-action"]').content;
+    form.append(field);
     document.body.append(form);
     form.submit();
 }

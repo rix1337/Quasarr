@@ -4,7 +4,7 @@
 """Config wrapper for Quasarr.ini.
 
 Locking contract:
-- Write paths (__init__, save, delete, prune_unsupported_keys) take
+- Write paths (__init__, save, save_many, delete, prune_unsupported_keys) take
   the module-level `lock`. `__init__` is locked because it can write
   defaults when a section is missing.
 - get() takes the lock because plaintext secrets are encrypted on
@@ -170,6 +170,13 @@ class Config(object):
             ("password", "secret", ""),
             ("device", "str", ""),
         ],
+        "Downloader": [
+            ("backend", "str", ""),
+            ("haul_url", "str", ""),
+            ("haul_token", "secret", ""),
+            ("haul_done_dir", "str", ""),
+            ("haul_import_root", "str", ""),
+        ],
         "Settings": [
             ("hostnames_url", "secret", ""),
             ("internal_address", "str", ""),
@@ -204,14 +211,14 @@ class Config(object):
     __config__ = []
 
     @with_lock(lock)
-    def __init__(self, section):
+    def __init__(self, section, *, create=True):
         self._configfile = shared_state.values["configfile"]
         self._section = section
         self._config = configparser.RawConfigParser()
 
         try:
             self._config = _read_ini(self._configfile)
-            if not self._config.has_section(self._section):
+            if create and not self._config.has_section(self._section):
                 # never change the shared parser: add the section to a fresh one
                 self._config = configparser.RawConfigParser()
                 self._config.read(self._configfile)
@@ -328,21 +335,28 @@ class Config(object):
         )
         return prune_plan
 
-    def _set_to_config(self, section, key, value):
+    def _set_to_config(self, section, values):
         # Re-sync under outer lock. configparser.read() merges into the
         # existing parser, so keys removed by other processes would survive
         # in memory and get revived on writeback. Use a fresh parser.
         self._config = configparser.RawConfigParser()
         self._config.read(self._configfile)
-        default_value_type = [
-            param[1] for param in self._DEFAULT_CONFIG[section] if param[0] == key
-        ]
-        if default_value_type and default_value_type[0] == "secret" and len(value):
-            value = "secret|" + encrypt_secret(value)
-        self._config.set(section, key, value)
+        if not self._config.has_section(section):
+            self._config.add_section(section)
+        secret_keys = {
+            key
+            for key, key_type, _ in self._DEFAULT_CONFIG[section]
+            if key_type == "secret"
+        }
+        for key, value in values.items():
+            if key in secret_keys and value:
+                value = "secret|" + encrypt_secret(value)
+            self._config.set(section, key, value)
         self._write_config()
 
     def _read_config(self, section):
+        if not self._config.has_section(section):
+            return []
         return [
             (key, "", self._config.get(section, key))
             for key in self._config.options(section)
@@ -397,11 +411,13 @@ class Config(object):
         else:
             return res[0].strip("'\"") if len(res) > 0 else False
 
-    @with_lock(lock)
     def save(self, key, value):
-        self._set_to_config(self._section, key, value)
+        self.save_many({key: value})
+
+    @with_lock(lock)
+    def save_many(self, values):
+        self._set_to_config(self._section, values)
         self.__config__ = self._read_config(self._section)
-        return
 
     def has_stored_value(self, key):
         """A missing value may be initialized. An unreadable one must be preserved."""
@@ -411,6 +427,11 @@ class Config(object):
     def get(self, key):
         self.__config__ = self._read_config(self._section)
         return self._get_from_config(self.__config__, key)
+
+    @with_lock(lock)
+    def get_many(self, keys):
+        scope = self._read_config(self._section)
+        return {key: self._get_from_config(scope, key) for key in keys}
 
     @with_lock(lock)
     def delete(self, key):

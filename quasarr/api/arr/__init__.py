@@ -155,7 +155,7 @@ def setup_arr_routes(app):
         )
 
         if api_type == "arr_download_client":
-            # This builds a mock SABnzbd API response based on the My JDownloader integration
+            # Both downloaders use the same public SABnzbd response.
             try:
                 mode = request.query.mode
                 if mode == "auth":
@@ -263,11 +263,9 @@ def setup_arr_routes(app):
                 elif mode == "queue" or mode == "history":
                     if request.query.name and request.query.name == "delete":
                         package_id = request.query.value
-                        package_title = getattr(request.query, "title", None) or None
                         deleted = delete_package(
                             shared_state,
                             package_id,
-                            package_title=package_title,
                             missing_ok=True,
                         )
                         response = {"status": deleted, "nzo_ids": [package_id]}
@@ -276,28 +274,20 @@ def setup_arr_routes(app):
                         return response
 
                     packages = get_packages(shared_state)
-                    if mode == "queue":
-                        return {
-                            "queue": {
-                                "paused": False,
-                                "slots": packages.get("queue", []),
-                                "linkgrabber": packages.get(
-                                    "linkgrabber",
-                                    {"is_collecting": False, "is_stopped": True},
-                                ),
-                            }
-                        }
-                    elif mode == "history":
-                        return {
-                            "history": {
-                                "paused": False,
-                                "slots": packages.get("history", []),
-                                "linkgrabber": packages.get(
-                                    "linkgrabber",
-                                    {"is_collecting": False, "is_stopped": True},
-                                ),
-                            }
-                        }
+                    payload = {
+                        "paused": False,
+                        "slots": packages.get(mode, []),
+                        "linkgrabber": packages.get(
+                            "linkgrabber", {"is_collecting": False, "is_stopped": True}
+                        ),
+                    }
+                    if packages.get("unavailable_backends"):
+                        # Keep available jobs visible while distinguishing an incomplete
+                        # read from a confirmed empty queue.
+                        payload["unavailable_backends"] = packages[
+                            "unavailable_backends"
+                        ]
+                    return {mode: payload}
             except Exception as e:
                 info(translate("Error loading packages: {e}", e=e))
                 info(traceback.format_exc())

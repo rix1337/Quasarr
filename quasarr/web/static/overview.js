@@ -52,7 +52,7 @@ async function refreshSiteHealth() {
     }
 }
 
-// Packages: what JDownloader is doing right now, from the same status the Packages page uses.
+// The Packages tile uses the same downloader status as the Packages page.
 let packageRevision = 0;
 async function refreshPackages() {
     const revision = ++packageRevision;
@@ -62,7 +62,7 @@ async function refreshPackages() {
         const data = await response.json();
         if (revision !== packageRevision || !response.ok) return;
         let state = 'none';
-        let key = 'Needs JDownloader';
+        let key = 'Downloader disconnected';
         let values = {};
         if (data.connected) {
             state = data.queue_count ? 'ok' : 'none';

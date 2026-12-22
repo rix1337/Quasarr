@@ -120,7 +120,7 @@ function confirmDelete(packageId, packageName, isCaptcha) {
     packageModal('Delete Package?', content, [
         modalButton('Cancel'),
         modalButton(isCaptcha ? 'Delete Package' : 'Delete Package & Files', () =>
-            submitBrowserAction('/packages/delete/' + encodeURIComponent(packageId), packageName), 'danger')
+            submitBrowserAction('/packages/delete/' + encodeURIComponent(packageId)), 'danger')
     ]);
 }
 

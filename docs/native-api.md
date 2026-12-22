@@ -2,7 +2,9 @@
 
 Quasarr serves the [DDL API v1](https://github.com/rix1337/DDL-API) at `/api/v1`.
 
-The DDL API is written so that any DDL server can implement it and any client can use it. This page covers what is specific to Quasarr: its base URL, its `sources` extension, its health checks and how it behaves when JDownloader is away. The machine-readable contract is [`ddl-api.openapi.yaml`](https://github.com/rix1337/DDL-API/blob/main/ddl-api.openapi.yaml) (OpenAPI 3.1).
+The DDL API is written so that any DDL server can implement it and any client can use it. This page covers what is specific to Quasarr: its base URL, its `sources` extension, its health checks and how it behaves when the downloader is away.
+
+Quasarr downloads with JDownloader or Haul, whichever is selected under **Settings → Downloader**. Where this page says "the downloader", it means the selected one. The machine-readable contract is [`ddl-api.openapi.yaml`](https://github.com/rix1337/DDL-API/blob/main/ddl-api.openapi.yaml) (OpenAPI 3.1).
 
 ## Contents
 
@@ -170,9 +172,9 @@ Reports whether Quasarr can do its job. Always `200`; read `status`.
 
 | `status` | Meaning |
 | --- | --- |
-| `ok` | JDownloader is connected and at least one source works. |
-| `degraded` | JDownloader is connected, but no source works (all have issues, or none is configured). |
-| `unavailable` | JDownloader is not connected. Downloads cannot be created; lists show the last known state. |
+| `ok` | The downloader is connected and at least one source works. |
+| `degraded` | The downloader is connected, but no source works (all have issues, or none is configured). |
+| `unavailable` | The downloader is not connected. Downloads cannot be created; lists show the last known state. |
 
 ```json
 {
@@ -320,7 +322,7 @@ Errors: `404 release_not_found`.
 
 ### `POST /api/v1/downloads`
 
-Grabs a release and hands it to JDownloader.
+Grabs a release and hands it to the downloader.
 
 Request:
 
@@ -366,11 +368,11 @@ The `Location` header points at the download: `/api/v1/downloads/Quasarr_tv_0123
 
 A grab that immediately needs a CAPTCHA returns `201` with `state: "awaiting_interaction"`. A grab whose links cannot be resolved returns `201` with `state: "failed"` and a structured `error`. Neither is an HTTP error.
 
-Errors: `400 invalid_body`, `400 unknown_category`, `404 release_not_found`, `502 download_not_started`, `503 downloader_unavailable`. If JDownloader drops during a grab, delete or retry, Quasarr answers `503 downloader_unavailable` right away instead of waiting for it to reconnect.
+Errors: `400 invalid_body`, `400 unknown_category`, `404 release_not_found`, `502 download_not_started`, `503 downloader_unavailable`. If the downloader drops during a grab, delete or retry, Quasarr answers `503 downloader_unavailable` right away instead of waiting for it to reconnect.
 
 ### `GET /api/v1/downloads`
 
-Lists Quasarr's downloads. Packages in JDownloader that Quasarr did not create are never listed.
+Lists Quasarr's downloads. Packages in JDownloader or Haul that Quasarr did not create are never listed.
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
@@ -392,11 +394,11 @@ Lists Quasarr's downloads. Packages in JDownloader that Quasarr did not create a
 ```
 
 - `total` counts matches after filtering, before paging.
-- `downloader_connected` is `false` when Quasarr could not read JDownloader for this answer. The list then shows the last state Quasarr read successfully, plus CAPTCHA and failed records from Quasarr's own database. Clients should keep their queue as it is and try again later instead of treating downloads as gone.
+- `downloader_connected` is `false` when Quasarr could not read a downloader in use for this answer. The list then shows the last state Quasarr read successfully, plus CAPTCHA and failed records from Quasarr's own database. Clients should keep their queue as it is and try again later instead of treating downloads as gone.
 - `missing_ids` appears only when `ids` was sent. It lists requested IDs that matched no download, sorted.
 - The response carries an `ETag`. See [conditional requests](#pagination-filtering-and-conditional-requests).
 
-Errors: `400 invalid_parameter`, `400 too_many_ids`. Listing never returns `503 downloader_unavailable`: a lost JDownloader connection shows as `downloader_connected: false`.
+Errors: `400 invalid_parameter`, `400 too_many_ids`. Listing never returns `503 downloader_unavailable`: a lost downloader connection shows as `downloader_connected: false`.
 
 ### `GET /api/v1/downloads/{id}`
 
@@ -404,11 +406,11 @@ Errors: `400 invalid_parameter`, `400 too_many_ids`. Listing never returns `503 
 {"download": { "id": "Quasarr_tv_0123456789abcdef0123456789abcdef", "state": "completed", "…": "…" }}
 ```
 
-Errors: `404 download_not_found` (also for IDs that do not have Quasarr's package ID format). Like the list, it answers from the last known state while JDownloader is unreachable.
+Errors: `404 download_not_found` (also for IDs that do not have Quasarr's package ID format). Like the list, it answers from the last known state while the downloader is unreachable.
 
 ### `DELETE /api/v1/downloads/{id}`
 
-Removes the download from JDownloader and Quasarr's records. Returns `204 No Content` with an empty body. With `delete_data=false`, JDownloader keeps the downloaded files; by default (`true`) it deletes the files of that package only. If the package is still in JDownloader after the removal, Quasarr returns `503 removal_failed` instead of `404`.
+Removes the download from its downloader and Quasarr's records. Returns `204 No Content` with an empty body. With `delete_data=false`, the downloader keeps the downloaded files; by default (`true`) it deletes the files of that package only. If the package is still in the downloader after the removal, Quasarr returns `503 removal_failed` instead of `404`.
 
 Errors: `404 download_not_found`, `503 downloader_unavailable`, `503 removal_failed`.
 
@@ -461,7 +463,7 @@ Search only knows what the source listing shows. Some facts become known only af
 | Fact | At search time (release) | After the grab (download) |
 | --- | --- | --- |
 | Title | `title`, untouched | `title` (the original release title for native grabs) |
-| Size | `size_bytes`, `null` if unknown | `progress.total_bytes` once JDownloader knows it |
+| Size | `size_bytes`, `null` if unknown | `progress.total_bytes` once the downloader knows it |
 | Publish date | `published_at`, estimated when the source has none | — |
 | CAPTCHA needed | unknown: `download.interaction_known` is always `false` | `interaction` |
 | Hosters and link protection | unknown | `interaction.mirrors`, `interaction.link_protections` |
@@ -484,13 +486,13 @@ Each download has a `state` (what the client should do) and a `stage` (where it 
 | `state` | `stage` | Meaning | `can_continue_automatically` |
 | --- | --- | --- | --- |
 | `awaiting_interaction` | `link_decryption` | Links are protected by a CAPTCHA. See `interaction`. | `true` only if `interaction.automatic_solving` is `active` |
-| `queued` | `link_collection` | Links are in JDownloader's link grabber. | `true` |
-| `downloading` | `downloading` | JDownloader is downloading. | `true` |
-| `paused` | `downloading` | Download started but JDownloader reports no ETA (stopped or paused). | `false` |
+| `queued` | `link_collection` | Links are in JDownloader's link grabber, or Haul is checking them. | `true` |
+| `downloading` | `downloading` | The downloader is downloading. | `true` |
+| `paused` | `downloading` | Paused in Haul, or JDownloader reports no ETA (stopped or paused). | `false` |
 | `extracting` | `extraction` | All bytes are loaded; the package is not finished yet. | `true` |
 | `completed` | `done` | Finished. Import when `import_ready` is `true`. | `false` |
 | `failed` | `link_resolution` | Quasarr could not resolve usable links. `error.code` is `link_resolution_failed`. | `false` |
-| `failed` | `link_collection` or `downloading` | JDownloader reported an error. `error.code` is `download_failed`. | `false` |
+| `failed` | `link_collection` or `downloading` | The downloader reported an error. `error.code` is `download_failed`. | `false` |
 
 ```mermaid
 stateDiagram-v2
@@ -501,7 +503,7 @@ stateDiagram-v2
     awaiting_interaction --> queued: CAPTCHA solved (browser or automatic)
     awaiting_interaction --> failed: links cannot be decrypted
 
-    queued --> downloading: JDownloader starts
+    queued --> downloading: downloader starts
     queued --> failed: link grabber error
 
     downloading --> paused: no ETA
@@ -536,7 +538,7 @@ Download fields:
 | `progress` | `total_bytes`, `downloaded_bytes`, `percent` (one decimal), `eta_seconds`. Each is `null` when unknown. |
 | `interaction_required`, `interaction` | See [CAPTCHA and interaction handling](#captcha-and-interaction-handling). |
 | `import_ready` | `true` when `completed` and `output_path` is known. |
-| `output_path` | JDownloader's target folder, known from the moment the download is in JDownloader, like the storage path of a SABnzbd queue item. `null` when `failed` or unknown. Import only when `import_ready` is `true`. |
+| `output_path` | The download's target folder. With JDownloader it is known from the moment the download is in JDownloader, with Haul once it is `completed`, like the storage path of a SABnzbd queue item. `null` when `failed` or unknown. Import only when `import_ready` is `true`. |
 | `archive` | `{is_archive, extracted}` once JDownloader is downloading; otherwise `null`. |
 | `error` | `{code, message}` when `failed`; otherwise `null`. |
 | `release_id`, `source`, `created_at` | Set for native grabs; `null` for downloads created through the SABnzbd API. |
@@ -644,7 +646,7 @@ Every error from `/api/v1` uses one envelope:
 | 500 | `internal_error` | Unexpected error. Details are in the Quasarr log. |
 | 502 | `download_not_started` | Quasarr could not create a package for the release. |
 | 503 | `search_unavailable` | Movie or TV search while Radarr or Sonarr is not connected in Quasarr. `details.category` names the category. |
-| 503 | `downloader_unavailable` | JDownloader is not connected. |
+| 503 | `downloader_unavailable` | The downloader is not connected. |
 
 Per-item errors in batch delete and the `error` field of a download use the same `{code, message}` shape. Download error codes are `link_resolution_failed` and `download_failed`.
 
@@ -656,23 +658,23 @@ The native API never exposes:
 - source hostnames or source URLs (sources appear only as short keys),
 - archive passwords (only `archive_password_known`),
 - protected crypter links (only the protection service name and hoster names),
-- JDownloader packages that Quasarr did not create,
+- JDownloader or Haul packages that Quasarr did not create,
 - stack traces or internal exception text for unexpected errors.
 
 Release IDs are sealed, so clients cannot read or change what is inside. Every `/api/v1` path, including unknown ones, requires the API key. Use HTTPS or a trusted network when Quasarr is reachable from outside: the API key travels in a header on every request.
 
-`output_path` shows JDownloader's folder so that the client can import. Treat it as sensitive if paths reveal anything about your system.
+`output_path` shows the downloader's folder so that the client can import. Treat it as sensitive if paths reveal anything about your system.
 
 ## Efficiency notes
 
 - **One request per grab.** `POST /downloads` replaces the legacy NZB download and upload round trip.
-- **Snapshot sharing.** Reading downloads asks JDownloader for its link grabber and download lists. Native requests within 2 seconds share one snapshot, so Sonarr and Radarr polling at the same time cause one round trip. Grabs, removals and retries invalidate the snapshot, and grab deduplication and retry always read fresh data.
+- **Snapshot sharing.** Reading downloads asks JDownloader for its link grabber and download lists, or Haul for its packages. Native requests within 2 seconds share one snapshot, so Sonarr and Radarr polling at the same time cause one round trip. Grabs, removals and retries invalidate the snapshot, and grab deduplication and retry always read fresh data.
 - **Same side effects as the legacy queue.** Building the snapshot also runs the usual queue-refresh tasks, such as auto-starting Quasarr packages in the link grabber.
 - **Conditional polling.** Use `If-None-Match` to skip unchanged download lists.
 - **Batch reads and deletes.** Use `ids` instead of one request per download.
 - **No server-side release table.** Release IDs carry their own data, so searches do not grow storage. Quasarr stores one small origin record per native grab. It is removed with the download, and records of downloads removed elsewhere (SABnzbd API, web UI, JDownloader) are cleaned up once they are gone.
 - **Shared search.** Multi-category searches use the same search fan-out and cache as the Newznab API.
-- **JDownloader outages.** If JDownloader cannot be read, download lists answer from the last state Quasarr read and set `downloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 downloader_unavailable`. This applies to `/api/v1` only: the legacy API at `/api` keeps its original behavior and waits for JDownloader.
+- **Downloader outages.** If a downloader cannot be read, download lists answer from the last state Quasarr read and set `downloader_connected: false`. Queue cleanup and auto-start are skipped for that read, so nothing is removed because of an outage. Grabs, removals and retries still return `503 downloader_unavailable`. This applies to `/api/v1` only: the legacy API at `/api` keeps its original behavior and waits for JDownloader when that is the only downloader. Next to Haul, neither downloader blocks the other: grabs need the selected one, removals only the one holding the download.
 
 ### Measured comparison
 
@@ -723,7 +725,7 @@ Lidarr, Magazarr and other clients keep using the legacy APIs unless they add na
 | `401 unauthorized` | No API key sent. | Send `X-Api-Key`. |
 | `401 api_key_in_query` | The key was sent in the URL. | Send `X-Api-Key` instead. |
 | `403 forbidden` | Wrong or regenerated key. | Copy the key from **Settings → Arr connection**. |
-| `503 downloader_unavailable` | Quasarr is not connected to JDownloader. | Check JDownloader and its My JDownloader login in Quasarr. `health.checks.jdownloader.ok` must be `true`. |
+| `503 downloader_unavailable` | Quasarr is not connected to the downloader. | Check it under **Settings → Downloader**. `health.checks.jdownloader.ok` or `health.checks.haul.ok` must be `true`. |
 | `503 search_unavailable` | Movie or TV search without Radarr or Sonarr connected in Quasarr. | Connect it in Quasarr's settings. Check `categories[].search.available`. |
 | `400 unsupported_search` | `imdb_id` on book/audio, or `q` on movie/TV. | Pick matching categories, or search without a query for recent releases. |
 | `404 release_not_found` on a saved ID | Quasarr's configuration was reset or the ID is from another installation. | Search again for a fresh ID. |

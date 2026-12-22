@@ -18,7 +18,6 @@ def confirm_action(title, message, label, cancel, package_id=""):
         <p translate="no">{escape(subject)} <code>{escape(package_id)}</code></p>
         <form method="post">
             <input type="hidden" name="csrf" value="{browser_action_token()}">
-            <input type="hidden" name="title" value="{escape(subject)}">
             <div class="button-row">
                 <a href="{cancel}">Cancel</a>
                 <button type="submit" class="btn-primary">{label}</button>

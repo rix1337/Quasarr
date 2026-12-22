@@ -34,6 +34,18 @@ def recovery_page(token):
     )
 
 
+def downloader_page():
+    return render_form(
+        "Choose a downloader",
+        """
+        <div class="button-row">
+            <a class="btn-secondary" href="/jdownloader" translate="no">JDownloader</a>
+            <a class="btn-secondary" href="/haul" translate="no">Haul</a>
+        </div>
+        """,
+    )
+
+
 def device_page():
     verify_form_html = f"""
     <span data-ui>Create an account at <a href="https://my.jdownloader.org/login.html#register" target="_blank">
@@ -67,10 +79,30 @@ def device_page():
         <select id="device" name="device" translate="no"></select><br>
         {render_button("Save", "primary", {"type": "submit", "id": "storeBtn"})}
     </form>
-
+    <p><a href="/" data-ui>Choose a downloader</a></p>
     """
 
     return render_form("Sign in to My JDownloader", verify_form_html)
+
+
+def haul_setup_page():
+    return render_form(
+        "Set up Haul",
+        """
+        <p>Enable automatic extraction, configure an extractor, and keep archive downloads in Haul.</p>
+        <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup>
+            <input type="hidden" name="backend" value="haul">
+            <label for="haul-url">Haul base URL</label>
+            <input type="url" id="haul-url" name="url" required>
+            <label for="haul-token">API token</label>
+            <input type="password" id="haul-token" name="token" autocomplete="new-password">
+            <label for="haul-import-root">Import folder mapping (optional)</label>
+            <input type="text" id="haul-import-root" name="import_root">
+            <button type="submit" class="btn-primary">Validate and use Haul</button>
+        </form>
+        <p><a href="/" data-ui>Choose a downloader</a></p>
+        """,
+    )
 
 
 def credentials_page(shorthand, domain):

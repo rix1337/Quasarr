@@ -127,6 +127,9 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         )
         stack.start()
         self.addCleanup(stack.stop)
+        ready = patch("quasarr.api.captcha.submission_ready", return_value=True)
+        ready.start()
+        self.addCleanup(ready.stop)
         setup_captcha_routes(app)
         return app
 

@@ -176,13 +176,11 @@ class WebContractTests(unittest.TestCase):
                         self.call(path, method="POST", fields=fields)[0]["status"], 403
                     )
                 mutate.assert_not_called()
-                result, _ = self.call(
-                    path, method="POST", fields={"csrf": token, "title": "Film Ä"}
-                )
+                result, _ = self.call(path, method="POST", fields={"csrf": token})
                 self.assertIn(result["status"], (200, 302, 303))
                 mutate.assert_called_once()
                 if "delete" in path:
-                    self.assertEqual(mutate.call_args.args[-1], "Film Ä")
+                    self.assertEqual(mutate.call_args.args[-1], "sample")
 
     def test_public_surface_is_explicit(self):
         routes = {

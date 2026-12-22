@@ -23,6 +23,18 @@ def _get_category_emoji(cat):
     return get_download_category_emoji(cat)
 
 
+def _category_label(category):
+    return "Not a Quasarr package" if category == "not_quasarr" else str(category)
+
+
+def _extraction_label(status):
+    return {
+        "SUCCESSFUL": "Extracted",
+        "RUNNING": "Extracting",
+        "FAILED": "Extraction failed",
+    }.get(status, "Archive")
+
+
 def _format_size(mb=None, bytes_val=None):
     if bytes_val is not None:
         if bytes_val == 0:
@@ -62,7 +74,7 @@ def _package_actions(
         size=size,
         storage=storage,
         isCaptcha=captcha,
-        extractionStatus=extraction,
+        extractionStatus=_extraction_label(extraction) if extraction else "",
         eta=eta,
         percentage=str(percentage),
     )
@@ -98,26 +110,15 @@ def _render_queue_item(item):
     nzo_id = item.get("nzo_id", "")
     storage = item.get("storage", "")
 
-    is_captcha = "[CAPTCHA" in filename
-    status_text = "Downloading"
-    if is_captcha:
-        status_text = "CAPTCHA required"
-    elif "[Extracting]" in filename:
-        status_text = "Extracting"
-    elif "[Paused]" in filename:
-        status_text = "Paused"
-    elif "[Linkgrabber]" in filename:
-        status_text = "Linkgrabber"
-
-    display_name = filename
-    for prefix in [
-        "[Downloading] ",
-        "[Extracting] ",
-        "[Paused] ",
-        "[Linkgrabber] ",
-        "[CAPTCHA not solved!] ",
-    ]:
-        display_name = display_name.replace(prefix, "")
+    # The SAB filename carries the display phase, including translated
+    # wait states. Only consume a leading phase, never tags in the title.
+    phase, separator, title = filename.partition("] ")
+    labelled = bool(separator and phase.startswith("["))
+    is_captcha = item.get("type") == "protected" or phase == "[CAPTCHA not solved!"
+    status_text = (
+        "CAPTCHA required" if is_captcha else phase[1:] if labelled else "Downloading"
+    )
+    display_name = title if labelled else filename
 
     archive_badge = icon("packages") if is_archive else ""
     cat_emoji = _get_category_emoji(cat)
@@ -146,17 +147,13 @@ def _render_queue_item(item):
         percentage="" if is_captcha else percentage,
     )
 
-    cat_html = f'<span title="Category: {escape(str(cat))}">{cat_emoji}</span>'
-    archive_html = (
-        f'<span title="Archive: {escape(str(is_archive))}">{archive_badge}</span>'
-        if is_archive
-        else ""
-    )
+    cat_html = f'<span title="{escape(_category_label(cat))}">{cat_emoji}</span>'
+    archive_html = f'<span title="Archive">{archive_badge}</span>' if is_archive else ""
 
     return f"""
         <div class="package-card">
             <div class="package-header">
-                <span class="status-line {"warning" if is_captcha else ""}">{status_text}</span>
+                <span class="status-line {"warning" if is_captcha else ""}">{escape(status_text)}</span>
                 <span class="package-name">{escape(str(display_name))}</span>
             </div>
             {progress_html}
@@ -198,7 +195,7 @@ def _render_history_item(item):
             archive_icon = icon("packages")
 
     error_html = (
-        f'<div class="package-error">{escape(str(fail_message))}</div>'
+        f'<div class="package-error" data-ui>{escape(str(fail_message))}</div>'
         if fail_message
         else ""
     )
@@ -214,9 +211,9 @@ def _render_history_item(item):
         extraction=extraction_status,
     )
 
-    cat_html = f'<span title="Category: {escape(str(category))}">{cat_emoji}</span>'
+    cat_html = f'<span title="{escape(_category_label(category))}">{cat_emoji}</span>'
     archive_html = (
-        f'<span title="Archive Status: {escape(str(extraction_status))}">{archive_icon}</span>'
+        f'<span title="{_extraction_label(extraction_status)}">{archive_icon}</span>'
         if is_archive
         else ""
     )
@@ -241,7 +238,7 @@ def _render_history_item(item):
 def render_packages_content(downloads):
     """Render just the packages content (used for both full page and AJAX refresh)."""
     if downloads is None:
-        return '<p class="status-line error">JDownloader disconnected</p>'
+        return '<p class="status-line error">Downloader disconnected</p>'
     queue = downloads.get("queue", [])
     history = downloads.get("history", [])
 
@@ -286,10 +283,14 @@ def render_packages_content(downloads):
     if other_count > 0:
         other_items = ""
         if other_queue:
-            other_items += f"<h4>Queue ({len(other_queue)})</h4>"
+            other_items += (
+                f'<h4>Queue <span class="count">{len(other_queue)}</span></h4>'
+            )
             other_items += "".join(_render_queue_item(item) for item in other_queue)
         if other_history:
-            other_items += f"<h4>History ({len(other_history)})</h4>"
+            other_items += (
+                f'<h4>History <span class="count">{len(other_history)}</span></h4>'
+            )
             other_items += "".join(
                 _render_history_item(item) for item in other_history[:5]
             )
@@ -332,12 +333,10 @@ def render_packages(downloads, deleted):
         )
     status_message = ""
     if deleted == "1":
-        status_message = (
-            '<div class="status-message success">Package deleted successfully.</div>'
-        )
+        status_message = '<div class="status-message success" data-ui>Package deleted successfully.</div>'
     elif deleted == "0":
         status_message = (
-            '<div class="status-message error">Failed to delete package.</div>'
+            '<div class="status-message error" data-ui>Failed to delete package.</div>'
         )
 
     packages_content = render_packages_content(downloads)
