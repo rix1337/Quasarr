@@ -36,7 +36,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare,
                 "embedded_solver_url",
-                return_value="http://solver.invalid/v1",
+                return_value="unix+json://%2Ftmp%2Fbrowser.sock/command",
             )
         )
 
@@ -47,27 +47,35 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
     def _state(self):
         state = MagicMock()
-        state.values = {"config": lambda section: {"url": "http://solver.invalid/v1"}}
+        state.values = {
+            "config": lambda section: {
+                "url": "unix+json://%2Ftmp%2Fbrowser.sock/command"
+            }
+        }
         return state
 
     def test_create_uses_explicit_uuid_and_queues_failed_create(self):
         with (
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
-            patch.object(cloudflare.requests, "post", side_effect=TimeoutError) as post,
+            patch.object(
+                cloudflare, "solver_request", side_effect=TimeoutError
+            ) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
             patch.object(cloudflare.uuid, "uuid4", return_value="generated-id"),
         ):
             result = cloudflare.browser_solver_create_session(self._state())
 
         self.assertIsNone(result)
-        schedule.assert_called_once_with("http://solver.invalid/v1", "generated-id")
+        schedule.assert_called_once_with(
+            "unix+json://%2Ftmp%2Fbrowser.sock/command", "generated-id"
+        )
         self.assertEqual("generated-id", post.call_args.kwargs["json"]["session"])
 
     def test_successful_create_does_not_queue_cleanup(self):
         response = _Response(session="explicit-id")
         with (
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
-            patch.object(cloudflare.requests, "post", return_value=response) as post,
+            patch.object(cloudflare, "solver_request", return_value=response) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
             result = cloudflare.browser_solver_create_session(
@@ -81,7 +89,9 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
     def test_explicit_failed_create_queues_same_uuid(self):
         with (
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
-            patch.object(cloudflare.requests, "post", side_effect=TimeoutError) as post,
+            patch.object(
+                cloudflare, "solver_request", side_effect=TimeoutError
+            ) as post,
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
             result = cloudflare.browser_solver_create_session(
@@ -91,13 +101,13 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual("failed-explicit-id", post.call_args.kwargs["json"]["session"])
         schedule.assert_called_once_with(
-            "http://solver.invalid/v1", "failed-explicit-id"
+            "unix+json://%2Ftmp%2Fbrowser.sock/command", "failed-explicit-id"
         )
 
     def test_success_without_session_id_is_queued_as_uncertain(self):
         with (
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
-            patch.object(cloudflare.requests, "post", return_value=_Response()),
+            patch.object(cloudflare, "solver_request", return_value=_Response()),
             patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
         ):
             result = cloudflare.browser_solver_create_session(
@@ -106,14 +116,14 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
         self.assertIsNone(result)
         schedule.assert_called_once_with(
-            "http://solver.invalid/v1", "missing-result-id"
+            "unix+json://%2Ftmp%2Fbrowser.sock/command", "missing-result-id"
         )
 
     def test_worker_start_failure_does_not_leave_stuck_pending_item(self):
         with patch.object(cloudflare, "threading") as threading_module:
             threading_module.Thread.return_value.start.side_effect = RuntimeError
             cloudflare._schedule_session_cleanup(
-                "http://solver.invalid/v1", "start-failed-id"
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "start-failed-id"
             )
 
         with cloudflare._session_cleanup_condition:
@@ -141,10 +151,10 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
         ):
             cloudflare._schedule_session_cleanup(
-                "http://solver.invalid/v1", "very-late-id"
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "very-late-id"
             )
             cloudflare._session_cleanup_worker()
 
@@ -170,12 +180,12 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "SESSION_REQUEST_TIMEOUT_SECONDS", 1000),
             patch.object(cloudflare, "warn") as warning,
         ):
             cloudflare._schedule_session_cleanup(
-                "http://solver.invalid/v1", "deadline-id"
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "deadline-id"
             )
             cloudflare._session_cleanup_worker()
 
@@ -204,11 +214,11 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "SESSION_REQUEST_TIMEOUT_SECONDS", 1000),
         ):
             cloudflare._schedule_session_cleanup(
-                "http://solver.invalid/v1", "remaining-id"
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "remaining-id"
             )
             cloudflare._session_cleanup_worker()
 
@@ -233,7 +243,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
                 return _Response(sessions=["second-id"])
             with cloudflare._session_cleanup_condition:
                 first_pending_during_second.append(
-                    ("http://solver.invalid/v1", "first-id")
+                    ("unix+json://%2Ftmp%2Fbrowser.sock/command", "first-id")
                     in cloudflare._session_cleanup_pending
                 )
             return _Response()
@@ -244,11 +254,13 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=fair_post),
+            patch.object(cloudflare, "solver_request", side_effect=fair_post),
         ):
-            cloudflare._schedule_session_cleanup("http://solver.invalid/v1", "first-id")
             cloudflare._schedule_session_cleanup(
-                "http://solver.invalid/v1", "second-id"
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "first-id"
+            )
+            cloudflare._schedule_session_cleanup(
+                "unix+json://%2Ftmp%2Fbrowser.sock/command", "second-id"
             )
             cloudflare._session_cleanup_worker()
 
@@ -281,12 +293,12 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "warn") as warning,
         ):
             for session_id in session_ids:
                 cloudflare._schedule_session_cleanup(
-                    "http://solver.invalid/v1", session_id
+                    "unix+json://%2Ftmp%2Fbrowser.sock/command", session_id
                 )
             cloudflare._session_cleanup_worker()
 
@@ -325,12 +337,12 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "warn") as warning,
         ):
             for session_id in session_ids:
                 cloudflare._schedule_session_cleanup(
-                    "http://solver.invalid/v1", session_id
+                    "unix+json://%2Ftmp%2Fbrowser.sock/command", session_id
                 )
             cloudflare._session_cleanup_worker()
 
@@ -365,7 +377,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
         ):
             cloudflare._schedule_session_cleanup(endpoint_a, "a-id")
             cloudflare._schedule_session_cleanup(endpoint_b, "b-id")
@@ -405,7 +417,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "warn", side_effect=warnings.append),
         ):
             for session_id in a_ids:
@@ -454,7 +466,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             patch.object(
                 cloudflare._session_cleanup_condition, "wait", side_effect=wait
             ),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "warn", side_effect=warnings.append),
         ):
             for session_id in a_ids:
@@ -492,7 +504,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
         with (
             patch.object(cloudflare.threading.Thread, "start"),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
@@ -540,7 +552,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
         with (
             patch.object(cloudflare.threading.Thread, "start"),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
@@ -567,7 +579,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
 
         with (
             patch.object(cloudflare.threading.Thread, "start"),
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
             patch.object(cloudflare, "_SESSION_CLEANUP_MAX_DELAY_SECONDS", 0),
@@ -598,7 +610,7 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             return _Response()
 
         with (
-            patch.object(cloudflare.requests, "post", side_effect=post),
+            patch.object(cloudflare, "solver_request", side_effect=post),
             patch.object(cloudflare, "is_browser_solver_available", return_value=True),
             patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
         ):

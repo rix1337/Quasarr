@@ -716,12 +716,12 @@ class IMDbMetadataTests(unittest.TestCase):
                 return_value=direct_response,
             ),
             patch(
-                "quasarr.providers.imdb_metadata.requests.post",
+                "quasarr.providers.imdb_metadata.solver_request",
                 return_value=solver_response,
             ) as solver_request,
             patch(
                 "quasarr.providers.imdb_metadata.embedded_solver_url",
-                return_value="https://solver.invalid",
+                return_value="unix+json://%2Ftmp%2Fbrowser.sock/command",
             ),
             patch("quasarr.providers.imdb_metadata._get_db", return_value=database),
         ):

@@ -10,7 +10,7 @@ import time
 
 from dotenv import load_dotenv
 
-from quasarr.api import get_api
+from quasarr.api import get_api, start_helper_listener
 from quasarr.constants import FALLBACK_USER_AGENT
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers import auth, shared_state, version, web_server
@@ -191,6 +191,7 @@ def run():
         # Set fallback user agent immediately so it's available while background check runs
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
         shared_state.update("helper_active", False)
+        helper_ready = start_helper_listener()
 
         cleared_hostname_issues = clear_all_hostname_issues()
         if cleared_hostname_issues:
@@ -426,7 +427,7 @@ def run():
         updater.start()
 
         try:
-            get_api(shared_state_dict, shared_state_lock)
+            get_api(shared_state_dict, shared_state_lock, helper_ready)
         except KeyboardInterrupt:
             sys.exit(0)
 

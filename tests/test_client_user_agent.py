@@ -32,9 +32,9 @@ class ClientUserAgentTests(unittest.TestCase):
             patch.object(
                 cloudflare,
                 "embedded_solver_url",
-                return_value="http://solver.invalid/v1",
+                return_value="unix+json://%2Ftmp%2Fbrowser.sock/command",
             ),
-            patch.object(cloudflare.requests, "post", return_value=response) as post,
+            patch.object(cloudflare, "solver_request", return_value=response) as post,
         ):
             cloudflare.browser_solver_get(shared_state, "https://source.invalid")
 

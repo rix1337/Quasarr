@@ -45,7 +45,6 @@ from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import crit, debug, trace, warn
 from quasarr.providers.solver_transport import embedded_solver_url, solver_request
-from quasarr.providers.version import get_client_user_agent
 from quasarr.search.sources.helpers import (
     get_login_required_hostnames,
     get_radarr_required_hostnames,
@@ -136,70 +135,21 @@ def check_ip():
 
 
 def check_browser_solver(shared_state, browser_solver_url):
-    if browser_solver_url.startswith("unix+json://"):
-        try:
-            response = solver_request(
-                browser_solver_url.rsplit("/", 1)[0] + "/health",
-                method="get",
-                timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
-            health = response.json()
-            if health.get("userAgent"):
-                shared_state.update("user_agent", health["userAgent"])
-            return health.get("version")
-        except (requests.RequestException, ValueError):
-            return False
-
-    # Ensure it ends with /v<digit+>
-    if not re.search(r"/v\d+$", browser_solver_url):
-        warn(
-            translate(
-                "Browser URL does not end with /v#: {browser_solver_url}",
-                browser_solver_url=browser_solver_url,
-            )
-        )
+    if not browser_solver_url.startswith("unix+json://"):
         return False
-
-    # Try sending a simple test request
-    headers = {
-        "Content-Type": "application/json",
-        "User-Agent": get_client_user_agent(),
-    }
-    data = {"cmd": "request.get", "url": "http://www.google.com/", "maxTimeout": 10000}
 
     try:
         response = solver_request(
-            browser_solver_url,
-            headers=headers,
-            json=data,
+            browser_solver_url.rsplit("/", 1)[0] + "/health",
+            method="get",
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
-        json_data = response.json()
-
-        # Check if the structure looks like a valid browser response
-        if "status" in json_data and json_data["status"] == "ok":
-            solution = json_data["solution"]
-            solution_ua = solution.get("userAgent", None)
-            if solution_ua:
-                shared_state.update("user_agent", solution_ua)
-            try:
-                browser_solver_version = json_data.get("version")
-            except Exception as e:
-                warn(translate("Could not read browser version: {error}", error=str(e)))
-                return False
-            return browser_solver_version
-        else:
-            warn(
-                translate(
-                    "Unexpected browser response: {json_data}", json_data=json_data
-                )
-            )
-            return False
-
-    except Exception as e:
-        warn(translate("Failed to connect to the browser: {e}", e=e))
+        health = response.json()
+        if health.get("userAgent"):
+            shared_state.update("user_agent", health["userAgent"])
+        return health.get("version")
+    except (requests.RequestException, ValueError):
         return False
 
 

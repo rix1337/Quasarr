@@ -1,10 +1,8 @@
-"""Transport for the embedded browser and native external solver."""
+"""Unix-socket transport for the embedded browser."""
 
 import os
 import threading
 from urllib.parse import quote
-
-import requests
 
 _browser_hostnames_lock = threading.Lock()
 _browser_hostnames_pushed = None
@@ -57,9 +55,10 @@ def _push_hostname_shorthands():
 
 
 def solver_request(url, *, method="post", **kwargs):
-    if url.startswith("unix+json://"):
-        _push_hostname_shorthands()
-        from quasarr_local_ipc import request
+    if not url.startswith("unix+json://"):
+        raise ValueError("The browser solver requires a Unix socket URL")
 
-        return request(method, url, **kwargs)
-    return getattr(requests, method)(url, **kwargs)
+    from quasarr_local_ipc import request
+
+    _push_hostname_shorthands()
+    return request(method, url, **kwargs)
