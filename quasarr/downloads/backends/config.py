@@ -1,8 +1,10 @@
-"""The downloader in use and its connection reference."""
+"""Persisted downloader selection and backend connection references."""
 
+from quasarr.i18n import translate
+from quasarr.providers.log import info
 from quasarr.storage.config import Config
 
-BACKENDS = {"jdownloader": "JDownloader"}
+BACKENDS = {"jdownloader": "JDownloader", "haul": "Haul"}
 
 
 def _has_config(shared_state):
@@ -10,7 +12,24 @@ def _has_config(shared_state):
 
 
 def selected_backend(shared_state):
-    return "jdownloader" if _has_config(shared_state) else None
+    """The chosen downloader, or None until the user has chosen one."""
+    if not _has_config(shared_state):
+        return None
+    name = Config("Downloader", create=False).get("backend")
+    return name if name in BACKENDS else None
+
+
+def haul_config(shared_state):
+    if not _has_config(shared_state):
+        return {}
+    config = Config("Downloader", create=False)
+    values = {
+        key.removeprefix("haul_"): str(value or "")
+        for key, value in config.get_many(
+            ("haul_url", "haul_token", "haul_done_dir", "haul_import_root")
+        ).items()
+    }
+    return values if any(values.values()) else {}
 
 
 def jd_configured(shared_state):
@@ -21,4 +40,44 @@ def jd_configured(shared_state):
 
 
 def jd_enabled(shared_state):
-    return selected_backend(shared_state) == "jdownloader"
+    # JDownloader keeps its own jobs, so a configured device stays in use while
+    # Haul is selected.
+    return selected_backend(shared_state) == "jdownloader" or jd_configured(
+        shared_state
+    )
+
+
+def downloader_configured(shared_state):
+    if selected_backend(shared_state) == "haul":
+        config = haul_config(shared_state)
+        return all(config.get(key) for key in ("url", "token", "done_dir"))
+    return selected_backend(shared_state) == "jdownloader" and jd_configured(
+        shared_state
+    )
+
+
+def log_setting(name, location, expected_value, success):
+    """Tell the user which setting Quasarr changed in their downloader."""
+    status = translate("Updated") if success else translate("Failed to update")
+    info(
+        translate(
+            '{status} "{name}" in "{location}" to "{expected_value}".',
+            status=status,
+            name=name,
+            location=location,
+            expected_value=expected_value,
+        )
+    )
+
+
+def migrate_downloader_selection(shared_state):
+    """Record JDownloader for installations from before the downloader choice.
+
+    Runs once: afterwards the selection is stored like any other.
+    """
+    if Config("Downloader", create=False).get("backend"):
+        return False
+    if not jd_configured(shared_state):
+        return False
+    Config("Downloader", create=False).save("backend", "jdownloader")
+    return True

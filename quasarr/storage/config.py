@@ -170,6 +170,13 @@ class Config(object):
             ("password", "secret", ""),
             ("device", "str", ""),
         ],
+        "Downloader": [
+            ("backend", "str", ""),
+            ("haul_url", "str", ""),
+            ("haul_token", "secret", ""),
+            ("haul_done_dir", "str", ""),
+            ("haul_import_root", "str", ""),
+        ],
         "Settings": [
             ("hostnames_url", "secret", ""),
             ("internal_address", "str", ""),

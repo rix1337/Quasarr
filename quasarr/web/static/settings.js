@@ -221,7 +221,10 @@ function showDevices(names, chosen) {
             const task = jdSaves.then(async () => {
                 if (current()) note('jd-save-status', '', 'Saving...');
                 const {ok, data} = await send('/api/jdownloader/save', {user: jdUser.value, pass: jdPass.value, device});
-                if (ok) $('jd-current-device').value = device;
+                if (ok) {
+                    $('jd-current-device').value = device;
+                    if ($('select-jdownloader')) $('select-jdownloader').disabled = false;
+                }
                 return {ok, message: failure(data, 'Could not save')};
             });
             jdSaves = task.catch(() => {});
@@ -284,9 +287,13 @@ async function verifyJDCredentials() {
         // The credentials are good: keep them, and the device when there is no choice to make.
         if (chosen) await save();
         else {
-            // the choice is the next step: say so, and put the keyboard on the devices
-            $('page-status').dataset.pending = 'device';
-            showPageStatus('warn', 'Choose a device');
+            // Put the next step alongside the device list while Haul stays active.
+            if (settingsConfig.selected_downloader !== 'jdownloader') {
+                note('jd-status', '', 'Choose a device');
+            } else {
+                $('page-status').dataset.pending = 'device';
+                showPageStatus('warn', 'Choose a device');
+            }
             const first = $('jd-devices').querySelector('input');
             if (first) first.focus();
         }
@@ -606,11 +613,41 @@ function setupNotifications() {
     }
 }
 
+async function saveDownloader(button, payload, status) {
+    const done = busyButton(button, 'Saving...');
+    try {
+        const {ok, data} = await send('/api/downloader/settings', payload);
+        if (!ok) {
+            note(status, 'error', failure(data, 'Could not save'));
+            return;
+        }
+        location.reload();
+    } catch {
+        note(status, 'error', 'Quasarr did not answer');
+    } finally {
+        done();
+    }
+}
+
 // --- start ----------------------------------------------------------------------------------
 function onClick(id, handler) {
     const element = $(id);
     if (element) element.addEventListener('click', handler);
 }
+onClick('select-jdownloader', () =>
+    saveDownloader($('select-jdownloader'), {backend: 'jdownloader'}, 'jd-status'));
+$('haul-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const button = event.submitter || $('save-haul') || $('select-haul');
+    if ($('haul-form').querySelector('button:disabled')) return;
+    saveDownloader(button, {
+        backend: 'haul',
+        activate: button.dataset.activate === 'true',
+        url: $('haul-url').value,
+        token: $('haul-token').value,
+        import_root: $('haul-import-root').value,
+    }, 'haul-status');
+});
 onClick('confirmRegenerateApiKey', () => confirmRegenerateApiKey());
 onClick('verifyJDCredentials', () => verifyJDCredentials());
 if (jdUser) {

@@ -9,12 +9,19 @@ def backend_for(shared_state, name) -> Downloader:
         from .jdownloader import JDownloaderBackend
 
         return JDownloaderBackend(shared_state)
+    if name == "haul":
+        from .config import haul_config
+        from .haul import HaulBackend
+
+        return HaulBackend(shared_state, haul_config(shared_state))
     raise ValueError("Unknown downloader")
 
 
 def _job_modules():
     """Downloaders whose jobs Quasarr records itself. JDownloader keeps its own."""
-    return {}
+    from . import haul
+
+    return {"haul": haul}
 
 
 def _job_owner(shared_state, package_id, include_removed=False):
@@ -35,9 +42,11 @@ def removal_pending(shared_state, package_id):
 
 
 def mixed_mode(shared_state):
-    from .config import selected_backend
+    from .config import haul_config, selected_backend
 
-    return selected_backend(shared_state) in _job_modules()
+    return selected_backend(shared_state) in _job_modules() or bool(
+        haul_config(shared_state)
+    )
 
 
 def active_backends(shared_state):
@@ -89,6 +98,7 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
     name = selected_backend(shared_state)
     if name is None:
         return Submission("unavailable", LogMessage("Choose a downloader first."))
+    # Haul rechecks the selected instance under the settings lock.
     result = backend_for(shared_state, name).submit(request)
     if result.status == "unavailable":
         mark_lost()
@@ -101,14 +111,17 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
 
 def any_ready(shared_state):
     """Whether at least one downloader that may hold jobs can be reached."""
-    from .lifecycle import jd_health
+    from .lifecycle import haul_health, jd_health
 
-    return jd_health(shared_state)["ready"]
+    return any(health(shared_state)["ready"] for health in (jd_health, haul_health))
 
 
 def submission_ready(shared_state):
     from .config import selected_backend
-    from .lifecycle import jd_health
+    from .lifecycle import haul_health, jd_health
 
-    health = {"jdownloader": jd_health}.get(selected_backend(shared_state))
+    health = {
+        "haul": haul_health,
+        "jdownloader": jd_health,
+    }.get(selected_backend(shared_state))
     return health is not None and health(shared_state)["ready"]

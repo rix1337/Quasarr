@@ -12,7 +12,11 @@ from dotenv import load_dotenv
 
 from quasarr.api import get_api, start_helper_listener
 from quasarr.constants import FALLBACK_USER_AGENT
-from quasarr.downloads.backends.lifecycle import jdownloader_connection
+from quasarr.downloads.backends.config import (
+    downloader_configured,
+    migrate_downloader_selection,
+)
+from quasarr.downloads.backends.lifecycle import haul_connection, jdownloader_connection
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers import auth, shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
@@ -45,6 +49,7 @@ from quasarr.search.sources.helpers import (
 from quasarr.storage.config import Config, get_clean_hostnames
 from quasarr.storage.custom_sources import get_custom_sources
 from quasarr.storage.setup import (
+    downloader_config,
     hostname_credentials_config,
     hostnames_config,
     initialize_crypter_settings,
@@ -56,7 +61,6 @@ from quasarr.storage.setup import (
     is_radarr_skipped,
     is_sonarr_configured,
     is_sonarr_skipped,
-    jdownloader_config,
     path_config,
     radarr_config,
     recover_api_key,
@@ -322,13 +326,9 @@ def run():
                     sonarr_config(shared_state, sorted(dual_category_sites))
                     initialize_sonarr_client(shared_state)
 
-        config = Config("JDownloader")
-        user = config.get("user")
-        password = config.get("password")
-        device = config.get("device")
-
-        if not user or not password or not device:
-            jdownloader_config(shared_state)
+        migrate_downloader_selection(shared_state)
+        if not downloader_configured(shared_state):
+            downloader_config(shared_state)
 
         initialize_notification_settings(shared_state)
         initialize_timeout_slow_mode_settings(shared_state)
@@ -418,6 +418,13 @@ def run():
             daemon=True,
         )
         jdownloader.start()
+
+        haul = multiprocessing.Process(
+            target=haul_connection,
+            args=(shared_state_dict, shared_state_lock),
+            daemon=True,
+        )
+        haul.start()
 
         updater = multiprocessing.Process(
             target=update_checker,

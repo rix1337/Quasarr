@@ -2,9 +2,9 @@
 
 # Quasarr
 
-Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader. It handles CAPTCHA-protected links, too. No NZBs, no torrents.
+Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader or [Haul](https://github.com/firsttris/haul). It handles CAPTCHA-protected links, too. No NZBs, no torrents.
 
-<a href="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg"><img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors." width="100%"></a>
+<a href="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg"><img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader or Haul, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors." width="100%"></a>
 
 Quasarr solves all CAPTCHAs automatically. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → CAPTCHA solving**. Contributors get a year of access from their latest contribution merged into main.
 

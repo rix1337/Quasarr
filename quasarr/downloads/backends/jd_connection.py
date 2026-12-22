@@ -5,6 +5,7 @@ import threading
 import time
 from contextlib import contextmanager
 
+from quasarr.downloads.backends.config import log_setting
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error, info, warn
@@ -371,16 +372,7 @@ def set_device_settings():
             success = device.config.set(namespace, storage, name, expected_value)
 
             location = f"{namespace}/{storage}" if storage != "null" else namespace
-            status = translate("Updated") if success else translate("Failed to update")
-            info(
-                translate(
-                    '{status} "{name}" in "{location}" to "{expected_value}".',
-                    status=status,
-                    name=name,
-                    location=location,
-                    expected_value=expected_value,
-                )
-            )
+            log_setting(name, location, expected_value, success)
 
     settings_to_add = [
         {

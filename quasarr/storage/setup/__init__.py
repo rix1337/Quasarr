@@ -18,6 +18,7 @@ from quasarr.storage.setup.crypters import (
     refresh_crypter_settings,
     save_crypter_settings,
 )
+from quasarr.storage.setup.downloader import downloader_config
 from quasarr.storage.setup.hostnames import (
     check_credentials,
     hostname_credentials_config,
@@ -25,7 +26,6 @@ from quasarr.storage.setup.hostnames import (
     import_hostnames_from_url,
 )
 from quasarr.storage.setup.jdownloader import (
-    jdownloader_config,
     save_jdownloader_settings,
     verify_jdownloader_credentials,
 )
@@ -84,7 +84,7 @@ __all__ = [
     "is_radarr_skipped",
     "is_sonarr_configured",
     "is_sonarr_skipped",
-    "jdownloader_config",
+    "downloader_config",
     "missing_arr_client_requirement",
     "path_config",
     "recover_api_key",

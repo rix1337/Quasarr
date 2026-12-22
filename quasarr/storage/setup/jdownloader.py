@@ -2,21 +2,14 @@
 # Quasarr
 # Project by https://github.com/rix1337
 
-from bottle import Bottle, request, response
+from bottle import request, response
 
-from quasarr.i18n import translate
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_fail,
 )
-from quasarr.providers.log import info
 from quasarr.storage.config import Config
-from quasarr.storage.setup.common import (
-    add_no_cache_headers,
-    render_reconnect_success,
-    setup_auth,
-)
-from quasarr.web.setup import device_page
+from quasarr.web.setup import render_reconnect_success
 
 
 def verify_jdownloader_credentials(shared_state):
@@ -57,11 +50,10 @@ def save_jdownloader_settings(shared_state, is_setup=False):
     if username and password and device:
         if shared_state.set_device(username, password, device):
             config = Config("JDownloader")
-            config.save("user", username)
-            config.save("password", password)
-            config.save("device", device)
+            config.save_many({"user": username, "password": password, "device": device})
 
             if is_setup:
+                Config("Downloader", create=False).save("backend", "jdownloader")
                 web_server.finish_setup_step()
                 return render_reconnect_success("Credentials set")
 
@@ -85,35 +77,3 @@ def save_jdownloader_settings(shared_state, is_setup=False):
 
     response.content_type = "application/json"
     return {"success": False, "message": "Missing required fields"}
-
-
-def jdownloader_config(shared_state):
-    app = Bottle()
-    add_no_cache_headers(app)
-    setup_auth(app)
-
-    @app.get("/")
-    def jd_form():
-        return device_page()
-
-    @app.post("/api/verify_jdownloader")
-    def verify_jdownloader():
-        return verify_jdownloader_credentials(shared_state)
-
-    @app.post("/api/store_jdownloader")
-    def store_jdownloader():
-        return save_jdownloader_settings(shared_state, is_setup=True)
-
-    info(
-        translate(
-            'My-JDownloader-Credentials not set. Starting web server for config at: "{external_address}".',
-            external_address=shared_state.values["external_address"],
-        )
-    )
-    info(
-        translate(
-            "If needed register here: 'https://my.jdownloader.org/login.html#register'"
-        )
-    )
-    info(translate("Please set your credentials now, to allow Quasarr to launch!"))
-    return web_server.serve_setup(app)

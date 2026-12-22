@@ -25,6 +25,7 @@ class PackageDeleteTests(unittest.TestCase):
 
     def _shared_state(self):
         shared_state = MagicMock()
+        shared_state.values = {}
         device = shared_state.get_device.return_value
         for section in (device.linkgrabber, device.downloads):
             section.query_packages.return_value = []

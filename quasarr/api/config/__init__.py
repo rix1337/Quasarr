@@ -45,6 +45,7 @@ from quasarr.storage.setup import (
     verify_jdownloader_credentials,
 )
 from quasarr.storage.setup.custom_sources import setup_custom_source_pages
+from quasarr.storage.setup.downloader import downloader_status, save_downloader_settings
 from quasarr.storage.setup.sites import setup_site_routes, sites_page
 from quasarr.web.help import render_help
 
@@ -105,6 +106,16 @@ def setup_config(app, shared_state):
 
         threading.Thread(target=delayed_exit, daemon=True).start()
         return {"success": True, "message": "Restarting..."}
+
+    @app.get("/api/downloader/status")
+    @require_api_key
+    def downloader_status_api():
+        return downloader_status(shared_state)
+
+    @app.post("/api/downloader/settings")
+    @require_api_key
+    def save_downloader_api():
+        return save_downloader_settings(shared_state)
 
     @app.post("/api/jdownloader/verify")
     @require_api_key

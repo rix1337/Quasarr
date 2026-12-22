@@ -6,6 +6,7 @@
 from bottle import redirect, response
 
 from quasarr.api.jdownloader import get_jdownloader_status
+from quasarr.downloads.backends.config import haul_config
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
     show_logout_link,
@@ -27,6 +28,7 @@ from quasarr.storage.categories import (
     get_search_category_whitelist_owner,
 )
 from quasarr.storage.config import Config
+from quasarr.storage.setup.downloader import downloader_status
 from quasarr.storage.setup.sites import site_issue_count, sites_overview
 from quasarr.web.categories import render_categories
 from quasarr.web.overview import render_overview
@@ -43,7 +45,8 @@ def settings_context():
     from quasarr.storage.setup.radarr import is_radarr_configured
     from quasarr.storage.setup.sonarr import is_sonarr_configured
 
-    jd_config = Config("JDownloader")
+    jd_config = Config("JDownloader", create=False)
+    haul = haul_config(shared_state)
     sites = sites_overview(shared_state)["sites"]
     radarr_config = Config("Radarr")
     sonarr_config = Config("Sonarr")
@@ -52,6 +55,9 @@ def settings_context():
     return {
         "api_key": Config("API").get("key"),
         "internal_address": shared_state.values["internal_address"],
+        "downloader_status": downloader_status(shared_state),
+        "haul_url": haul.get("url", ""),
+        "haul_import_root": haul.get("import_root", ""),
         "jd_status": get_jdownloader_status(shared_state),
         "jd_user": jd_config.get("user") or "",
         "jd_pass": jd_config.get("password") or "",
@@ -111,6 +117,9 @@ def settings_ui():
 
 
 def settings_section(slug):
+    if slug == "jdownloader":
+        # Saved links from before the page covered both downloaders.
+        redirect("/settings/downloader")
     if slug not in SLUGS:
         redirect("/settings")
     ctx = settings_context()

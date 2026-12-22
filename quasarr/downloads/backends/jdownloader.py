@@ -441,7 +441,7 @@ class JDownloaderBackend:
         from quasarr.downloads.backends import mixed_mode
 
         if mixed_mode(self.shared_state):
-            # JD reconnects on its own worker. Never stall another downloader on it.
+            # JD reconnects on its own worker. Never stall the other downloaders on it.
             return self.shared_state.values.get("device")
         # The legacy API waits for JDownloader, so its jobs never look gone.
         return self.shared_state.get_device()

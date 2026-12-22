@@ -40,7 +40,7 @@ class TemplateLogLabelTests(unittest.TestCase):
                 source = file.read_text(encoding="utf-8")
                 if "from quasarr.providers.log import" in source:
                     labels[module] = get_logger(module).logger_alt._options[-1]
-        self.assertIn("quasarr.downloads.backends.jdownloader", labels)
+        self.assertIn("quasarr.downloads.backends.haul", labels)
         for module, extra in labels.items():
             self.assertTrue(extra["context"], module)
             self.assertNotRegex(extra["context"], "[a-z]", module)

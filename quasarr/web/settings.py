@@ -11,6 +11,7 @@ from quasarr.constants import (
     TIMEOUT_SLOW_MODE_DEFINITIONS,
     TIMEOUT_SLOW_MODE_MULTIPLIER,
 )
+from quasarr.downloads.backends.config import BACKENDS
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.providers.notifications.helpers.notification_types import (
     get_notification_type_label,
@@ -22,7 +23,7 @@ from quasarr.web.layout import json_for_script
 # slug, icon, title: one overview row and one page each, in the order of the overview
 SECTIONS = (
     ("arr-connection", "api", "Add Quasarr to your apps"),
-    ("jdownloader", "jd", "JDownloader"),
+    ("downloader", "jd", "Downloader"),
     ("radarr", "arr", "Radarr"),
     ("sonarr", "arr", "Sonarr"),
     ("crypters", "crypter", "Link protection services"),
@@ -34,7 +35,7 @@ TITLES = {slug: title for slug, _, title in SECTIONS}
 # the overview groups its rows
 GROUPS = (
     ("Your apps", ("arr-connection",)),
-    ("Connections", ("jdownloader",)),
+    ("Connections", ("downloader",)),
     ("Title lookup", ("radarr", "sonarr")),
     ("Downloads", ("crypters", "timeouts")),
     # a single row needs no heading
@@ -46,8 +47,8 @@ LEGACY_ANCHORS = {
     "apiDetails": "arr-connection",
     "urlInput": "arr-connection",
     "apiKeyInput": "arr-connection",
-    "jdDetails": "jdownloader",
-    "jd-user": "jdownloader",
+    "jdDetails": "downloader",
+    "jd-user": "downloader",
     "arrDetails": "radarr",
     "radarrUrl": "radarr",
     "radarrApiKey": "radarr",
@@ -127,11 +128,26 @@ def settings_status(ctx):
         return ("none", "Not needed", None)
 
     jd = ctx["jd_status"]
-    if jd["connected"]:
-        jdownloader = ("ok", "Connected · {device}", {"device": jd["device_name"]})
+    downloader = ctx.get("downloader_status", {})
+    selected = downloader.get("selected")
+    if selected is None:
+        downloader_summary = ("warn", "Choose a downloader", None)
+    elif selected == "haul":
+        health = downloader["backends"]["haul"]
+        downloader_summary = (
+            ("ok", "Haul connected", None)
+            if health["ready"]
+            else ("error", "Haul · {reason}", {"reason": {"key": health["reason"]}})
+        )
+    elif jd["connected"]:
+        downloader_summary = (
+            "ok",
+            "Connected · {device}",
+            {"device": jd["device_name"]},
+        )
     else:
         # nothing set up yet is amber; an account that is there but does not connect is broken
-        jdownloader = (
+        downloader_summary = (
             ("error", "Not connected", None)
             if ctx.get("jd_user")
             else ("warn", "Not set up", None)
@@ -171,7 +187,7 @@ def settings_status(ctx):
 
     rows = {
         "arr-connection": (None, "Radarr, Sonarr, Lidarr", None),
-        "jdownloader": jdownloader,
+        "downloader": downloader_summary,
         "radarr": arr("Radarr", ctx["radarr_ok"]),
         "sonarr": arr("Sonarr", ctx["sonarr_ok"]),
         # preferences, not states: they get words and no light
@@ -210,8 +226,8 @@ def settings_status(ctx):
         slug: {"state": state, "key": key, "values": values, "page_key": key}
         for slug, (state, key, values) in rows.items()
     }
-    if jd["connected"]:
-        status["jdownloader"]["page_key"] = "Connected to {device}"
+    if jd["connected"] and selected == "jdownloader":
+        status["downloader"]["page_key"] = "Connected to {device}"
     return status
 
 
@@ -353,7 +369,7 @@ def render_settings(ctx):
         rows = []
         visible = (
             slugs + ("github",)
-            if slugs == ("jdownloader",) and "github" in status
+            if slugs == ("downloader",) and "github" in status
             else slugs
         )
         for slug in visible:
@@ -480,7 +496,59 @@ def _timeouts(ctx):
     )
 
 
-def _jdownloader(ctx):
+def _haul_settings(ctx, active):
+    actions = []
+    if active or ctx.get("haul_url"):
+        actions.append(_action("save-haul", "Save Haul connection", submit=True))
+    if not active:
+        actions.append(
+            _action(
+                "select-haul",
+                "Validate and use Haul",
+                submit=True,
+                attributes=' data-activate="true"',
+            )
+        )
+    return _form(
+        group(
+            [
+                _field("haul-url", "Haul base URL", ctx.get("haul_url", ""), "url"),
+                _field(
+                    "haul-token",
+                    "API token",
+                    "",
+                    "password",
+                    extra=' autocomplete="new-password"',
+                ),
+                _field(
+                    "haul-import-root",
+                    "Import folder mapping (optional)",
+                    ctx.get("haul_import_root", ""),
+                ),
+                *actions,
+            ],
+            "Haul",
+            note="haul-status",
+            foot="Leave the token blank to keep the saved token.",
+        ),
+        "haul-form",
+    )
+
+
+def _jdownloader(ctx, active):
+    select = (
+        [
+            _action(
+                "select-jdownloader",
+                "Use JDownloader",
+                attributes=""
+                if all(ctx[key] for key in ("jd_user", "jd_pass", "jd_device"))
+                else " disabled",
+            )
+        ]
+        if not active
+        else []
+    )
     account = _form(
         group(
             [
@@ -503,8 +571,9 @@ def _jdownloader(ctx):
                     _connect_label(ctx["jd_status"]["connected"]),
                     submit=True,
                 ),
+                *select,
             ],
-            "Account",
+            "JDownloader",
             note="jd-status",
             foot="JDownloader must be running and signed in to My JDownloader.",
         ),
@@ -514,7 +583,11 @@ def _jdownloader(ctx):
         ['<div id="jd-devices" role="radiogroup" aria-label="Select Instance"></div>'],
         "Device",
         note="jd-save-status",
-        foot="Quasarr sends downloads to this device.",
+        foot=(
+            "Quasarr sends downloads to this device."
+            if active
+            else "Downloads use this device when JDownloader is selected."
+        ),
         attributes=' id="jd-device-section" hidden',
     )
     return (
@@ -522,6 +595,26 @@ def _jdownloader(ctx):
         + account
         + device
     )
+
+
+def _downloader(ctx):
+    selected = ctx.get("downloader_status", {}).get("selected")
+    haul = _haul_settings(ctx, selected == "haul")
+    jd = _jdownloader(ctx, selected == "jdownloader")
+    if selected is None:
+        return jd + haul
+
+    selection = group(
+        [
+            message(
+                "New downloads use {name}",
+                {"name": BACKENDS[selected]},
+                tag="div",
+                css="row",
+            )
+        ]
+    )
+    return selection + (haul + jd if selected == "haul" else jd + haul)
 
 
 def _locked(names, name):
@@ -784,6 +877,7 @@ def _notifications(ctx):
 def _script_config(ctx):
     return {
         "jd_connected": bool(ctx["jd_status"]["connected"]),
+        "selected_downloader": ctx.get("downloader_status", {}).get("selected"),
         "required_by": {name: _dependents(ctx, name) for name in ("Radarr", "Sonarr")},
         "notification_cases": [
             notification_type.value
@@ -801,7 +895,7 @@ def render_settings_page(slug, ctx):
     title = TITLES[slug]
     body = {
         "arr-connection": _arr_connection,
-        "jdownloader": _jdownloader,
+        "downloader": _downloader,
         "radarr": lambda c: _arr(c, "Radarr"),
         "sonarr": lambda c: _arr(c, "Sonarr"),
         "crypters": _crypters,

@@ -90,6 +90,7 @@ _context_replace = {
     "downloads": "📥",  # /quasarr/downloads/*
     "linkcrypters": "🔐",  # /quasarr/linkcrypters/*
     "crypters": "🛡️",  # /quasarr/storage/setup/crypters.py
+    "haul": "🚚",  # /quasarr/downloads/backends/haul.py
     "hide": "👻",  # /quasarr/linkcrypters/hide.py
     "packages": "📦",  # /quasarr/api/packages/*
     "providers": "🔌",  # /quasarr/providers/*
@@ -228,6 +229,8 @@ class _Logger:
 _legacy_log_contexts = {
     "quasarr.api.companion": "quasarr.api.sponsors_helper",
     "quasarr.downloads.backends": "quasarr.downloads",
+    "quasarr.downloads.backends.config": "quasarr.providers.shared_state",
+    "quasarr.downloads.backends.haul": "quasarr.downloads.haul",
     "quasarr.downloads.backends.jd_connection": "quasarr.providers.shared_state",
     "quasarr.downloads.backends.jdownloader": "quasarr.downloads.packages",
     "quasarr.downloads.backends.lifecycle": "quasarr",
