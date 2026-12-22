@@ -26,20 +26,36 @@ from quasarr.providers.auth import (
 from quasarr.web.actions import confirm_action
 
 
-def get_api(shared_state_dict, shared_state_lock):
-    shared_state.set_state(shared_state_dict, shared_state_lock)
-
-    app = create_app()
+def start_helper_listener():
+    """Make the browser startup check available during first-run setup."""
+    ready = threading.Event()
     socket_path = os.environ.get("QUASARR_HELPER_SOCKET")
     if socket_path:
         from quasarr_local_ipc import serve
 
+        dispatch_helper = create_helper_dispatch()
+
+        def dispatch(message):
+            if not ready.is_set() and (
+                message.get("method") != "get"
+                or message.get("path") != "/sponsors_helper/api/ping/"
+            ):
+                return 503, {"error": "Quasarr is starting"}
+            return dispatch_helper(message)
+
         threading.Thread(
             target=serve,
-            args=(socket_path, create_helper_dispatch()),
+            args=(socket_path, dispatch),
             name="quasarr-helper",
             daemon=True,
         ).start()
+    return ready
+
+
+def get_api(shared_state_dict, shared_state_lock, helper_ready):
+    shared_state.set_state(shared_state_dict, shared_state_lock)
+    app = create_app()
+    helper_ready.set()
     web_server.serve_app(app)
 
 
