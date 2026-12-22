@@ -2,7 +2,9 @@
 
 import unittest
 
-from quasarr.providers.log import _contexts_to_str
+from wcwidth import wcswidth
+
+from quasarr.providers.log import _context_replace, _contexts_to_str
 
 
 def label(module):
@@ -25,6 +27,12 @@ class TemplateLogLabelTests(unittest.TestCase):
         self.assertEqual(("🔍🧲", "XY"), label("quasarr.search.sources.xy"))
         self.assertEqual(("🌌", ""), label("quasarr"))
         self.assertEqual(("🔌🧰", ""), label("quasarr.providers.utils"))
+
+    def test_every_icon_is_two_columns_wide_so_messages_line_up(self):
+        for context, icon in _context_replace.items():
+            if icon:
+                with self.subTest(context=context):
+                    self.assertEqual(2, wcswidth(icon))
 
 
 if __name__ == "__main__":

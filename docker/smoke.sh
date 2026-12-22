@@ -31,7 +31,7 @@ assert isinstance(reply.json()[\"sessions\"], list)
         ! curl -sS --max-time 1 http://127.0.0.1:8191/health
     ' >/dev/null 2>&1; then
         logs=$(docker logs "$container" 2>&1)
-        printf '%s\n' "$logs" | grep -Eq ' INFO 🖥 {6}Browser Running: Chromium [0-9]+$'
+        printf '%s\n' "$logs" | grep -Eq ' INFO 🖥️ {5}Browser Running: Chromium [0-9]+$'
         if printf '%s\n' "$logs" | grep -Eq 'Browser ready:|browser\.sock|===== Quasarr .* Log ====='; then
             echo "Found obsolete browser startup output" >&2
             exit 1
