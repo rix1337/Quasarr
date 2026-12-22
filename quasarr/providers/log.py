@@ -111,7 +111,7 @@ _context_replace = {
     "setup": "🛠️",  # /quasarr/storage/setup/*
     "sqlite_database": "🗃️",  # /quasarr/storage/sqlite_database.py
     "sources": "🧲",  # /quasarr/*/sources/*
-    "browser": "🖥",
+    "browser": "🖥️",  # Bundled browser runtime, relayed by docker/supervisor.py
     "utils": "🧰",  # /quasarr/providers/utils.py
 }
 
