@@ -15,12 +15,12 @@ from unittest.mock import patch
 
 import cli_tester
 from quasarr import i18n
+from quasarr.i18n import LANGUAGES
 from quasarr.providers import log, shared_state
 from quasarr.providers.hostname_issues import mark_hostname_issue
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "quasarr"
-LANGUAGES = ("de", "fr", "es")
 OUTPUT = {
     "print",
     "input",
@@ -169,6 +169,18 @@ class LanguageTests(unittest.TestCase):
             ("Europe/Paris", "fr"),
             ("America/Montreal", "fr"),
             ("Europe/Madrid", "es"),
+            ("Asia/Shanghai", "zh"),
+            ("Asia/Taipei", "zh"),
+            ("PRC", "zh"),
+            ("Europe/Moscow", "ru"),
+            ("Asia/Vladivostok", "ru"),
+            ("Europe/Rome", "it"),
+            ("Europe/Vatican", "it"),
+            ("Europe/Lisbon", "pt"),
+            ("America/Sao_Paulo", "pt"),
+            ("Brazil/East", "pt"),
+            (":/usr/share/zoneinfo/Europe/Kyiv", "uk"),
+            ("Europe/Kiev", "uk"),
             ("America/Mexico_City", "es"),
         ):
             with self.subTest(zone=zone):
@@ -179,6 +191,24 @@ class LanguageTests(unittest.TestCase):
                     self.assertEqual(
                         code, i18n.resolve_language(f" {code.upper()} ", zone)
                     )
+
+    def test_new_timezones_load_the_shipped_catalog_and_allow_an_override(self):
+        for zone, code, menu in (
+            ("Asia/Shanghai", "zh", "主菜单"),
+            ("Europe/Moscow", "ru", "Главное меню"),
+            ("America/Sao_Paulo", "pt", "Menu principal"),
+            ("Europe/Rome", "it", "Menu principale"),
+            ("Europe/Kyiv", "uk", "Головне меню"),
+        ):
+            with self.subTest(zone=zone):
+                self.language("auto", zone)
+                self.assertEqual(i18n.translate("Main Menu"), menu)
+                self.language(code, "UTC")
+                self.assertEqual(i18n.translate("Main Menu"), menu)
+                self.language("en", zone)
+                self.assertEqual(i18n.translate("Main Menu"), "Main Menu")
+        self.assertEqual("pt", i18n.resolve_language("pt-BR", "Europe/Rome"))
+        self.assertEqual("zh", i18n.resolve_language("zh_CN", None))
 
     def test_unset_language_uses_timezone_in_cli(self):
         self.language("en", "America/Lima")

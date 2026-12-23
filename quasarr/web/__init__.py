@@ -1,9 +1,11 @@
 """Local browser assets shared by setup and the running application."""
 
-HEAD = """
+from quasarr.i18n import LANGUAGES
+
+HEAD = f"""
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/groups.css">
-<script src="/static/i18n.js"></script>
+<script src="/static/i18n.js" data-languages="en {" ".join(LANGUAGES)}"></script>
 <script src="/static/groups.js"></script>
 <script defer src="/static/app.js"></script>
 """
@@ -21,6 +23,11 @@ def _app_bar(navigation=""):
       <option value="de" lang="de">Deutsch</option>
       <option value="fr" lang="fr">Français</option>
       <option value="es" lang="es">Español</option>
+      <option value="it" lang="it">Italiano</option>
+      <option value="pt" lang="pt-BR">Português</option>
+      <option value="ru" lang="ru">Русский</option>
+      <option value="uk" lang="uk">Українська</option>
+      <option value="zh" lang="zh-Hans">简体中文</option>
     </select>
   </div>
 </header>

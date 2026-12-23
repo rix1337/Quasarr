@@ -38,7 +38,33 @@ _ZONES = {
         America/Tegucigalpa America/Tijuana Pacific/Easter Pacific/Galapagos
         Chile/Continental Chile/EasterIsland Cuba Mexico/BajaNorte Mexico/BajaSur Mexico/General
     """,
+    "zh": """
+        Asia/Shanghai Asia/Urumqi Asia/Chongqing Asia/Chungking Asia/Harbin
+        Asia/Kashgar Asia/Hong_Kong Asia/Macau Asia/Macao Asia/Taipei Hongkong PRC ROC
+    """,
+    "ru": """
+        Europe/Kaliningrad Europe/Moscow Europe/Kirov Europe/Volgograd Europe/Astrakhan
+        Europe/Saratov Europe/Ulyanovsk Europe/Samara W-SU
+        Asia/Yekaterinburg Asia/Omsk Asia/Novosibirsk Asia/Barnaul Asia/Tomsk
+        Asia/Novokuznetsk Asia/Krasnoyarsk Asia/Irkutsk Asia/Chita Asia/Yakutsk
+        Asia/Khandyga Asia/Vladivostok Asia/Ust-Nera Asia/Magadan Asia/Sakhalin
+        Asia/Srednekolymsk Asia/Kamchatka Asia/Anadyr
+    """,
+    "pt": """
+        Europe/Lisbon Portugal Atlantic/Madeira Atlantic/Azores Atlantic/Cape_Verde
+        Africa/Luanda Africa/Bissau Africa/Maputo Africa/Sao_Tome Asia/Dili
+        America/Noronha America/Belem America/Fortaleza America/Recife America/Araguaina
+        America/Maceio America/Bahia America/Sao_Paulo America/Campo_Grande America/Cuiaba
+        America/Santarem America/Porto_Velho America/Boa_Vista America/Manaus
+        America/Eirunepe America/Rio_Branco America/Porto_Acre
+        Brazil/Acre Brazil/DeNoronha Brazil/East Brazil/West
+    """,
+    "it": "Europe/Rome Europe/San_Marino Europe/Vatican",
+    "uk": """
+        Europe/Kyiv Europe/Kiev Europe/Uzhgorod Europe/Zaporozhye Europe/Simferopol
+    """,
 }
+LANGUAGES = tuple(_ZONES)
 _ZONE_LANGUAGE = {
     zone.casefold(): code for code, zones in _ZONES.items() for zone in zones.split()
 }
@@ -47,6 +73,7 @@ _ZONE_LANGUAGE = {
 def resolve_language(override: str | None, tz: str | None) -> str:
     code = (override or "").strip().lower()
     if code and code != "auto":
+        code = code.replace("_", "-").split("-")[0]
         return code if code in _ZONES else "en"
     zone = (tz or "").strip().removeprefix(":").casefold()
     # TZ may also point at a zoneinfo file, including the posix and right trees.

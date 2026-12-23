@@ -1,5 +1,5 @@
 const quasarrUserscriptText = (() => {
-  const supported = ["en", "de", "es", "fr"];
+  const supported = ["en", ...Object.keys(quasarrUserscriptMessages)];
   const key = "quasarr.userscript.language";
   const request = new URLSearchParams(location.search);
   const preferred = request.get("quasarr_lang");

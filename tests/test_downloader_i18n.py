@@ -9,7 +9,7 @@ from string import Formatter
 from unittest.mock import patch
 
 from quasarr.downloads.packages.presentation import history_slot, queue_slot
-from quasarr.i18n import LogMessage
+from quasarr.i18n import LANGUAGES, LogMessage
 from quasarr.web.packages import render_packages
 
 PACKAGE = Path(__file__).resolve().parents[1] / "quasarr"
@@ -72,7 +72,7 @@ class DownloaderCatalogTests(unittest.TestCase):
         self.assertIn("Could not check the Haul connection", texts)
         for text in texts:
             self.assertFalse([f for _, f, *_ in Formatter().parse(text) if f], text)
-        for language in ("de", "es", "fr"):
+        for language in LANGUAGES:
             path = PACKAGE / "web" / "static" / "i18n" / f"{language}.json"
             catalog = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual({t for t in texts if not catalog.get(t)}, set(), language)
@@ -125,7 +125,7 @@ class DownloaderCatalogTests(unittest.TestCase):
             ):
                 texts |= constants(node.args[0])
         self.assertIn("No valid links found.", texts)
-        for language in ("de", "es", "fr"):
+        for language in LANGUAGES:
             path = PACKAGE / "web" / "static" / "i18n" / f"{language}.json"
             catalog = json.loads(path.read_text(encoding="utf-8"))
             missing = {t for t in texts if t.lstrip("✓ ") not in catalog}
@@ -143,7 +143,7 @@ class DownloaderCatalogTests(unittest.TestCase):
         page = (PACKAGE / "web" / "actions.py").read_text(encoding="utf-8")
         for text in texts:
             self.assertIn(f'"{text.replace("&", "&amp;")}"', page)
-        for language in ("de", "es", "fr"):
+        for language in LANGUAGES:
             path = PACKAGE / "web" / "static" / "i18n" / f"{language}.json"
             catalog = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual({t for t in texts if not catalog.get(t)}, set(), language)

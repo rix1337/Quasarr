@@ -2,11 +2,13 @@ import json
 import re
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Event
 from wsgiref.util import setup_testing_defaults
 
 from bottle import Bottle, request
 
+from quasarr.i18n import LANGUAGES
 from quasarr.providers.web_server import Server, finish_setup_step
 
 
@@ -103,7 +105,7 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(status, "200", path)
             self.assertTrue(body, path)
         keys = []
-        for lang in ["de", "fr", "es"]:
+        for lang in LANGUAGES:
             status, data = self.call(f"/static/i18n/{lang}.json")
             self.assertEqual(status, "200")
             catalog = json.loads(data)
@@ -115,5 +117,19 @@ class WebServerTests(unittest.TestCase):
                     (lang, key),
                 )
             keys.append(set(catalog))
-        self.assertEqual(keys[0], keys[1])
-        self.assertEqual(keys[0], keys[2])
+        for lang, messages in zip(LANGUAGES, keys, strict=True):
+            self.assertEqual(keys[0], messages, lang)
+
+    def test_userscript_messages_cover_all_languages_and_preserve_arguments(self):
+        path = Path(__file__).parents[1] / "quasarr/web/userscripts/ui.json"
+        messages = json.loads(path.read_text(encoding="utf-8"))
+        self.assertCountEqual(messages, LANGUAGES)
+        for language, catalog in messages.items():
+            self.assertEqual(catalog.keys(), messages["de"].keys())
+            for key, value in catalog.items():
+                self.assertTrue(value.strip(), (language, key))
+                self.assertCountEqual(
+                    re.findall(r"{\w+}", key),
+                    re.findall(r"{\w+}", value),
+                    (language, key),
+                )

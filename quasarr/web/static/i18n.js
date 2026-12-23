@@ -106,7 +106,7 @@
 
     // Start the request in the document head, alongside the page assets.
     const key = 'quasarr.ui.language';
-    const supported = ['en', 'de', 'fr', 'es'];
+    const supported = document.currentScript.dataset.languages.split(' ');
     let preferred;
     try { preferred = localStorage.getItem(key); } catch {}
     const browser = navigator.languages.map(value => value.split('-')[0]).find(code => supported.includes(code));

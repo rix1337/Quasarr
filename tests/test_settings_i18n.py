@@ -155,8 +155,12 @@ class SettingsCatalogTests(unittest.TestCase):
                     (language, key),
                 )
 
-    def test_the_languages_are_the_three_the_page_offers(self):
-        self.assertEqual(("de", "fr", "es"), LANGUAGES)
+    def test_the_page_offers_every_shipped_language(self):
+        from quasarr.web import header
+
+        self.assertCountEqual(
+            ("en", *LANGUAGES), re.findall(r'<option value="([a-z]+)"', header())
+        )
 
 
 if __name__ == "__main__":

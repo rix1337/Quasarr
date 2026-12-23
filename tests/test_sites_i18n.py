@@ -6,10 +6,11 @@ import re
 import unittest
 from pathlib import Path
 
+from quasarr.i18n import LANGUAGES
+
 ROOT = Path(__file__).resolve().parent.parent / "quasarr"
 STATIC = ROOT / "web" / "static"
 SITES_JS = ("sites", "sites-common", "site-page", "site-requirements")
-LANGUAGES = ("de", "fr", "es")
 
 # Literals that are code, not texts: HTTP verbs, keys, events, requirement names the
 # server sends, states, ARIA values and HTML tags. Everything else must be in the catalogs.

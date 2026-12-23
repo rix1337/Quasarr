@@ -22,6 +22,7 @@ from playwright.sync_api import expect, sync_playwright
 from test_custom_source import make_definition
 
 import quasarr.providers.sessions.dl as dl_session
+from quasarr.i18n import LANGUAGES
 from quasarr.providers import auth, shared_state, web_server
 from quasarr.search.sources.helpers import custom_source, custom_suggest
 from quasarr.search.sources.templates import get_template_keys, shipped_definition
@@ -1097,7 +1098,7 @@ class SitesLiveTests(unittest.TestCase):
         self.page.set_viewport_size({"width": 1440, "height": 900})
         self.start()
         self.open("/sites/dl")
-        for language in ("de", "fr", "es"):
+        for language in LANGUAGES:
             self.page.select_option("#ui-language", language)
             for title in self.page.locator(".part-head strong").all():
                 lines = title.evaluate("node => node.getClientRects().length")
@@ -1173,7 +1174,7 @@ class SitesLiveTests(unittest.TestCase):
         mark_hostname_issue("at", "feed", "synthetic failure")
         self.start()
         self.open("/sites")
-        for language in ("de", "es", "fr"):
+        for language in LANGUAGES:
             catalog = json.loads(
                 (
                     Path(__file__).resolve().parent.parent
@@ -2189,7 +2190,7 @@ class SitesLiveTests(unittest.TestCase):
         self.start()
         self.open("/sites")
         self.page.locator("#add-button").click()
-        for language in ("de", "fr", "es", "en"):
+        for language in (*LANGUAGES, "en"):
             # at 360 the picker sits behind the menu button: change it as the page does
             self.page.evaluate(
                 """language => {
@@ -2325,7 +2326,7 @@ class SitesLiveTests(unittest.TestCase):
         self.start()
         self.open("/sites")
         self.open_sheet("address")
-        for language in ("de", "fr", "es", "en"):
+        for language in (*LANGUAGES, "en"):
             self.page.evaluate(
                 """language => {
                     const picker = document.getElementById('ui-language');

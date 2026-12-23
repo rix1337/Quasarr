@@ -22,6 +22,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from quasarr.api import create_app
 from quasarr.constants import LINK_PROTECTION_NAMES
+from quasarr.i18n import LANGUAGES
 from quasarr.providers import auth, shared_state, web_server
 from quasarr.search.sources.templates import get_template_keys
 from quasarr.storage.config import Config
@@ -252,6 +253,26 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator("#tile-sites").click()
         expect(self.page).to_have_url(f"{self.base}/sites")
 
+    def test_browser_locales_choose_the_right_catalog_until_the_user_overrides_it(self):
+        for locale, language, title in (
+            ("zh-CN", "zh", "设置"),
+            ("ru-RU", "ru", "Настройки"),
+            ("pt-BR", "pt", "Configurações"),
+            ("it-IT", "it", "Impostazioni"),
+            ("uk-UA", "uk", "Налаштування"),
+        ):
+            with self.subTest(locale=locale):
+                page = self.page.context.browser.new_page(locale=locale)
+                try:
+                    page.goto(self.base + "/settings")
+                    expect(page.locator("html")).to_have_attribute("lang", language)
+                    expect(page.locator(".dash-title")).to_have_text(title)
+                    page.select_option("#ui-language", "en")
+                    page.reload()
+                    expect(page.locator(".dash-title")).to_have_text("Settings")
+                finally:
+                    page.close()
+
     def test_help_diagram_fits_phones_in_every_language(self):
         self.open("/help")
         diagram = self.page.locator(".help-diagram")
@@ -259,7 +280,7 @@ class SettingsLiveTests(unittest.TestCase):
         expect(diagram.locator(".help-flow")).to_be_hidden()
         self.page.set_viewport_size({"width": 320, "height": 740})
         self.page.locator(".menu-toggle").click()
-        for language in ("en", "de", "fr", "es"):
+        for language in ("en", *LANGUAGES):
             self.page.select_option("#ui-language", language)
             expect(self.page.locator("html")).to_have_attribute("lang", language)
             expect(diagram.locator("img")).to_be_hidden()
@@ -273,7 +294,7 @@ class SettingsLiveTests(unittest.TestCase):
             ("/", "#tile-downloader", "Overview", "/"),
             ("/settings/radarr", ".pager-next", "Settings", "/settings"),
         ):
-            for language in ("en", "de", "fr", "es"):
+            for language in ("en", *LANGUAGES):
                 self.open(start)
                 self.page.select_option("#ui-language", language)
                 self.page.locator(tile).click()
@@ -1177,7 +1198,7 @@ class SettingsLiveTests(unittest.TestCase):
             .filter(el => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 1)
             .map(el => el.textContent.trim().slice(0, 30)).concat(
               [...document.querySelectorAll('.row-label')].filter(el => getComputedStyle(el).overflowWrap !== 'normal').map(el => 'wrap:' + el.textContent.trim().slice(0, 20)))"""
-        for code in ("de", "fr", "es"):
+        for code in LANGUAGES:
             self.open("/settings")
             self.page.evaluate(
                 "code => localStorage.setItem('quasarr.ui.language', code)", code
