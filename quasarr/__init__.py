@@ -122,6 +122,10 @@ def run():
             )
         )
 
+        # The browser runtime gives up when Quasarr stays silent, so answer it before any
+        # step that can take long or wait for the user, such as first-run setup.
+        helper_ready = start_helper_listener()
+
         port = int(os.environ.get("PORT", "8080"))
         internal_address_env = os.environ.get("INTERNAL_ADDRESS")
         external_address_env = os.environ.get("EXTERNAL_ADDRESS")
@@ -199,7 +203,6 @@ def run():
         # Set fallback user agent immediately so it's available while background check runs
         shared_state.update("user_agent", FALLBACK_USER_AGENT)
         shared_state.update("helper_active", False)
-        helper_ready = start_helper_listener()
 
         cleared_hostname_issues = clear_all_hostname_issues()
         if cleared_hostname_issues:
