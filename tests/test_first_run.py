@@ -5,8 +5,10 @@ import configparser
 import io
 import json
 import os
+import sys
 import tempfile
 import threading
+import types
 import unittest
 from contextlib import chdir, redirect_stdout
 from pathlib import Path
@@ -154,6 +156,35 @@ class FirstRunTests(unittest.TestCase):
                     (auth._AUTH_USER, auth._AUTH_PASS),
                 )
             self.assertEqual(password, password_file.read_text().strip())
+
+    def test_browser_runtime_gets_an_answer_before_setup_can_block(self):
+        answered = threading.Event()
+        answers = []
+
+        def serve(_socket_path, dispatch):
+            for path in ("ping", "runtime"):
+                answers.append(
+                    dispatch({"method": "get", "path": f"/sponsors_helper/api/{path}/"})
+                )
+            answered.set()
+
+        def first_slow_step(_dbfile):
+            self.assertTrue(answered.wait(5))
+            raise OnboardingReached
+
+        ipc = types.ModuleType("quasarr_local_ipc")
+        ipc.serve = serve
+        with (
+            patch.dict(sys.modules, {"quasarr_local_ipc": ipc}),
+            patch.dict(os.environ, {"QUASARR_HELPER_SOCKET": "helper.sock"}),
+            patch.object(quasarr.DataBase, "maintain", side_effect=first_slow_step),
+            redirect_stdout(io.StringIO()),
+            self.assertRaises(OnboardingReached),
+        ):
+            quasarr.run()
+        self.assertEqual(
+            [(200, "pong"), (503, {"error": "Quasarr is starting"})], answers
+        )
 
     def test_legacy_solver_url_is_ignored_and_pruned_without_losing_state(self):
         self.start()
