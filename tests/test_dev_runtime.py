@@ -33,6 +33,7 @@ class TunnelTests(unittest.TestCase):
         self.near = [os.fdopen(near_read, "rb"), os.fdopen(near_write, "wb")]
         self.far = [os.fdopen(far_read, "rb"), os.fdopen(far_write, "wb")]
         self.threads = []
+        self.tunnels = []
         self.addCleanup(self.stop)
         # Each side offers the socket that really lives on the other one.
         self.start(self.near, "near-browser", "near-helper")
@@ -46,6 +47,7 @@ class TunnelTests(unittest.TestCase):
         thread = threading.Thread(target=tunnel.run, daemon=True)
         thread.start()
         self.threads.append(thread)
+        self.tunnels.append(tunnel)
 
     def stop(self):
         for streams in (self.near, self.far):
@@ -117,6 +119,55 @@ class TunnelTests(unittest.TestCase):
 
     def test_a_missing_service_closes_the_connection(self):
         self.assertEqual(b"", self.ask("near-browser", b"x"))
+
+    def test_a_request_after_shutdown_closes_the_connection(self):
+        self.near[1].close()
+        tunnel = self.runtime.Tunnel(*self.near, self.path("a"), self.path("b"))
+        caller, connection = socket.socketpair(socket.AF_UNIX)
+        with caller:
+            caller.settimeout(5)
+            caller.sendall(message(b"x"))
+            tunnel.forward(connection)
+            self.assertEqual(b"", caller.recv(1))
+        self.assertEqual({}, tunnel.waiting)
+
+    def test_the_other_side_ending_closes_pending_and_later_requests(self):
+        reached, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def answer(body):
+            reached.set()
+            release.wait(10)
+            return body
+
+        self.serve("far-browser", answer)
+        replies = []
+        pending = threading.Thread(
+            target=lambda: replies.append(self.ask("near-browser", b"x")), daemon=True
+        )
+        pending.start()
+        self.assertTrue(reached.wait(5))
+        self.far[1].close()
+        pending.join(3)
+        self.assertEqual([b""], replies)
+
+        # A request accepted just before the end must not start waiting after it.
+        near = self.tunnels[0]
+        caller, connection = socket.socketpair(socket.AF_UNIX)
+        with caller:
+            caller.settimeout(5)
+            caller.sendall(message(b"y"))
+            near.forward(connection)
+            self.assertEqual(b"", caller.recv(1))
+        self.assertEqual({}, near.waiting)
+
+    def test_a_reply_after_shutdown_is_dropped(self):
+        self.serve("late-helper", lambda body: self.near[1].close() or body)
+        tunnel = self.runtime.Tunnel(
+            *self.near, self.path("a"), self.path("late-helper")
+        )
+        tunnel.answer(1, message(b"x"))
+        self.assertTrue(self.near[1].closed)
 
 
 if __name__ == "__main__":

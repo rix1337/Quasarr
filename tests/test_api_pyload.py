@@ -213,6 +213,49 @@ class PyloadApiTests(unittest.TestCase):
             _, _, body = self.native("GET", "/health")
             self.assertEqual({"ok": ready}, body["checks"]["pyload"])
 
+    def test_retry_survives_a_removal_that_pyload_finishes_later(self):
+        for finished_by in ("retry", "poll", "delete"):
+            with self.subTest(finished_by):
+                _, _, body = self.grab()
+                package_id = body["download"]["id"]
+                path = f"/downloads/{package_id}"
+                self.item()
+                self.server.finish(FAILED)
+                failed, _ = self.item()
+                self.assertTrue(failed["retryable"])
+                self.server.outcomes = {"deletePackages": 429}
+                for _ in range(2):
+                    status, _, body = self.native("POST", path + "/retry")
+                    self.assertEqual(
+                        (503, "removal_failed"), (status, body["error"]["code"])
+                    )
+                self.assertEqual("queued", self.item()[0]["state"])
+                self.assertEqual(503, self.grab()[0])
+                if finished_by == "delete":
+                    # Deleting it meanwhile wins over keeping it for a retry.
+                    self.assertEqual(503, self.native("DELETE", path)[0])
+                    self.server.outcomes = {}
+                    self.assertEqual(0, self.native("GET", "/downloads")[2]["total"])
+                    self.assertEqual([], self.server.packages)
+                    continue
+                self.server.outcomes = {}
+                if finished_by == "poll":
+                    item, _ = self.item()
+                    self.assertEqual([], self.server.packages)
+                    self.assertEqual(
+                        ("failed", True, failed["release_id"]),
+                        (item["state"], item["retryable"], item["release_id"]),
+                    )
+                    self.assertEqual(
+                        failed["error"]["message"], item["error"]["message"]
+                    )
+                self.assertEqual(202, self.native("POST", path + "/retry")[0])
+                self.assertEqual("queued", self.item()[0]["state"])
+                self.assertEqual(1, len({p["pid"] for p in self.server.packages}))
+                self.assertIsNone(DataBase("failed").retrieve(package_id))
+                self.assertEqual(204, self.native("DELETE", path)[0])
+                self.assertEqual(0, self.native("GET", "/downloads")[2]["total"])
+
     def test_sab_api_keeps_the_job_after_switching_downloaders(self):
         package_id = "Quasarr_tv_" + "a" * 32
         self.assertTrue(

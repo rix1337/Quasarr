@@ -72,6 +72,10 @@ _DOWNLOAD_STATES = {
 }
 
 
+class _MalformedDownloads(Exception):
+    """Haul listed downloads of a job in a form Quasarr cannot read."""
+
+
 def has_jobs(shared_state):
     return bool(haul_store.jobs(shared_state))
 
@@ -82,12 +86,7 @@ def _unknown():
 
 def _existing(job):
     if job["state"].startswith("removing_"):
-        return Submission(
-            "rejected",
-            LogMessage(
-                "The previous download is still being removed. Try again later."
-            ),
-        )
+        return Submission.removal_pending()
     return Submission("accepted") if job["state"] == "attached" else _unknown()
 
 
@@ -278,7 +277,7 @@ class HaulBackend:
         for nonce in _extraction_asked.keys() - {job["nonce"] for job in jobs}:
             _extraction_asked.pop(nonce, None)
         if not jobs:
-            return Snapshot(rows.queue, rows.history)
+            return Snapshot(rows.queue, rows.history, not self._known_offline())
         # Running jobs stay readable whatever the options for new ones are.
         available = self.http.validate(self.config, require_extraction=False)["ready"]
         packages = []
@@ -288,6 +287,7 @@ class HaulBackend:
             except HaulReadError:
                 available = False
         files = JobFiles(self.http, self.instance[1])
+        complete = available
         for job in jobs:
             if job["state"].startswith("removing_"):
                 if not (advance and available and self._resume_removal(job)):
@@ -299,10 +299,24 @@ class HaulBackend:
                 _restart_waits(job)
                 rows.unavailable(job)
             else:
-                self._snapshot_job(job, packages, advance, rows, files)
+                try:
+                    self._snapshot_job(job, packages, advance, rows, files)
+                except _MalformedDownloads:
+                    _restart_waits(job)
+                    rows.unavailable(job)
+                    complete = False
         if available:
             rows.remember()
-        return Snapshot(rows.queue, rows.history, available, records=rows.records)
+        return Snapshot(rows.queue, rows.history, complete, records=rows.records)
+
+    def _known_offline(self):
+        """Whether the last health check failed. Without jobs nothing else is read."""
+        health = self.shared_state.values.get("haul_health")
+        return (
+            isinstance(health, dict)
+            and bool(health.get("configured"))
+            and health.get("reachable") is False
+        )
 
     def _snapshot_job(self, job, packages, advance, rows, files):
         try:
@@ -326,6 +340,9 @@ class HaulBackend:
                 if not advance or not self._change(job, "attached", package["id"]):
                     rows.wait(job, LogMessage("Awaiting Haul confirmation"))
                     return
+            valid = _link_is_valid if package["collector"] else _download_is_valid
+            if not all(valid(row, package["id"]) for row in package["downloads"]):
+                raise _MalformedDownloads()
             if package["collector"]:
                 self._collect(job, package, advance, rows)
                 return
@@ -395,9 +412,7 @@ class HaulBackend:
 
     def _progress(self, job, package, advance, rows, files):
         downloads = package["downloads"]
-        if not downloads or not all(
-            _download_is_valid(download, package["id"]) for download in downloads
-        ):
+        if not downloads:
             _restart_waits(job)
             rows.wait(job, LogMessage("Awaiting Haul progress"))
             return
@@ -424,7 +439,7 @@ class HaulBackend:
         elif not failure and settled:
             verified, failure = self._output(job, package, archive, loaded, files)
         if failure:
-            rows.finish(job, loaded, archive, failure)
+            rows.finish(job, loaded, archive, failure, total=total)
             return
         label, state, stage = LogMessage("Queued"), "queued", "downloading"
         if extract in {"pending", "running"} or skipped:
@@ -641,6 +656,7 @@ class HaulBackend:
 
 def _restart_waits(job):
     """Outages, unknown reads and progress never count towards a failure."""
+    _observed.unchanged_for(job, "missing", None)
     _observed.unchanged_for(job, "output", None)
     _observed.unchanged_for(job, "unextracted", None)
     if job["nonce"] in _extraction_asked:

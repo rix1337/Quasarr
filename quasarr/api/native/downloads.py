@@ -173,6 +173,7 @@ def delete_origin(package_id):
 
 # Marks a failure that a failed retry put back. Only those are Quasarr's to
 # drop again once the retried package shows up in the downloader after all.
+# The value names the downloader the retry used, which may still have its links.
 RESTORED_BY_RETRY = "restored_by_retry"
 
 
@@ -186,10 +187,10 @@ def _failure_data(raw):
     return data if isinstance(data, dict) else None
 
 
-def restore_failure(package_id, raw, title, reason):
+def restore_failure(package_id, raw, title, reason, downloader=None):
     """Put back the failure a retry replaced, so the download stays retryable."""
     data = _failure_data(raw) or {"title": title, "error": reason}
-    data[RESTORED_BY_RETRY] = True
+    data[RESTORED_BY_RETRY] = downloader or True
     shared_state.get_db("failed").update_store(package_id, json.dumps(json.dumps(data)))
 
 
@@ -201,6 +202,24 @@ def retire_restored_failure(package_id):
     data = _failure_data(db.retrieve(package_id))
     if data and data.get(RESTORED_BY_RETRY):
         db.delete(package_id)
+
+
+def only_in_quasarr(package_id):
+    """Whether just Quasarr's own records hold a download, as far as anyone knows.
+
+    An unreachable JDownloader counts with the packages it last reported, and
+    with the links a failed retry may have left there.
+    """
+    records, _, _ = package_snapshot()
+    kinds = {
+        record.get("type")
+        for record in records
+        if package_id in (record.get("package_id"), record.get("comment"))
+    }
+    if not kinds or not kinds <= {"protected", "failed"}:
+        return False
+    failure = _failure_data(shared_state.get_db("failed").retrieve(package_id)) or {}
+    return failure.get(RESTORED_BY_RETRY) in (None, "haul", "pyload")
 
 
 def _age_seconds(created_at):

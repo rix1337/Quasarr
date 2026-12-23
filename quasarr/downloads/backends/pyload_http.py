@@ -115,9 +115,11 @@ class PyloadHTTP:
                     good = (time.monotonic(), result)
                 except PyloadReadError as exc:
                     result = exc
-                    if (
-                        exc.status == 429
-                        and good is not None
+                    if exc.status != 429:
+                        # A read from before an outage must not bring back its time.
+                        good = None
+                    elif (
+                        good is not None
                         and time.monotonic() - good[0] < RATE_LIMIT_WINDOW_SECONDS
                     ):
                         # Too many requests is not an outage.
@@ -142,6 +144,10 @@ class PyloadHTTP:
             raise PyloadReadError(200)
         return packages
 
+    def storage_folder(self):
+        """The folder pyLoad downloads to, read now."""
+        return self.read("getConfigValue", category="general", option="storage_folder")
+
     def _state(self):
         read_at = time.monotonic()
         packages = self.packages()
@@ -161,8 +167,13 @@ class PyloadHTTP:
             or not _has(server, {"pause": bool, "download": bool})
         ):
             raise PyloadReadError(200)
+        # Read last, so that the folder still applied to the packages above.
+        storage_folder = normalize_root(self.storage_folder())
+        if not storage_folder:
+            raise PyloadReadError(200)
         return {
             "read_at": read_at,
+            "storage_folder": storage_folder,
             "packages": packages,
             "left": {row["fid"]: row["bleft"] for row in running},
             "speed": {row["fid"]: row["speed"] for row in running},
@@ -219,11 +230,7 @@ class PyloadHTTP:
             raise PyloadReadError(404)
         # Needs the "List" permission, which every later poll depends on.
         self.read("statusServer")
-        settings = {
-            "storage_folder": self.read(
-                "getConfigValue", category="general", option="storage_folder"
-            )
-        }
+        settings = {"storage_folder": self.storage_folder()}
         for section, category, option, wanted in _SETTINGS:
             where = {"category": category, "option": option, "section": section}
             value = self.read("getConfigValue", **where)

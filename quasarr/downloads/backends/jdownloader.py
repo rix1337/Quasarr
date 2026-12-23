@@ -5,7 +5,9 @@
 import json
 import time
 
+from quasarr.downloads.backends import jd_submissions
 from quasarr.downloads.backends.contract import Snapshot, Submission
+from quasarr.downloads.backends.job_store import selection_lock
 from quasarr.downloads.packages import (
     _delete_local_records,
     _format_rows,
@@ -455,13 +457,37 @@ class JDownloaderBackend:
         return selected_backend(self.shared_state) == "jdownloader"
 
     def submit(self, request):
+        from quasarr.downloads.backends import existing_submission, forget_receipts
+
+        package_id = request.package_id
         unavailable = object()
 
         def send(device):
             # Reconnecting can take minutes. Never add links to a downloader the
-            # user has switched away from in the meantime.
-            if not self._selected():
-                return unavailable
+            # user has switched away from in the meantime. The lock is not held while
+            # sending, so other grabs and a switch never wait for JDownloader.
+            with selection_lock:
+                if not self._selected():
+                    return unavailable
+                existing = existing_submission(self.shared_state, package_id)
+                if existing is not None:
+                    return existing
+                nonce = jd_submissions.reserve(self.shared_state, package_id)
+            accepted = False
+            try:
+                # Even without an answer JDownloader may have the links. An old
+                # receipt would then send their removal to the wrong downloader.
+                forget_receipts(self.shared_state, package_id)
+                response = add_links(device)
+                accepted = bool(response)
+                return response
+            finally:
+                with selection_lock:
+                    jd_submissions.settle(
+                        self.shared_state, package_id, nonce, accepted
+                    )
+
+        def add_links(device):
             return device.linkgrabber.add_links(
                 params=[
                     {
@@ -484,10 +510,13 @@ class JDownloaderBackend:
             default=unavailable,
             wanted=self._selected,
         )
-        if response is not unavailable and response:
-            return Submission("accepted")
-        if response is unavailable:
+        if isinstance(response, Submission):
+            return response
+        # The transport answers False when JDownloader can't be reached.
+        if response is unavailable or response is False:
             return Submission("unavailable", LogMessage("JDownloader is unavailable."))
+        if response:
+            return Submission("accepted")
         return Submission(
             "rejected", LogMessage("JDownloader did not accept the links.")
         )
@@ -519,7 +548,7 @@ class JDownloaderBackend:
             snapshot = self.shared_state.run_device_request(
                 "load package state for duplicate detection",
                 lambda device: self.snapshot(
-                    advance=False, cache=JDPackageCache(device)
+                    advance=False, cache=JDPackageCache(device, strict=True)
                 ),
             )
         return snapshot is not None and any(

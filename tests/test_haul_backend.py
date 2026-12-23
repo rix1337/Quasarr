@@ -21,6 +21,7 @@ from quasarr.downloads.backends.haul import (
     validate_config,
 )
 from quasarr.downloads.backends.haul_http import HaulReadError
+from quasarr.downloads.backends.haul_packages import archive_name
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.providers import shared_state as runtime_state
 
@@ -882,6 +883,73 @@ class TestHaulBackend(unittest.TestCase):
                     self.assertEqual(len(self.snapshot_at(now + 500).queue), 1)
                 self.assertEqual(len(self.snapshot_at(now + 501).queue), 1)
                 self.assertEqual(len(self.snapshot_at(now + 561).history), 1)
+
+    def test_outages_never_count_as_a_missing_package(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(status="downloading", loaded=3)
+        self.snapshot_at(100)
+        self.server.packages.clear()
+        self.assertEqual(len(self.snapshot_at(110).queue), 1)
+        with patch.object(self.server, "package_readable", False):
+            self.assertFalse(self.snapshot_at(120).available)
+        self.assertEqual(len(self.snapshot_at(500).queue), 1)
+        self.assertEqual(len(self.snapshot_at(559).queue), 1)
+        self.assertEqual(len(self.snapshot_at(560).history), 1)
+
+    def test_without_jobs_the_last_health_check_decides_availability(self):
+        offline = {"configured": True, "reachable": False, "ready": False}
+        for health, available in (
+            (None, True),
+            (offline, False),
+            (dict(offline, reachable=True), True),
+            (dict(offline, configured=False), True),
+        ):
+            with self.subTest(health):
+                self.state.values["haul_health"] = health
+                self.assertIs(self.backend.snapshot().available, available)
+        self.assertEqual(self.server.calls, [])
+
+    def test_malformed_downloads_are_unavailable_until_readable_again(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.collect((_LINK, "Example.txt", "online"))
+        with patch.dict(self.server.collector[0]["downloads"][0], url=None):
+            snapshot = self.backend.snapshot()
+            self.assertFalse(snapshot.available)
+            self.assertEqual(len(snapshot.queue), 1)
+        self.assertEqual(self.server.packages, [])
+        self.server.download(status="downloading", loaded=3)
+        self.assertTrue(self.backend.snapshot().available)
+        for change in ({"status": "new"}, {"bytesDone": None}, {"packageId": 99}):
+            with (
+                self.subTest(change),
+                patch.dict(self.server.packages[0]["downloads"][0], change),
+            ):
+                snapshot = self.backend.snapshot()
+                self.assertFalse(snapshot.available)
+                self.assertEqual(len(snapshot.queue), 1)
+                self.assertEqual(snapshot.records[0]["state"], "downloading")
+        self.assertTrue(self.backend.snapshot().available)
+
+    def test_package_without_downloads_yet_keeps_waiting(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.assertTrue(self.backend.snapshot().available)
+        self.server.download()
+        self.server.packages[0]["downloads"] = []
+        snapshot = self.backend.snapshot()
+        self.assertTrue(snapshot.available)
+        self.assertEqual(len(snapshot.queue), 1)
+
+    def test_failed_download_keeps_its_full_size(self):
+        self.assertTrue(self.backend.submit(self.request))
+        self.server.download(status="failed", loaded=3)
+        details = self.backend.snapshot().records[0]["details"]
+        self.assertEqual((details["bytesLoaded"], details["bytesTotal"]), (3, 12))
+
+    def test_only_archives_haul_extracts_count_as_archives(self):
+        for name in ("a.rar", "a.r00", "a.part1.rar", "a.zip", "a.7z", "a.7z.001"):
+            self.assertTrue(archive_name(name), name)
+        for name in ("a.tar", "a.tar.gz", "a.tgz", "a.gz", "a.bz2", "a.xz"):
+            self.assertFalse(archive_name(name), name)
 
     def test_message_keys_decide_the_extraction_error(self):
         self.assertTrue(self.backend.submit(self.request))

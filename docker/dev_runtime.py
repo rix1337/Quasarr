@@ -55,11 +55,17 @@ class Tunnel:
         self.lock = threading.Lock()
         self.waiting = {}
         self.last_id = 0
+        self.ended = False
 
     def send(self, kind, number, message):
+        packet = HEADER.pack(kind, number, len(message)) + message
         with self.lock:
-            self.writer.write(HEADER.pack(kind, number, len(message)) + message)
-            self.writer.flush()
+            try:
+                self.writer.write(packet)
+                self.writer.flush()
+            except ValueError as error:
+                # Shutdown closed the writer on this side: same as a broken pipe.
+                raise BrokenPipeError("tunnel is closed") from error
 
     def forward(self, connection):
         """Carry a local request to the other side and its reply back."""
@@ -68,6 +74,8 @@ class Tunnel:
             if not message:
                 return
             with self.lock:
+                if self.ended:
+                    return  # nobody is left to deliver a reply
                 self.last_id += 1
                 number = self.last_id
                 self.waiting[number] = connection.dup()
@@ -112,8 +120,22 @@ class Tunnel:
                 target=self.forward, args=(connection,), daemon=True
             ).start()
 
+    def end(self):
+        """Close every caller whose reply can no longer arrive."""
+        with self.lock:
+            self.ended = True
+            pending = list(self.waiting)
+        for number in pending:
+            self.deliver(number, b"")
+
     def run(self):
         """Serve until the other side is gone."""
+        try:
+            self.serve()
+        finally:
+            self.end()
+
+    def serve(self):
         with socket.socket(socket.AF_UNIX) as listener:
             listener.bind(self.listen_path)
             os.chmod(self.listen_path, 0o600)

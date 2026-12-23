@@ -423,6 +423,40 @@ class MirrorTests(PyloadTestCase):
         self.assertEqual("Completed", self.poll()["status"])
         self.assertEqual([self.server.queued], self.server.packages)
 
+    def test_refused_cleanup_of_the_spare_mirror_is_repeated(self):
+        self.start(*_A, *_B)
+        self.server.finish()
+        self.server.outcomes = {"deletePackages": [429]}
+        self.assertEqual("Completed", self.poll()["status"])
+        self.assertEqual(2, len(self.server.packages))
+        self.assertEqual("Completed", self.poll(advance=False)["status"])
+        self.assertEqual(2, len(self.server.packages))
+        self.assertEqual("Completed", self.poll()["status"])
+        self.assertEqual([self.server.queued], self.server.packages)
+        # Nothing is left, so further polls only read.
+        self.server.calls.clear()
+        self.poll()
+        self.assertLessEqual({name for name, _ in self.server.calls}, _READS)
+
+    def test_spare_cleanup_keeps_a_finished_package_moved_to_the_collector(self):
+        self.start(*_A, *_B)
+        finished = self.server.queued
+        self.server.finish()
+        self.server.outcomes = {"deletePackages": [429]}
+        self.poll()
+        finished["dest"] = 0
+        self.poll()
+        self.assertEqual([finished], self.server.packages)
+
+    def test_outdated_spare_cleanup_leaves_a_started_mirror_alone(self):
+        self.start(*_A, *_B)
+        self.server.finish()
+        self.server.outcomes = {"deletePackages": [429]}
+        self.poll()
+        (spare,) = self.server.getCollectorData()
+        before = self.poll_overtaken_by(lambda: spare.update(dest=1))
+        self.assertEqual(before, self.server.packages)
+
     def test_failed_start_repeats_with_all_mirrors(self):
         self.submit(*_A, *_B)
         self.server.outcomes = {"deleteFiles": ["timeout"]}
@@ -558,6 +592,53 @@ class ProgressTests(PyloadTestCase):
         self.assertEqual(1, len(snapshot.queue))
         self.assertEqual(1, len(snapshot.records))
 
+    def test_without_jobs_the_known_health_answers_without_a_request(self):
+        for health, available in (
+            (None, True),
+            ({"configured": True, "reachable": False, "ready": False}, False),
+            ({"configured": True, "reachable": True, "ready": False}, True),
+            ({"configured": True, "reachable": True, "ready": True}, True),
+        ):
+            with self.subTest(health=health):
+                self.state.values["pyload_health"] = health
+                self.assertEqual(available, self.backend().snapshot().available)
+        self.assertEqual([], self.server.calls)
+
+    def test_failure_reports_the_total_size(self):
+        for status in (OFFLINE, FAILED):
+            with self.subTest(status=status):
+                first, second = self.start(*_A)["links"]
+                first.update(status=FINISHED, size=5)
+                second.update(status=status, size=7)
+                (record,) = self.backend().snapshot().records
+                self.assertEqual("failed", record["state"])
+                self.assertEqual(12, record["details"]["bytesTotal"])
+                self.assertEqual(5, record["details"]["bytesLoaded"])
+                self.assertTrue(self.backend().remove(_ID))
+
+    def test_changed_download_folder_never_completes_a_job(self):
+        self.start(*_A)
+        self.server.finish()
+        for folder in ("/elsewhere", "", None):
+            with self.subTest(folder=folder):
+                self.server.storage = folder
+                snapshot = self.backend().snapshot()
+                self.assertFalse(snapshot.available)
+                self.assertEqual([], snapshot.history)
+        self.server.storage = "/downloads/"
+        self.assertEqual("Completed", self.poll()["status"])
+
+    def test_shared_reads_cost_one_request_for_the_folder(self):
+        self.start(_PLAIN)
+        self.server.calls.clear()
+        with patch.object(pyload_http, "READ_TTL_SECONDS", 10):
+            for _ in range(5):
+                self.poll()
+        self.assertEqual(
+            ["getCollectorData", "getQueueData", "statusServer", "getConfigValue"],
+            [name for name, _ in self.server.calls],
+        )
+
     def test_too_many_requests_is_not_an_outage(self):
         self.start(_PLAIN)
         self.poll()
@@ -627,6 +708,82 @@ class StaleReadTests(PyloadTestCase):
             now[0] += 11
             self.assertIn("Extracting", self.poll()["filename"])
             self.server.finish()
+            self.assertIn("Extracting", self.poll()["filename"])
+            now[0] += 31
+            self.assertEqual("Completed", self.poll()["status"])
+
+    def poll_through_an_outage(self, outcomes, timeout, storage="/downloads"):
+        """Poll before, during and after an outage, then until the time is up."""
+        now = [1000.0]
+        clock = SimpleNamespace(
+            monotonic=lambda: now[0], time=time.time, sleep=self.sleep
+        )
+        with (
+            patch.object(pyload_backend, "time", clock),
+            patch.object(pyload_http, "time", clock),
+            patch.object(pyload_http, "_reads", {}),
+            patch.object(pyload_backend, timeout, 30),
+        ):
+            self.assertTrue(self.backend().snapshot().available)
+            now[0] += 20
+            self.server.outcomes, self.server.storage = outcomes, storage
+            self.assertFalse(self.backend().snapshot().available)
+            # Too many requests must not bring back the read from before.
+            now[0] += 5
+            self.server.outcomes = {"getCollectorData": 429}
+            self.server.storage = "/downloads"
+            self.poll()
+            now[0] += 15
+            self.server.outcomes = {}
+            self.assertNotIn("unavailable", self.poll()["filename"])
+            now[0] += 29
+            self.assertEqual("Downloading", self.poll()["status"])
+            now[0] += 2
+            return self.poll()
+
+    def test_an_outage_restarts_the_extraction_idle_time(self):
+        for outcomes, storage in (
+            ({"getCollectorData": "timeout"}, "/downloads"),
+            ({"statusServer": 503}, "/downloads"),
+            ({"getConfigValue": 401}, "/downloads"),
+            ({}, "/elsewhere"),
+        ):
+            with self.subTest(outcomes=outcomes, storage=storage):
+                self.start(*_A)
+                self.server.finish()
+                row = self.poll_through_an_outage(
+                    outcomes, "EXTRACTION_IDLE_TIME", storage
+                )
+                self.assertEqual("Completed", row["status"])
+                self.assertTrue(self.backend().remove(_ID))
+
+    def test_an_outage_restarts_the_missing_time(self):
+        self.start(_PLAIN)
+        self.server.packages.clear()
+        row = self.poll_through_an_outage(
+            {"getQueueData": "timeout"}, "MISSING_TIMEOUT"
+        )
+        self.assertEqual("Failed", row["status"])
+
+    def test_an_invalid_read_restarts_the_extraction_idle_time(self):
+        self.start(*_A)
+        self.server.finish()
+        now = [1000.0]
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=self.sleep)
+        folder = self.server.queued["folder"]
+        with (
+            patch.object(pyload_http, "_reads", {}),
+            patch.object(pyload_http, "time", clock),
+            patch.object(pyload_backend, "EXTRACTION_IDLE_TIME", 30),
+        ):
+            self.assertIn("Extracting", self.poll()["filename"])
+            now[0] += 20
+            # Another package in the folder makes the read ambiguous for this job.
+            foreign = self.server.addPackage("Foreign", [], 0)
+            self.server.setPackageData(foreign, {"_folder": folder})
+            self.assertIn("unavailable", self.poll()["filename"])
+            self.server.deletePackages([foreign])
+            now[0] += 20
             self.assertIn("Extracting", self.poll()["filename"])
             now[0] += 31
             self.assertEqual("Completed", self.poll()["status"])
@@ -793,6 +950,31 @@ class RemovalTests(PyloadTestCase):
         self.assertIsNone(self.poll())
         self.assertEqual([], self.server.packages)
 
+    def test_removal_waits_while_the_download_folder_differs(self):
+        folder = self.start(_PLAIN)["folder"]
+        self.server.storage = "/elsewhere"
+        self.assertFalse(self.backend().remove(_ID))
+        self.assertIn("Removal pending", self.poll()["filename"])
+        self.assertEqual(1, len(self.server.packages))
+        self.assertEqual([], self.cleaned)
+        self.server.storage = "/downloads"
+        self.assertIsNone(self.poll())
+        self.assertEqual([folder], self.cleaned)
+
+    def test_failed_mirror_stays_if_the_folder_changed_after_the_poll(self):
+        self.start(*_A, *_B)["links"][1]["status"] = OFFLINE
+        read = pyload_http.PyloadHTTP.state
+
+        def outdated(http):
+            state = read(http)
+            self.server.storage = "/elsewhere"
+            return state
+
+        with patch.object(pyload_http.PyloadHTTP, "state", outdated):
+            self.poll()
+        self.assertEqual([], self.cleaned)
+        self.assertEqual(2, len(self.server.packages))
+
     def test_rate_limited_removal_is_finished_by_polling(self):
         for function in ("getCollectorData", "deletePackages"):
             with self.subTest(function):
@@ -916,6 +1098,20 @@ class RemovalTests(PyloadTestCase):
         change, backend._change = backend._change, replaced_meanwhile
         self.assertFalse(backend.remove(_ID))
         self.assertUntouched(new[0])
+
+    def test_stale_spare_cleanup_leaves_a_new_grab_alone(self):
+        self.start(*_A, *_B)
+        self.server.finish()
+        self.server.outcomes = {"deletePackages": [429]}
+        self.poll()
+        (stale,) = pyload_backend.pyload_store.jobs(self.state, _ID)
+        backend = self.backend()
+        state = backend.http.state()
+        new = self.replace(*_A, *_B)
+        before = deepcopy(self.server.packages)
+        backend._drop_spare(stale, state["packages"])
+        self.assertUntouched(new)
+        self.assertEqual(before, self.server.packages)
 
     def test_stale_poll_steps_leave_a_new_grab_alone(self):
         for step in ("_merge", "_start", "_next_mirror"):

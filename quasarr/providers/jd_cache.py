@@ -52,7 +52,7 @@ class JDPackageCache:
         """JDownloader's transport returns False when the request failed."""
         if not isinstance(value, list):
             # The legacy API reports this as an error, never as an empty queue
-            raise (MYJDException if self._last_known else TypeError)(
+            raise (MYJDException if self._last_known or self._strict else TypeError)(
                 "JDownloader returned no data"
             )
         if any(not isinstance(row, dict) for row in value):
@@ -72,7 +72,7 @@ class JDPackageCache:
     def _fallback(self, name, e):
         """Value for a failed JDownloader query."""
         if not self._last_known:
-            if not isinstance(e, _JD_ERRORS):
+            if self._strict or not isinstance(e, _JD_ERRORS):
                 raise e
             self.read_failed = True
             return []
@@ -83,10 +83,13 @@ class JDPackageCache:
     def device(self):
         return self._device
 
-    def __init__(self, device, last_known=False):
+    def __init__(self, device, last_known=False, strict=False):
+        """strict: raise every failed read as a JDownloader error, for callers
+        that reconnect and retry."""
         trace(translate("Initializing new cache instance"))
         self._device = device
         self._last_known = last_known
+        self._strict = strict
         self._fresh = {}
         # True when any list came from the last known state instead of
         # JDownloader. Changes to JDownloader must then be skipped.

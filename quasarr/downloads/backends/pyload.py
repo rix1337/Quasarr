@@ -89,12 +89,7 @@ def _unknown():
 
 def _existing(job):
     if job["state"].startswith("removing_"):
-        return Submission(
-            "rejected",
-            LogMessage(
-                "The previous download is still being removed. Try again later."
-            ),
-        )
+        return Submission.removal_pending()
     return Submission("accepted") if job["state"] == "attached" else _unknown()
 
 
@@ -134,6 +129,19 @@ class PyloadBackend:
         if isinstance(known, dict) and known.get("ready"):
             return known
         return self.health()
+
+    def _known_offline(self):
+        """Whether the worker could not reach pyLoad. Costs no request."""
+        known = self.shared_state.values.get("pyload_health")
+        return (
+            isinstance(known, dict)
+            and bool(known.get("configured"))
+            and known.get("reachable") is False
+        )
+
+    def _folder_unchanged(self):
+        """Whether pyLoad's script would still find the files of its jobs."""
+        return normalize_root(self.http.storage_folder()) == self.instance[1]
 
     def _owns_instance(self, job):
         return self.instance == tuple(job[name] for name in pyload_store.instance)
@@ -322,10 +330,13 @@ class PyloadBackend:
         rows = JobRows(jobs, _last_known, LogMessage("pyLoad unavailable"), _log_state)
         _observed.keep(jobs)
         if not jobs:
-            return Snapshot(rows.queue, rows.history)
+            return Snapshot(rows.queue, rows.history, not self._known_offline())
         try:
             state = self.http.state()
         except PyloadReadError:
+            state = None
+        if state is not None and state["storage_folder"] != self.instance[1]:
+            # Import paths and file cleanup only fit the folder the jobs started in.
             state = None
         for job in jobs:
             if job["state"].startswith("removing_"):
@@ -334,12 +345,16 @@ class PyloadBackend:
             elif job["finished_size"] is not None:
                 # Verified once. Clearing finished packages in pyLoad is fine.
                 rows.completed(job)
+                if advance and state and self._owns_instance(job):
+                    self._drop_spare(job, state["packages"])
             elif state is None or not self._owns_instance(job):
+                _restart_waits(job)
                 rows.unavailable(job)
             else:
                 try:
                     self._snapshot_job(job, state, advance, rows)
                 except PyloadReadError:
+                    _restart_waits(job)
                     rows.unavailable(job)
         if state is not None:
             rows.remember()
@@ -566,6 +581,8 @@ class PyloadBackend:
                 link["status"] in _LINK_FAILURES for link in running[0]["links"]
             ):
                 return
+            if not self._folder_unchanged():
+                return
             # Parts of a failed mirror are of no use, so their files can go too.
             if not self._delete(job, running, delete_files=True):
                 return
@@ -575,6 +592,27 @@ class PyloadBackend:
                     title=job["title"],
                 )
             )
+
+    def _drop_spare(self, job, packages):
+        """Delete the mirrors a finished job did not need. Polling repeats this."""
+        try:
+            if not _spare_packages(job, packages):
+                return
+            with pyload_store.cleanup_lock:
+                job = self._refresh(job)
+                if (
+                    job is None
+                    or job["state"] != "attached"
+                    or job["finished_size"] is None
+                ):
+                    return
+                # The poll may be outdated, so only what is still spare can go.
+                spare = _spare_packages(job, self.http.packages())
+                if spare:
+                    self._delete(job, spare, delete_files=False)
+        except PyloadReadError:
+            # The download is complete either way.
+            return
 
     def _staged_package(self, job):
         package = self.http.package(job["native_id"])
@@ -604,12 +642,12 @@ class PyloadBackend:
             return
         if statuses & {OFFLINE, TEMP_OFFLINE}:
             failure = LogMessage("A required pyLoad link is offline.")
-            rows.finish(job, loaded, archive, failure)
+            rows.finish(job, loaded, archive, failure, total=total)
             return
         if FAILED in statuses:
             # pyLoad's own error text can contain links and paths.
             failure = LogMessage("A required pyLoad download failed.")
-            rows.finish(job, loaded, archive, failure)
+            rows.finish(job, loaded, archive, failure, total=total)
             return
         if not statuses <= {FINISHED, SKIPPED}:
             _observed.unchanged_for(job, "extracting", None)
@@ -628,10 +666,7 @@ class PyloadBackend:
                     finished_archive=archive,
                 )
                 if spare:
-                    self.http.send(
-                        "deletePackages",
-                        package_ids=[package["pid"] for package in spare],
-                    )
+                    self._drop_spare(job, state["packages"])
             rows.finish(job, loaded, archive)
             return
         if archive and statuses <= {FINISHED, SKIPPED, PROCESSING}:
@@ -725,8 +760,10 @@ class PyloadBackend:
         if self._owns_instance(job):
             try:
                 packages = self.http.packages()
+                if not self._folder_unchanged():
+                    packages = None
             except PyloadReadError:
-                pass
+                packages = None
         owned = _owned_packages(job, packages or [])
         while job["state"] != "removing_package" or (
             delete_files and not job["delete_files"]
@@ -818,6 +855,21 @@ def _owned_packages(job, packages):
     ):
         raise PyloadReadError(200)
     return owned
+
+
+def _spare_packages(job, packages):
+    """Mirrors parked in the collector, never the package that was downloaded."""
+    return [
+        package
+        for package in _owned_packages(job, packages)
+        if package["collector"] and package["pid"] != job["native_id"]
+    ]
+
+
+def _restart_waits(job):
+    """Time without a valid read never counts as missing or idle."""
+    _observed.unchanged_for(job, "missing", None)
+    _observed.unchanged_for(job, "extracting", None)
 
 
 def _may_be_submitting(job):

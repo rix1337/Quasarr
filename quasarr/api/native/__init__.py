@@ -39,6 +39,7 @@ from quasarr.downloads import download, generate_deterministic_package_id
 from quasarr.downloads.backends import (
     any_ready,
     config,
+    existing_submission,
     owner_for_delete,
     removal_pending,
     submission_ready,
@@ -636,6 +637,22 @@ def _require_owner(download_id, unread):
             raise _downloader_unavailable(owner)
 
 
+def _blocked_by_jdownloader_only(download_id, unread):
+    """Whether an offline JDownloader is asked about a download it does not have.
+
+    Any download without a job elsewhere could be in JDownloader. While another
+    downloader is selected, that must not block what only Quasarr has recorded,
+    unless its links are just being sent somewhere.
+    """
+    return (
+        "jdownloader" in unread
+        and config.selected_backend(shared_state) in ("haul", "pyload")
+        and owner_for_delete(shared_state, download_id) == "jdownloader"
+        and existing_submission(shared_state, download_id) is None
+        and native_downloads.only_in_quasarr(download_id)
+    )
+
+
 def _expected_package_id(reference, client_type, category):
     source_key = reference.get("source_key")
     identity = None
@@ -713,6 +730,16 @@ def _run_grab(release_id, reference, category, request_from):
                 shared_state.get_db(table).delete(package_id or expected_id)
             native_downloads.invalidate_snapshot()
             raise _downloader_unavailable()
+        if result.get("transient"):
+            # The downloader is reachable, so a removal that started after the
+            # check above still holds the ID.
+            native_downloads.invalidate_snapshot()
+            raise ApiError(
+                503,
+                "removal_failed",
+                "The previous download is still being removed, try again later",
+                {"id": expected_id},
+            )
         if not package_id:
             raise ApiError(
                 502,
@@ -895,7 +922,9 @@ def _remove(download_id, delete_data=True):
         # A fresh read first: removing while the downloader is offline must
         # answer instead of waiting for it
         items, unread = native_downloads.downloads_snapshot(max_age=0)
-        _require_owner(download_id, unread)
+        local_only = _blocked_by_jdownloader_only(download_id, unread)
+        if not local_only:
+            _require_owner(download_id, unread)
         if not any(item["id"] == download_id for item in items):
             return False
         removed = delete_package(
@@ -906,12 +935,17 @@ def _remove(download_id, delete_data=True):
         )
         if removed:
             native_downloads.clear_pending(download_id)
+        else:
+            # The downloader may finish this later. A failure kept for a retry
+            # must not bring the download back then.
+            native_downloads.retire_restored_failure(download_id)
         native_downloads.invalidate_snapshot()
         # Part of a download can survive its removal (a CAPTCHA being handed
         # to the downloader is in both), so only a fresh read tells
         items, unread = native_downloads.downloads_snapshot(max_age=0)
         still_there = any(item["id"] == download_id for item in items)
-        _require_owner(download_id, unread)
+        if not local_only:
+            _require_owner(download_id, unread)
         if still_there:
             raise ApiError(
                 503,
@@ -981,13 +1015,21 @@ def retry_download(download_id):
     # two retries cannot both delete and re-grab
     with _grab_lock(download_id):
         items, unread = native_downloads.downloads_snapshot(max_age=0)
-        _require_owner(download_id, unread)
+        if not _blocked_by_jdownloader_only(download_id, unread):
+            _require_owner(download_id, unread)
         item = next((i for i in items if i["id"] == download_id), None)
         if item is None:
             raise ApiError(
                 404, "download_not_found", "Unknown download", {"id": download_id}
             )
         if item["state"] != "failed":
+            if removal_pending(shared_state, download_id):
+                raise ApiError(
+                    503,
+                    "removal_failed",
+                    "The previous download is still being removed, try again later",
+                    {"id": download_id},
+                )
             raise ApiError(
                 409,
                 "not_retryable",
@@ -1008,6 +1050,21 @@ def retry_download(download_id):
         # it so the retried download keeps its identity.
         request_from = origin.get("client") or ""
         failed_record = shared_state.get_db("failed").retrieve(download_id)
+        downloader = config.selected_backend(shared_state)
+
+        def keep_failed(raw):
+            """Keep the download visible and retryable instead of losing it."""
+            if not native_downloads.get_origin(download_id):
+                native_downloads.store_origin(
+                    download_id, release_id, reference, category, origin.get("client")
+                )
+            if not shared_state.get_db("failed").retrieve(download_id):
+                reason = (item.get("error") or {}).get("message") or "Retry failed"
+                native_downloads.restore_failure(
+                    download_id, raw, reference["title"], reason, downloader
+                )
+                native_downloads.invalidate_snapshot()
+
         removed = delete_package(
             shared_state,
             download_id,
@@ -1016,6 +1073,13 @@ def retry_download(download_id):
         native_downloads.invalidate_snapshot()
         native_downloads.clear_pending(download_id)
         if not removed:
+            # Haul and pyLoad finish the removal later, which takes the failed
+            # job away. It may even be done by now.
+            if (
+                removal_pending(shared_state, download_id)
+                or _find_download(download_id, max_age=0) is None
+            ):
+                keep_failed(failed_record)
             raise ApiError(
                 503,
                 "removal_failed",
@@ -1026,17 +1090,7 @@ def retry_download(download_id):
         try:
             new_item, _ = _run_grab(release_id, reference, category, request_from)
         except Exception:
-            # Keep the failed download visible and retryable instead of losing it.
-            if not native_downloads.get_origin(download_id):
-                native_downloads.store_origin(
-                    download_id, release_id, reference, category, origin.get("client")
-                )
-            if not shared_state.get_db("failed").retrieve(download_id):
-                reason = (item.get("error") or {}).get("message") or "Retry failed"
-                native_downloads.restore_failure(
-                    download_id, failed_record, reference["title"], reason
-                )
-                native_downloads.invalidate_snapshot()
+            keep_failed(failed_record)
             raise
     return _json_response({"download": new_item}, status=202)
 

@@ -223,6 +223,17 @@ def _format_mirror_token_list(tokens):
     return ", ".join(cleaned) if cleaned else "unknown"
 
 
+def _not_submitted(title, result):
+    """The grab never started: no failed release, and no ID to track."""
+    return {
+        "success": False,
+        "transient": True,
+        "package_id": None,
+        "title": title,
+        "reason": result["reason"],
+    }
+
+
 def submit_final_download_urls(
     shared_state,
     urls,
@@ -314,13 +325,16 @@ def submit_final_download_urls(
                     details=notification_details,
                 )
         return {"success": True, "links": final_urls}
-    return {
+    result = {
         "success": False,
         "reason": getattr(submission, "reason", "")
         or LogMessage(
             "Failed to add {count} links to linkgrabber", count=len(final_urls)
         ),
     }
+    if getattr(submission, "transient", False):
+        result["transient"] = True
+    return result
 
 
 def handle_direct_links(
@@ -550,6 +564,8 @@ def process_links(
             return {"success": True, "title": title}
         if result.get("persisted_failure"):
             return {"success": True, "title": title, "failed": True}
+        if result.get("transient"):
+            return _not_submitted(title, result)
         return fail(title, package_id, shared_state, reason=result.get("reason"))
 
     # PRIORITY 2: Auto-decryptable (hide.cx)
@@ -580,6 +596,8 @@ def process_links(
             return {"success": True, "title": title}
         if result.get("persisted_failure"):
             return {"success": True, "title": title, "failed": True}
+        if result.get("transient"):
+            return _not_submitted(title, result)
         if result.get("terminal") or connection_lost():
             return fail(title, package_id, shared_state, reason=result.get("reason"))
         info(
@@ -682,6 +700,11 @@ def download(
         checked_package_id: Package ID the caller already confirmed does not
                     exist yet; skips the repeated duplicate lookup if the
                     package ID generated here is the same.
+
+    Returns:
+        Dict with "package_id" and "success". A release that failed is stored and
+        has "failed" set. If the downloader could not take the links for now,
+        "transient" is set, "package_id" is None and nothing is stored.
     """
     package_id = None
     package_identity = None

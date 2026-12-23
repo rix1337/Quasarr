@@ -1,9 +1,11 @@
 """The DDL API with Haul as the selected downloader."""
 
+import json
+import re
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from bottle import Bottle
 from test_haul_backend import _CONFIG, _LINK, _TITLE, _Haul
@@ -12,10 +14,11 @@ from test_native_api import call
 from quasarr.api.native import downloads as native_downloads
 from quasarr.api.native import setup_native_routes
 from quasarr.api.native.releases import encode_release_id
+from quasarr.downloads import download
 from quasarr.downloads.backends import contains, submit
 from quasarr.downloads.backends import haul as haul_backend
-from quasarr.downloads.backends.contract import DownloadRequest
-from quasarr.downloads.packages import get_packages
+from quasarr.downloads.backends.contract import DownloadRequest, Submission
+from quasarr.downloads.packages import delete_package, get_packages
 from quasarr.providers import jd_cache, shared_state
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
@@ -171,6 +174,108 @@ class NativeHaulTests(unittest.TestCase):
         )
         self.assertEqual([], DataBase("failed").retrieve_all_titles() or [])
 
+    def test_real_download_answers_503_when_haul_drops_out(self):
+        source = MagicMock(spec=["get_download_links"])
+        self.server.settings["autoExtract"] = False
+        self.server.settings_writable = False
+        for links in (
+            [[_LINK, "test"]],
+            [["https://crypter.invalid/container/synthetic", "hide"]],
+        ):
+            source.get_download_links.return_value = {"links": links}
+            with (
+                self.subTest(links),
+                patch("quasarr.api.native.download", download),
+                patch(
+                    "quasarr.downloads.get_download_sources",
+                    return_value={REFERENCE["source_key"]: source},
+                ),
+                patch.dict(
+                    "quasarr.downloads.AUTO_DECRYPT_PATTERNS",
+                    {"hide": re.compile(r"crypter\.invalid")},
+                ),
+                patch("quasarr.downloads.clear_hostname_issue"),
+                patch(
+                    "quasarr.downloads.filter_offline_links",
+                    side_effect=lambda links, **_: links,
+                ),
+                patch(
+                    "quasarr.downloads.decrypt_links_if_hide",
+                    return_value={"status": "success", "results": [_LINK]},
+                ),
+            ):
+                status, _, body = self.grab()
+            self.assertEqual(
+                (503, "downloader_unavailable"), (status, body["error"]["code"])
+            )
+            for table in ("failed", "protected"):
+                self.assertFalse(DataBase(table).retrieve_all_titles())
+
+    def test_grab_without_an_id_is_never_reported_as_started(self):
+        # A removal can start after the grab checked for one.
+        for transient, expected in (
+            (True, (503, "removal_failed")),
+            (False, (502, "download_not_started")),
+        ):
+            result = {"success": False, "transient": transient, "package_id": None}
+            with (
+                self.subTest(transient),
+                patch("quasarr.api.native.download", return_value=result),
+            ):
+                status, _, body = self.grab()
+                self.assertEqual(expected, (status, body["error"]["code"]))
+                self.assertEqual({}, native_downloads._pending)
+                self.assertFalse(DataBase("failed").retrieve_all_titles())
+
+    def test_removal_starting_during_a_real_grab_answers_503(self):
+        package_id = self.grab()[2]["download"]["id"]
+        path = f"/downloads/{package_id}"
+        self.assertEqual(204, self.api("DELETE", path)[0])
+        source = MagicMock(spec=["get_download_links"])
+
+        def removed_meanwhile(*_, **__):
+            submit(shared_state, DownloadRequest(package_id, _TITLE, (_LINK,)))
+            self.server.download(extract="running")
+            self.assertFalse(delete_package(shared_state, package_id))
+            return {"links": [[_LINK, "test"]]}
+
+        source.get_download_links.side_effect = removed_meanwhile
+        retry = lambda: self.api("POST", path + "/retry")  # noqa: E731
+        for start in (self.grab, retry):
+            with (
+                self.subTest(start),
+                patch("quasarr.api.native.download", download),
+                patch(
+                    "quasarr.downloads.get_download_sources",
+                    return_value={REFERENCE["source_key"]: source},
+                ),
+                patch("quasarr.downloads.clear_hostname_issue"),
+                patch(
+                    "quasarr.downloads.filter_offline_links",
+                    side_effect=lambda links, **_: links,
+                ),
+                patch(
+                    "quasarr.api.native._expected_package_id", return_value=package_id
+                ),
+                patch(
+                    "quasarr.downloads.generate_deterministic_package_id",
+                    return_value=package_id,
+                ),
+            ):
+                if start is retry:
+                    self.local_row("failed", package_id)
+                status, _, body = start()
+            self.assertEqual((503, "removal_failed"), (status, body["error"]["code"]))
+            self.assertEqual({"id": package_id}, body["error"]["details"])
+            self.server.packages[0]["extract"] = None
+            _, _, body = self.api("GET", "/downloads")
+            self.assertEqual([], self.server.packages)
+            # Only a retry had a failed download to keep.
+            self.assertEqual(
+                [("failed", True)] if start is retry else [],
+                [(item["state"], item["retryable"]) for item in body["items"]],
+            )
+
     def test_regrab_during_outage_never_reuses_previous_import_path(self):
         _, _, body = self.grab()
         path = f"/downloads/{body['download']['id']}"
@@ -201,6 +306,110 @@ class NativeHaulTests(unittest.TestCase):
         self.assertFalse(self.item()[1])
         path = f"/downloads/{body['download']['id']}"
         self.assertEqual(204, self.api("DELETE", path)[0])
+
+    def offline_jdownloader(self):
+        Config("JDownloader").save_many(
+            {"user": "user", "password": "password", "device": "device"}
+        )
+        shared_state.update("device", False)
+
+    def local_row(self, table, package_id="Quasarr_tv_" + "e" * 32):
+        data = {"title": _TITLE, "links": [], "error": "No links"}
+        DataBase(table).update_store(package_id, json.dumps(data))
+        native_downloads.store_origin(
+            package_id, encode_release_id(REFERENCE), REFERENCE, "tv", "Sonarr/4.0.0.0"
+        )
+        return package_id
+
+    def test_offline_jdownloader_does_not_block_records_only_quasarr_has(self):
+        self.offline_jdownloader()
+        for table in ("failed", "protected"):
+            with self.subTest(table):
+                package_id = self.local_row(table)
+                status = self.api("DELETE", f"/downloads/{package_id}")[0]
+                self.assertEqual(204, status)
+                self.assertIsNone(DataBase(table).retrieve(package_id))
+                self.assertIsNone(native_downloads.get_origin(package_id))
+        package_id = self.grab()[2]["download"]["id"]
+        self.assertEqual(204, self.api("DELETE", f"/downloads/{package_id}")[0])
+        self.local_row("failed", package_id)
+        status, _, body = self.api("POST", f"/downloads/{package_id}/retry")
+        self.assertEqual((202, package_id), (status, body["download"]["id"]))
+        self.assertEqual(1, len(self.server.collector))
+        self.assertIsNone(DataBase("failed").retrieve(package_id))
+
+    def test_retry_without_an_earlier_job_ignores_an_offline_jdownloader(self):
+        package_id = self.grab()[2]["download"]["id"]
+        self.assertEqual(204, self.api("DELETE", f"/downloads/{package_id}")[0])
+        haul_backend.forget_receipt(shared_state, package_id)
+        self.offline_jdownloader()
+        self.local_row("failed", package_id)
+        self.assertEqual(202, self.api("POST", f"/downloads/{package_id}/retry")[0])
+        self.assertEqual(1, len(self.server.collector))
+
+    def test_offline_jdownloader_still_guards_what_it_may_hold(self):
+        self.offline_jdownloader()
+        package_id = self.local_row("protected")
+
+        def refused():
+            for method, path in (("DELETE", ""), ("POST", "/retry")):
+                status, _, body = self.api(method, f"/downloads/{package_id}{path}")
+                self.assertEqual(
+                    (503, "downloader_unavailable"), (status, body["error"]["code"])
+                )
+                self.assertIn("JDownloader", body["error"]["message"])
+
+        # It last reported the package, so the local row is not the only trace.
+        jd_cache._last_known.update(
+            downloader_packages=[{"uuid": 1, "name": _TITLE}],
+            downloader_links=[{"uuid": 2, "packageUUID": 1, "comment": package_id}],
+        )
+        refused()
+        jd_cache._last_known.clear()
+        # Its links are on their way to JDownloader right now.
+        with patch(
+            "quasarr.api.native.existing_submission", return_value=Submission("unknown")
+        ):
+            refused()
+        DataBase("protected").delete(package_id)
+        # A retry in JDownloader failed, but its links may have got through.
+        native_downloads.restore_failure(
+            package_id, None, _TITLE, "No links", "jdownloader"
+        )
+        refused()
+        self.assertIsNotNone(DataBase("failed").retrieve(package_id))
+        native_downloads.restore_failure(package_id, None, _TITLE, "No links", "haul")
+        # With JDownloader selected, its outage blocks changes as before.
+        Config("Downloader").save("backend", "jdownloader")
+        self.assertEqual(503, self.api("DELETE", f"/downloads/{package_id}")[0])
+        Config("Downloader").save("backend", "haul")
+        self.assertEqual(204, self.api("DELETE", f"/downloads/{package_id}")[0])
+
+    def test_retry_survives_a_removal_that_haul_finishes_later(self):
+        package_id = self.grab()[2]["download"]["id"]
+        path = f"/downloads/{package_id}"
+        self.server.download(status="failed", loaded=0, extract="running")
+        failed, _ = self.item()
+        self.assertTrue(failed["retryable"])
+        for _ in range(2):
+            status, _, body = self.api("POST", path + "/retry")
+            self.assertEqual((503, "removal_failed"), (status, body["error"]["code"]))
+        self.server.packages[0]["extract"] = None
+        item, _ = self.item()
+        self.assertEqual([], self.server.packages)
+        self.assertEqual(
+            ("failed", True, failed["error"]["message"], failed["release_id"]),
+            (
+                item["state"],
+                item["retryable"],
+                item["error"]["message"],
+                item["release_id"],
+            ),
+        )
+        self.assertEqual(202, self.api("POST", path + "/retry")[0])
+        self.assertEqual("queued", self.item()[0]["state"])
+        self.assertEqual(1, len(self.server.collector))
+        self.assertEqual(2, sum(path == "links" for _, path, _ in self.server.calls))
 
     def test_jdownloader_jobs_stay_in_the_queue_next_to_haul(self):
         with patch(

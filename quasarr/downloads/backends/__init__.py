@@ -68,20 +68,26 @@ def existing_submission(shared_state, package_id, skip=None):
     if any(not job["state"].startswith("removing_") for _, job in jobs):
         return Submission("accepted")
     if jobs:
-        return Submission(
-            "rejected",
-            LogMessage(
-                "The previous download is still being removed. Try again later."
-            ),
-        )
-    return None
+        return Submission.removal_pending()
+    from . import jd_submissions
+
+    return jd_submissions.existing(shared_state, package_id)
+
+
+def forget_receipts(shared_state, package_id, skip=None):
+    """Drop receipts of earlier downloads that would hide a new one elsewhere."""
+    for name, module in _job_modules().items():
+        if name != skip:
+            module.forget_receipt(shared_state, package_id)
 
 
 def mixed_mode(shared_state):
-    from .config import haul_config, pyload_config, selected_backend
+    """Whether another downloader than JDownloader is in use, not only set up."""
+    from .config import selected_backend
 
-    return selected_backend(shared_state) in _job_modules() or bool(
-        haul_config(shared_state) or pyload_config(shared_state)
+    modules = _job_modules()
+    return selected_backend(shared_state) in modules or any(
+        module.has_jobs(shared_state) for module in modules.values()
     )
 
 
@@ -118,6 +124,13 @@ def contains(shared_state, package_id):
 
 
 def submit(shared_state, request: DownloadRequest) -> Submission:
+    from . import jd_submissions
+
+    with jd_submissions.grab():
+        return _submit(shared_state, request)
+
+
+def _submit(shared_state, request):
     from .config import selected_backend
     from .jd_connection import mark_lost
 
@@ -131,17 +144,17 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
     name = selected_backend(shared_state)
     existing = existing_submission(shared_state, request.package_id)
     if existing is not None:
+        if existing.status == "unavailable":
+            mark_lost()
         return existing
     if name is None:
         return Submission("unavailable", LogMessage("Choose a downloader first."))
-    # Haul and pyLoad recheck selection and ownership under the settings lock.
+    # Every backend rechecks selection and ownership under the settings lock.
     result = backend_for(shared_state, name).submit(request)
     if result.status == "unavailable":
         mark_lost()
     if result:
-        for other, module in _job_modules().items():
-            if other != name:
-                module.forget_receipt(shared_state, request.package_id)
+        forget_receipts(shared_state, request.package_id, skip=name)
     return result
 
 

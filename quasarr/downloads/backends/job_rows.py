@@ -41,7 +41,16 @@ class JobRows:
             _record(job, state, stage, total, loaded, archive, folder=folder, eta=eta)
         )
 
-    def finish(self, job, loaded=0, archive=False, failure="", stage="downloading"):
+    def finish(
+        self,
+        job,
+        loaded=0,
+        archive=False,
+        failure="",
+        stage="downloading",
+        total=None,
+    ):
+        """A failed job keeps its real total, or None while that is unknown."""
         row = _history(job, loaded, archive, failure)
         self.history.append(row)
         if failure:
@@ -51,7 +60,7 @@ class JobRows:
                 job,
                 "failed" if failure else "completed",
                 stage if failure else "done",
-                loaded,
+                total if failure else loaded,
                 loaded,
                 archive,
                 failure,
@@ -64,9 +73,20 @@ class JobRows:
         self.finish(job, job["finished_size"], bool(job["finished_archive"]))
 
     def unavailable(self, job, label=None):
-        self.queue.append(_queue(job, label or self._unavailable_label))
         with _last_known_lock:
             known = self._last_known.get(job["nonce"])
+        if known and known["state"] == "failed":
+            # A failure is final. Back in the queue, it would look like a retry.
+            self.history.append(
+                _history(
+                    job,
+                    known["details"]["bytesLoaded"],
+                    known["is_archive"],
+                    known["error"],
+                )
+            )
+        else:
+            self.queue.append(_queue(job, label or self._unavailable_label))
         self.records.append(known or _record(job, "queued", "link_collection"))
 
     def remember(self):
