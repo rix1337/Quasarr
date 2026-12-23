@@ -54,8 +54,14 @@ def render_help():
   <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
   <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
     <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
+    <span class="help-flow">
+      <span><strong translate="no">Radarr · Sonarr · Lidarr · Magazarr</strong><span data-ui>Search and request a download</span></span>
+      <span><strong translate="no">Quasarr</strong><span data-ui>Searches your sites and sends the links</span></span>
+      <span><strong translate="no">JDownloader · Haul · pyLoad</strong><span data-ui>The selected downloader saves the files</span></span>
+      <span><strong data-ui>Shared download folder</strong><span data-ui>Your app imports the files from here</span></span>
+    </span>
+    <span class="help-diagram-note" data-ui>Open the full diagram</span>
   </a>
-  <p class="help-diagram-note" data-ui>Click the diagram to open it full size.</p>
 
   <ol>
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>

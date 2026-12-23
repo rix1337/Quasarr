@@ -954,7 +954,7 @@
   "Get your chat ID:": "Chat-ID abrufen:",
   "Get your user key:": "Benutzerschlüssel abrufen:",
   "Help": "Hilfe",
-  "Click the diagram to open it full size.": "Klicke auf das Diagramm, um es in voller Größe zu öffnen.",
+  "Open the full diagram": "Vollständiges Diagramm öffnen",
   "{when}": "{when}",
   "Completed": "Abgeschlossen",
   "Extracting": "Wird entpackt",
@@ -1421,5 +1421,10 @@
   "Switch site": "Seite wechseln",
   "In Magazarr": "In Magazarr",
   "Settings › Quasarr": "Settings › Quasarr",
-  "Enter the URL and API key below": "Gib die URL und den API-Schlüssel unten ein"
+  "Enter the URL and API key below": "Gib die URL und den API-Schlüssel unten ein",
+  "Search and request a download": "Suchen und einen Download anfordern",
+  "Searches your sites and sends the links": "Durchsucht deine Seiten und sendet die Links",
+  "The selected downloader saves the files": "Das gewählte Download-Programm speichert die Dateien",
+  "Shared download folder": "Gemeinsamer Download-Ordner",
+  "Your app imports the files from here": "Deine App importiert die Dateien von hier"
 }

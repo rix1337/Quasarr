@@ -119,7 +119,7 @@ class SettingsPageTests(unittest.TestCase):
                 self.assertNotIn("<details", body)
                 self.assertIn("/static/settings.js?v=", body)
 
-    def test_downloader_settings_always_offer_both_backends(self):
+    def test_downloader_settings_offer_all_three_backends(self):
         headers, body = self.call("/settings/downloader")
         self.assertEqual(200, headers["status"])
         self.assertIn('class="page-title" data-ui>Downloader</h2>', body)
@@ -137,10 +137,18 @@ class SettingsPageTests(unittest.TestCase):
             self.assertIn('id="haul-form"', body)
             self.assertNotIn('id="select-haul"', body)
             self.assertEqual(1, body.count("In use"))
-        # links saved before the page covered both keep working
-        headers, _ = self.call("/settings/jdownloader")
-        self.assertIn(headers["status"], (302, 303))
-        self.assertTrue(headers["Location"].endswith("/settings/downloader"))
+
+    def test_saved_jdownloader_link_opens_its_form_without_switching_clients(self):
+        for selected in ("haul", "pyload"):
+            with self.subTest(selected=selected):
+                Config("Downloader").save("backend", selected)
+                headers, _ = self.call("/settings/jdownloader")
+                self.assertIn(headers["status"], (302, 303))
+                target = "/settings/downloader?client=jdownloader"
+                self.assertTrue(headers["Location"].endswith(target))
+                _, page = self.call(target)
+                self.assertIn('id="jd-form"', page)
+                self.assertEqual(selected, Config("Downloader").get("backend"))
 
     def test_the_pyload_form_always_links_to_its_script(self):
         for selected in (None, "jdownloader", "pyload"):

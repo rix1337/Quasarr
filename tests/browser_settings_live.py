@@ -225,6 +225,9 @@ class SettingsLiveTests(unittest.TestCase):
         self.open("/")
         expect(self.page.locator("#settings-menu")).to_have_count(0)
         expect(self.page.locator("main input, main details")).to_have_count(0)
+        expect(self.page.locator("#tile-downloader .tile-title")).to_have_text(
+            "JDownloader"
+        )
         # Packages says what JDownloader is doing, not just where to look
         expect(self.page.locator("#tile-packages .tile-status")).to_have_text(
             "Downloader disconnected"
@@ -248,6 +251,21 @@ class SettingsLiveTests(unittest.TestCase):
         self.open("/")
         self.page.locator("#tile-sites").click()
         expect(self.page).to_have_url(f"{self.base}/sites")
+
+    def test_help_diagram_fits_phones_in_every_language(self):
+        self.open("/help")
+        diagram = self.page.locator(".help-diagram")
+        expect(diagram.locator("img")).to_be_visible()
+        expect(diagram.locator(".help-flow")).to_be_hidden()
+        self.page.set_viewport_size({"width": 320, "height": 740})
+        self.page.locator(".menu-toggle").click()
+        for language in ("en", "de", "fr", "es"):
+            self.page.select_option("#ui-language", language)
+            expect(self.page.locator("html")).to_have_attribute("lang", language)
+            expect(diagram.locator("img")).to_be_hidden()
+            expect(diagram.locator(".help-flow")).to_be_visible()
+            self.no_sideways_scroll(language)
+        expect(diagram).to_have_attribute("href", re.compile(r"/architecture\.svg"))
 
     def test_the_back_link_names_the_page_it_leads_to_in_every_language(self):
         # a page of the same section leads up, any other page leads back
@@ -643,7 +661,7 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/settings")
 
-    def test_pyload_form_saves_the_folder_and_keeps_the_key_out_of_the_page(self):
+    def test_pyload_form_selects_pyload_and_keeps_the_key_out_of_the_page(self):
         self.enterContext(
             patch(
                 "quasarr.downloads.backends.pyload.validate_config",

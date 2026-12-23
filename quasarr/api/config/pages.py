@@ -119,8 +119,8 @@ def settings_ui():
 
 def settings_section(slug):
     if slug == "jdownloader":
-        # Saved links from before the page covered both downloaders.
-        redirect("/settings/downloader")
+        # Saved links from before downloader selection.
+        redirect("/settings/downloader?client=jdownloader")
     if slug not in SLUGS:
         redirect("/settings")
     ctx = settings_context()
