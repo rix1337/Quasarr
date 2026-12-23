@@ -58,7 +58,6 @@ class PyloadApiTests(unittest.TestCase):
                 "pyload_url": "http://pyload.invalid:8000",
                 "pyload_token": _KEY,
                 "pyload_done_dir": "/downloads",
-                "pyload_import_root": "/imports",
             }
         )
         Config("API").save("key", "synthetic-key")
@@ -184,7 +183,7 @@ class PyloadApiTests(unittest.TestCase):
         item, _ = self.item()
         self.assertEqual("completed", item["state"])
         self.assertTrue(item["import_ready"])
-        self.assertEqual(f"/imports/{folder}", item["output_path"])
+        self.assertEqual(f"/downloads/{folder}", item["output_path"])
         self.assertEqual(204, self.native("DELETE", path)[0])
         self.assertEqual(404, self.native("GET", path)[0])
 
@@ -284,7 +283,7 @@ class PyloadApiTests(unittest.TestCase):
             self.assertEqual(
                 (package_id, "Completed"), (slot["nzo_id"], slot["status"])
             )
-            self.assertTrue(slot["storage"].startswith("/imports/Quasarr-Example"))
+            self.assertTrue(slot["storage"].startswith("/downloads/Quasarr-Example"))
             for _ in range(2):
                 self.assertTrue(
                     self.sab("history", name="delete", value=package_id)["status"]

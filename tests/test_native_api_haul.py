@@ -133,7 +133,7 @@ class NativeHaulTests(unittest.TestCase):
         item, _ = self.item()
         self.assertEqual("completed", item["state"])
         self.assertTrue(item["import_ready"])
-        self.assertTrue(item["output_path"].startswith("/imports/Quasarr/"))
+        self.assertTrue(item["output_path"].startswith("/completed/Quasarr/"))
 
         self.assertEqual(204, self.api("DELETE", path)[0])
         self.assertEqual(404, self.api("GET", path)[0])

@@ -8,6 +8,7 @@ from quasarr.providers.html_templates import (
     render_form,
 )
 from quasarr.web.help import pyload_script_hint
+from quasarr.web.picker import downloader_picker
 
 
 def config_path_page(current_path):
@@ -35,17 +36,8 @@ def recovery_page(token):
     )
 
 
-def downloader_page():
-    return render_form(
-        "Choose a downloader",
-        """
-        <div class="button-row">
-            <a class="btn-secondary" href="/jdownloader" translate="no">JDownloader</a>
-            <a class="btn-secondary" href="/haul" translate="no">Haul</a>
-            <a class="btn-secondary" href="/pyload" translate="no">pyLoad</a>
-        </div>
-        """,
-    )
+def _downloader_page(name, form):
+    return render_form("Choose a downloader", downloader_picker(name, form, "/{}"))
 
 
 def device_page():
@@ -81,15 +73,14 @@ def device_page():
         <select id="device" name="device" translate="no"></select><br>
         {render_button("Save", "primary", {"type": "submit", "id": "storeBtn"})}
     </form>
-    <p><a href="/" data-ui>Choose a downloader</a></p>
     """
 
-    return render_form("Sign in to My JDownloader", verify_form_html)
+    return _downloader_page("jdownloader", verify_form_html)
 
 
 def haul_setup_page():
-    return render_form(
-        "Set up Haul",
+    return _downloader_page(
+        "haul",
         """
         <p>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</p>
         <p>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</p>
@@ -99,19 +90,16 @@ def haul_setup_page():
             <input type="url" id="haul-url" name="url" required>
             <label for="haul-token">API token</label>
             <input type="password" id="haul-token" name="token" required autocomplete="new-password">
-            <label for="haul-import-root">Import folder mapping (optional)</label>
-            <input type="text" id="haul-import-root" name="import_root">
-            <p>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</p>
+            <p>Your apps must see Haul's completed folder under the same path as Haul.</p>
             <button type="submit" class="btn-primary">Validate and use Haul</button>
         </form>
-        <p><a href="/" data-ui>Choose a downloader</a></p>
         """,
     )
 
 
 def pyload_setup_page():
-    return render_form(
-        "Set up pyLoad",
+    return _downloader_page(
+        "pyload",
         f"""
         <p>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</p>
         <p>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</p>
@@ -123,12 +111,9 @@ def pyload_setup_page():
             <input type="url" id="pyload-url" name="url" required>
             <label for="pyload-token">API key</label>
             <input type="password" id="pyload-token" name="token" required autocomplete="new-password">
-            <label for="pyload-import-root">Download folder in your apps (optional)</label>
-            <input type="text" id="pyload-import-root" name="import_root">
-            <p>Leave the folder empty if your apps use the same path as pyLoad.</p>
+            <p>Your apps must see pyLoad's download folder under the same path as pyLoad.</p>
             <button type="submit" class="btn-primary">Validate and use pyLoad</button>
         </form>
-        <p><a href="/" data-ui>Choose a downloader</a></p>
         """,
     )
 

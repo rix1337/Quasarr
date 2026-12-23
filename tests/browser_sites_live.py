@@ -346,35 +346,51 @@ class SitesLiveTests(unittest.TestCase):
         self.assertEqual("", Config("DL").get("user") or "")
 
     # --- 5: the site page -------------------------------------------------------------------
-    def test_site_pages_page_through_added_sites_in_key_order(self):
+    def test_a_site_page_switches_to_every_other_added_site(self):
         # added out of order, and one site that is not added at all
-        for key, host in (
-            ("by", "by.invalid"),
-            ("at", "at.invalid"),
-            ("dt", "dt.invalid"),
-        ):
-            self.add_site(key, host)
+        for key in ("by", "at", "dt"):
+            self.add_site(key, f"{key}.invalid")
         self.start()
-        self.page.set_viewport_size({"width": 390, "height": 800})
-        self.open("/sites/at")
-        pager = self.page.locator(".pager")
-        expect(pager.locator(".pager-pos")).to_have_text("1 of 3")
-        expect(pager.locator(".pager-prev")).to_have_count(0)
-        expect(pager.locator(".pager-next")).to_have_text("BY ›")
-        self.assertGreaterEqual(
-            pager.locator(".pager-next").bounding_box()["height"], 44
-        )
-        self.assertGreater(
-            pager.bounding_box()["y"], self.page.locator("#detail").bounding_box()["y"]
-        )
-        pager.locator(".pager-next").click()
-        expect(self.page).to_have_url(f"{self.base}/sites/by")
-        expect(pager.locator(".pager-pos")).to_have_text("2 of 3")
-        expect(pager.locator(".pager-prev")).to_have_text("‹ AT")
-        expect(pager.locator(".pager-next")).to_have_text("DT ›")
-        pager.locator(".pager-next").click()
-        expect(pager.locator(".pager-pos")).to_have_text("3 of 3")
-        expect(pager.locator(".pager-next")).to_have_count(0)
+        picker = self.page.locator("#site-picker")
+        jump = self.page.locator(".picker-jump")
+        for width in (390, 1280):
+            self.page.set_viewport_size({"width": width, "height": 800})
+            self.open("/sites/at")
+            expect(picker.locator(".addr")).to_have_text(
+                ["at.invalid", "by.invalid", "dt.invalid"]
+            )
+            expect(picker.locator("#site-count")).to_have_text("3")
+            detail = self.page.locator("#detail").bounding_box()
+            box = picker.bounding_box()
+            if width == 390:
+                # below the site, with a link to it at the top
+                self.assertGreater(box["y"], detail["y"] + detail["height"])
+                self.assertGreaterEqual(jump.bounding_box()["height"], 44)
+                jump.click()
+                expect(picker).to_be_in_viewport()
+            else:
+                self.assertGreater(box["x"], detail["x"] + detail["width"])
+                expect(jump).to_be_hidden()
+            for key in ("by", "dt"):
+                link = picker.locator(f'a[href="/sites/{key}"]')
+                self.assertGreaterEqual(link.bounding_box()["height"], 44)
+                link.focus()
+                self.page.keyboard.press("Enter")
+                expect(self.page).to_have_url(f"{self.base}/sites/{key}")
+                expect(picker.locator("[aria-current]")).to_contain_text(key.upper())
+            overflow = "document.documentElement.scrollWidth - innerWidth"
+            self.assertLessEqual(self.page.evaluate(overflow), 0)
+        # the overview stays one step away, not the site before
+        self.page.locator(".crumb-up").click()
+        expect(self.page).to_have_url(f"{self.base}/sites")
+        expect(self.page.locator("#site-AT")).to_be_visible()
+
+    def test_a_long_site_list_opens_at_the_current_site(self):
+        self.add_many(10)
+        self.start()
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.open("/sites/wd")
+        expect(self.page.locator("#site-picker [aria-current]")).to_be_in_viewport()
 
     def test_site_page_actions(self):
         self.add_site("at", "at.invalid")
@@ -1055,7 +1071,7 @@ class SitesLiveTests(unittest.TestCase):
             .replace("{error}", "synthetic failure")
         )
         expect(self.page.locator("#need-AT .consequence")).to_have_text(sentence)
-        self.paste("ZZ = zz.invalid", de["Check {count} line"].replace("{count}", "1"))
+        self.paste("ZZ = zz.invalid")
         expect(self.page.locator("#plan-rows")).to_contain_text(
             de["{key} is not a known site"].replace("{key}", "ZZ")
         )
@@ -1699,6 +1715,7 @@ class SitesLiveTests(unittest.TestCase):
         self.add_site("at", "at.invalid")
         self.start()
         self.open("/sites")
+        expect(self.page.locator("#site-AT")).to_be_visible()
         self.page.locator("#links-group a[href='/help#adding-sites']").click()
         expect(self.page).to_have_url(re.compile(r"/help#adding-sites$"))
         expect(self.page.locator(".help .dash-title")).to_have_text("Help")
@@ -1859,12 +1876,9 @@ class SitesLiveTests(unittest.TestCase):
         self.assertEqual(1, len(sizes), sizes)
         expect(self.page.locator(".day-col.today")).to_have_count(1)
         expect(self.page.locator(".remove-site")).to_have_text("Remove AT")
-        expect(self.page.locator(".pager")).to_be_visible()
-        # the pager is the last thing on the page
-        self.assertGreater(
-            self.page.locator(".pager").bounding_box()["y"],
-            self.page.locator(".remove-site").bounding_box()["y"],
-        )
+        # the only site has nothing to switch to
+        expect(self.page.locator("#site-picker")).to_be_hidden()
+        expect(self.page.locator(".picker-jump")).to_be_hidden()
 
     def test_a_custom_site_has_a_switch_off_row_with_undo(self):
         key = custom_sources.save_definition(new_definition())["key"]
@@ -1949,7 +1963,7 @@ class SitesLiveTests(unittest.TestCase):
         self.page.wait_for_timeout(300)
         self.assertEqual("at.invalid", hostname_of("at"))
 
-    def test_the_pager_follows_the_board_order_and_names_custom_sites(self):
+    def test_the_site_list_follows_the_board_order_and_names_custom_sites(self):
         self.add_site("at", "at.invalid")
         self.add_site("by", "by.invalid")
         self.add_site("dl", "dl.invalid")
@@ -1957,13 +1971,13 @@ class SitesLiveTests(unittest.TestCase):
         self.assertEqual("", sites_setup.set_site_enabled(saved["key"], False))
         self.start()
         self.open("/sites/at")
-        pager = self.page.locator(".pager")
         # DL needs its login, AT and BY work, the custom site is last
-        expect(pager.locator(".pager-pos")).to_have_text("2 of 4")
-        expect(pager.locator(".pager-prev")).to_have_text("‹ DL")
-        expect(pager.locator(".pager-next")).to_have_text("BY ›")
-        self.open("/sites/by")
-        expect(pager.locator(".pager-next")).to_have_text("Synthetic ›")
+        expect(self.page.locator("#site-picker .addr")).to_have_text(
+            ["dl.invalid", "at.invalid", "by.invalid", "Synthetic"]
+        )
+        expect(self.page.locator("#site-picker small")).to_have_text(
+            ["Needs you", "Switched off"]
+        )
 
     def test_a_site_without_activity_has_no_legend_and_custom_rows_have_a_short_badge(
         self,
@@ -2149,20 +2163,6 @@ class SitesLiveTests(unittest.TestCase):
         self.open("/sites/at")
         expect(self.page.locator(".hero strong")).to_have_text("Not tested yet")
         expect(self.page.locator(".group.activity .days")).to_have_count(0)
-
-    def test_the_pager_is_one_row_at_390(self):
-        self.add_site("at", "at.invalid")
-        self.add_site("by", "by.invalid")
-        self.add_site("dt", "dt.invalid")
-        self.page.set_viewport_size({"width": 390, "height": 820})
-        self.start()
-        self.open("/sites/by")
-        expect(self.page.locator("#pager-host .pager")).to_be_visible()
-        tops = self.page.evaluate(
-            "() => [...document.querySelectorAll('#pager-host .pager > *')]"
-            ".map(n => { const b = n.getBoundingClientRect(); return Math.round(b.top + b.height / 2) })"
-        )
-        self.assertEqual(1, len(set(tops)))
 
     def test_leftovers_of_an_import_survive_a_reload(self):
         self.detected = []

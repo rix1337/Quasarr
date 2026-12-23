@@ -11,7 +11,6 @@ from quasarr.constants import (
     TIMEOUT_SLOW_MODE_DEFINITIONS,
     TIMEOUT_SLOW_MODE_MULTIPLIER,
 )
-from quasarr.downloads.backends.config import BACKENDS
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.providers.notifications.helpers.notification_types import (
     get_notification_type_label,
@@ -20,6 +19,7 @@ from quasarr.providers.notifications.helpers.notification_types import (
 from quasarr.web import icon
 from quasarr.web.help import pyload_script_hint
 from quasarr.web.layout import json_for_script
+from quasarr.web.picker import downloader_picker
 
 # slug, icon, title: one overview row and one page each, in the order of the overview
 SECTIONS = (
@@ -48,8 +48,8 @@ LEGACY_ANCHORS = {
     "apiDetails": "arr-connection",
     "urlInput": "arr-connection",
     "apiKeyInput": "arr-connection",
-    "jdDetails": "downloader",
-    "jd-user": "downloader",
+    "jdDetails": "downloader?client=jdownloader",
+    "jd-user": "downloader?client=jdownloader",
     "arrDetails": "radarr",
     "radarrUrl": "radarr",
     "radarrApiKey": "radarr",
@@ -194,7 +194,7 @@ def settings_status(ctx):
     slow = len(slow_keys)
 
     rows = {
-        "arr-connection": (None, "Radarr, Sonarr, Lidarr", None),
+        "arr-connection": (None, "Radarr, Sonarr, Lidarr, Magazarr", None),
         "downloader": downloader_summary,
         "radarr": arr("Radarr", ctx["radarr_ok"]),
         "sonarr": arr("Sonarr", ctx["sonarr_ok"]),
@@ -234,8 +234,13 @@ def settings_status(ctx):
         slug: {"state": state, "key": key, "values": values, "page_key": key}
         for slug, (state, key, values) in rows.items()
     }
-    if jd["connected"] and selected == "jdownloader":
-        status["downloader"]["page_key"] = "Connected to {device}"
+    if selected == "jdownloader":
+        # The page also shows the other downloaders, so its status names this one.
+        status["downloader"]["page_key"] = {
+            "ok": "JDownloader connected to {device}",
+            "error": "JDownloader not connected",
+            "warn": "JDownloader not set up",
+        }[downloader_summary[0]]
     return status
 
 
@@ -434,6 +439,13 @@ def _arr_connection(ctx):
         ],
         "In Radarr, Sonarr or Lidarr",
         css="steps",
+    ) + group(
+        [
+            '<div class="row" data-ui>Settings › Quasarr</div>',
+            '<div class="row" data-ui>Enter the URL and API key below</div>',
+        ],
+        "In Magazarr",
+        css="steps",
     )
     values = group(
         [
@@ -528,21 +540,15 @@ def _haul_settings(ctx, active):
                     "password",
                     extra=' autocomplete="new-password"',
                 ),
-                _field(
-                    "haul-import-root",
-                    "Import folder mapping (optional)",
-                    ctx.get("haul_import_root", ""),
-                ),
                 *actions,
             ],
-            "Haul",
             note="haul-status",
             foot=(
                 "<span data-ui>Leave the token blank to keep the saved token.</span> "
                 if ctx.get("haul_url")
                 else ""
             )
-            + "<span data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</span> "
+            + "<span data-ui>Your apps must see Haul's completed folder under the same path as Haul.</span> "
             "<span data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</span>",
         ),
         "haul-form",
@@ -575,14 +581,8 @@ def _pyload_settings(ctx, active):
                     "password",
                     extra=' autocomplete="new-password"',
                 ),
-                _field(
-                    "pyload-import-root",
-                    "Download folder in your apps (optional)",
-                    ctx.get("pyload_import_root", ""),
-                ),
                 *actions,
             ],
-            "pyLoad",
             note="pyload-status",
             foot=(
                 (
@@ -590,7 +590,7 @@ def _pyload_settings(ctx, active):
                     if ctx.get("pyload_url")
                     else '<span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. '
                 )
-                + "<span data-ui>Leave the folder empty if your apps use the same path as pyLoad.</span> "
+                + "<span data-ui>Your apps must see pyLoad's download folder under the same path as pyLoad.</span> "
                 "<span data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</span>"
             ),
         )
@@ -637,7 +637,6 @@ def _jdownloader(ctx, active):
                 ),
                 *select,
             ],
-            "JDownloader",
             note="jd-status",
             foot="JDownloader must be running and signed in to My JDownloader.",
         ),
@@ -661,28 +660,20 @@ def _jdownloader(ctx, active):
     )
 
 
-def _downloader(ctx):
+def _downloader(ctx, client):
     selected = ctx.get("downloader_status", {}).get("selected")
     forms = {
-        "jdownloader": _jdownloader(ctx, selected == "jdownloader"),
-        "haul": _haul_settings(ctx, selected == "haul"),
-        "pyload": _pyload_settings(ctx, selected == "pyload"),
+        "jdownloader": _jdownloader,
+        "haul": _haul_settings,
+        "pyload": _pyload_settings,
     }
-    if selected is None:
-        return "".join(forms.values())
-
-    selection = group(
-        [
-            message(
-                "New downloads use {name}",
-                {"name": BACKENDS[selected]},
-                tag="div",
-                css="row",
-            )
-        ]
+    name = client if client in forms else selected or "jdownloader"
+    return downloader_picker(
+        name,
+        forms[name](ctx, name == selected),
+        "/settings/downloader?client={}",
+        selected,
     )
-    # The selected downloader comes first.
-    return selection + forms.pop(selected) + "".join(forms.values())
 
 
 def _locked(names, name):
@@ -958,12 +949,12 @@ def _script_config(ctx):
     }
 
 
-def render_settings_page(slug, ctx):
+def render_settings_page(slug, ctx, client=None):
     """One section's groups under a header with its current status and a pager."""
     title = TITLES[slug]
     body = {
         "arr-connection": _arr_connection,
-        "downloader": _downloader,
+        "downloader": lambda c: _downloader(c, client),
         "radarr": lambda c: _arr(c, "Radarr"),
         "sonarr": lambda c: _arr(c, "Sonarr"),
         "crypters": _crypters,

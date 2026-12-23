@@ -197,13 +197,10 @@ class PyloadHTTP:
 
     def validate(self, config, *, configure=False):
         result = dict(configured=False, reachable=False, ready=False)
-        import_root = config.get("import_root", "")
         if not self.url:
             reason = LogMessage("Enter a valid pyLoad base URL.")
         elif not isinstance(self.token, str) or not re.fullmatch(r"[!-~]+", self.token):
             reason = LogMessage("Enter a valid pyLoad API key.")
-        elif import_root and not normalize_root(import_root):
-            reason = LogMessage("The pyLoad folder path must be absolute.")
         else:
             result["configured"] = True
             try:

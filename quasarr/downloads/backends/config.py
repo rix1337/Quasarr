@@ -31,16 +31,14 @@ def _server_config(shared_state, name, keys):
 
 
 def haul_config(shared_state):
-    return _server_config(
-        shared_state, "haul", ("url", "token", "done_dir", "import_root")
-    )
+    return _server_config(shared_state, "haul", ("url", "token", "done_dir"))
 
 
 def pyload_config(shared_state):
     return _server_config(
         shared_state,
         "pyload",
-        ("url", "token", "done_dir", "import_root"),
+        ("url", "token", "done_dir"),
     )
 
 

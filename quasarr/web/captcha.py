@@ -5,6 +5,7 @@ from urllib.parse import quote, urlsplit
 
 from quasarr.providers.html_templates import render_centered_html
 from quasarr.web import icon
+from quasarr.web.picker import picker
 
 PROVIDERS = {
     "al": "AL",
@@ -72,19 +73,15 @@ def empty():
 def _queue(packages, active):
     if len(packages) < 2:
         return ""
-    rows = []
-    for key, title in packages:
-        name = f'<span translate="no">{escape(title)}</span>'
-        if key == active:
-            item = f'<span aria-current="true">{name}</span>'
-        else:
-            item = f'<a href="/captcha?package_id={quote(key, safe="")}">{name}{icon("next")}</a>'
-        rows.append(f"<li>{item}</li>")
-    return f"""
-        <section id="waiting-packages" tabindex="-1">
-            <h3><span data-ui>Waiting packages</span> <span>{len(packages)}</span></h3>
-            <ol>{"".join(rows)}</ol>
-        </section>"""
+    entries = [
+        (
+            f"/captcha?package_id={quote(key, safe='')}",
+            f'<span translate="no">{escape(title)}</span>',
+            key == active,
+        )
+        for key, title in packages
+    ]
+    return picker("waiting-packages", "Waiting packages", entries, len(packages))
 
 
 def challenge(
@@ -104,11 +101,11 @@ def challenge(
         else ""
     )
     return _page(f"""
-        <div class="challenge" data-package="{escape(package_id)}" data-guide="hide{name}SetupInstructions">
+        <div class="challenge picker-layout" data-package="{escape(package_id)}" data-guide="hide{name}SetupInstructions">
             <section class="challenge-main">
                 <div class="queue-meta">
                     {icon("packages")}<span data-ui>Package</span>
-                    {'<a href="#waiting-packages">Switch package</a>' if queue else ""}
+                    {'<a class="picker-jump" href="#waiting-packages">Switch package</a>' if queue else ""}
                 </div>
                 <h3 translate="no">{escape(title)}</h3>
                 <div id="failed-attempts-warning" role="status" hidden>

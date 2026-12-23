@@ -214,7 +214,6 @@ class PyloadTestCase(unittest.TestCase):
             "url": "http://pyload.invalid:8000",
             "token": _KEY,
             "done_dir": "/downloads",
-            "import_root": "/imports",
         }
         self.state = SimpleNamespace(
             values={
@@ -350,7 +349,7 @@ class MirrorTests(PyloadTestCase):
         self.assertRegex(second["folder"], r"^Quasarr-Example-Release--[0-9a-f]{32}$")
 
         self.server.finish()
-        self.assertEqual("/imports/" + second["folder"], self.poll()["storage"])
+        self.assertEqual("/downloads/" + second["folder"], self.poll()["storage"])
 
     def test_every_mirror_can_fail(self):
         first = self.start(*_A, *_B)
@@ -508,7 +507,7 @@ class MirrorTests(PyloadTestCase):
         for _ in range(2):
             self.poll()
         folder = self.server.finish()
-        self.assertEqual(f"/imports/{folder}", self.poll()["storage"])
+        self.assertEqual(f"/downloads/{folder}", self.poll()["storage"])
         self.assertEqual(_A, [link["url"] for link in self.server.queued["links"]])
 
 
@@ -527,7 +526,7 @@ class ProgressTests(PyloadTestCase):
         folder = self.server.finish()
         row = self.poll()
         self.assertEqual(
-            ("Completed", f"/imports/{folder}", 10),
+            ("Completed", f"/downloads/{folder}", 10),
             (row["status"], row["storage"], row["bytes"]),
         )
         # Clearing finished packages in pyLoad or an outage changes nothing.
@@ -1230,7 +1229,6 @@ class ConfigTests(PyloadTestCase):
         self.assertIn("base URL", self.reason(url="nonsense"))
         self.assertIn("valid pyLoad API key", self.reason(token=""))
         self.assertIn("rejected the API key", self.reason(token="pl_other"))
-        self.assertIn("absolute", self.reason(import_root="relative"))
         self.assertIn("folder changed", self.reason(done_dir="/elsewhere"))
         for option, text in (
             ("enabled", "Activate"),

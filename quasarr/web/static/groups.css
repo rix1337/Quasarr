@@ -7,7 +7,9 @@ html:root { --ok-color: var(--success-color); --warn-color: #8f5600; }
 
 /* One page column for every list page, Sites and Settings alike: same width, same left edge. */
 body:has(.primary-nav) .inner:is(:has(.sites), :has(.settings-page), :has(#settings-board), :has(#packages-content), :has(.category-list), :has(.help)) { max-width: 760px; width: 100%; margin-inline: auto; }
+@media (min-width: 1100px) { body:has(.primary-nav) .inner:has(.settings-page #downloaders) { max-width: 1040px; } }
 body .inner:has(.sites) { max-width: 760px; }
+@media (min-width: 1100px) { body .inner:has(#site-picker:not([hidden])) { max-width: 1040px; } }
 
 /* the one status light: green works, amber needs you, red is broken, hollow is off or not used */
 .status-light { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok-color); box-sizing: border-box; }

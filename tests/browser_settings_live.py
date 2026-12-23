@@ -6,6 +6,7 @@ Only the outside world is replaced: the JDownloader login, the browser solver an
 *arr connection checks. Every save is then read back from the stored state.
 """
 
+import json
 import os
 import re
 import tempfile
@@ -248,14 +249,34 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator("#tile-sites").click()
         expect(self.page).to_have_url(f"{self.base}/sites")
 
-    def test_a_subpage_back_link_returns_to_the_page_you_came_from(self):
+    def test_the_back_link_names_the_page_it_leads_to_in_every_language(self):
+        # a page of the same section leads up, any other page leads back
+        for start, tile, page, target in (
+            ("/", "#tile-downloader", "Overview", "/"),
+            ("/settings/radarr", ".pager-next", "Settings", "/settings"),
+        ):
+            for language in ("en", "de", "fr", "es"):
+                self.open(start)
+                self.page.select_option("#ui-language", language)
+                self.page.locator(tile).click()
+                crumb = self.page.locator(".crumb-up")
+                expect(crumb).to_have_attribute("href", target)
+                name = page
+                if language != "en":
+                    catalog = Path(web_server.__file__).parents[1] / "web/static/i18n"
+                    text = (catalog / f"{language}.json").read_text(encoding="utf-8")
+                    name = json.loads(text)[page]
+                expect(crumb.locator("[data-ui]")).to_have_text(name)
+                crumb.click()
+                expect(self.page).to_have_url(self.base + target)
+
+    def test_a_jump_to_the_downloader_list_does_not_use_up_the_way_back(self):
+        self.page.set_viewport_size({"width": 390, "height": 800})
         self.open("/")
         self.page.locator("#tile-downloader").click()
-        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
-        crumb = self.page.locator(".crumb-up")
-        expect(crumb).to_have_attribute("href", "/")
-        expect(crumb).to_contain_text("Back")
-        crumb.click()
+        self.page.locator(".picker-jump").click()
+        expect(self.page.locator("#downloaders")).to_be_in_viewport()
+        self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/")
 
     def test_desktop_language_picker_keeps_space_for_the_globe(self):
@@ -382,13 +403,11 @@ class SettingsLiveTests(unittest.TestCase):
             "synthetic-token", Config("SponsorsHelper").get("github_token")
         )
 
-    def test_back_traverses_two_settings_pages_without_revisiting_them(self):
+    def test_the_link_up_from_a_second_settings_page_skips_the_first(self):
         self.open("/settings")
         self.page.locator("#card-downloader").click()
         self.page.locator('a[href="/settings/radarr"]').click()
         expect(self.page).to_have_url(f"{self.base}/settings/radarr")
-        self.page.locator(".crumb-up").click()
-        expect(self.page).to_have_url(f"{self.base}/settings/downloader")
         self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/settings")
 
@@ -414,7 +433,7 @@ class SettingsLiveTests(unittest.TestCase):
     def test_the_pyload_script_opens_in_view_and_copies_with_and_without_clipboard_api(
         self,
     ):
-        self.open("/settings/downloader")
+        self.open("/settings/downloader?client=pyload")
         self.page.locator("#pyload-url").fill("http://pyload.invalid")
         with self.page.expect_popup() as popup:
             self.page.locator("#pyload-form .setup-alert a").click()
@@ -516,7 +535,7 @@ class SettingsLiveTests(unittest.TestCase):
     # --- instant save: change, reload, still there ---------------------------------------
     def test_arr_connection_shows_the_steps_and_asks_before_a_new_key(self):
         self.open("/settings/arr-connection")
-        expect(self.page.locator(".steps .row")).to_have_count(3)
+        expect(self.page.locator(".steps .row")).to_have_count(5)
         key = self.page.locator("#apiKeyInput")
         expect(key).to_have_attribute("type", "password")
         self.page.locator("#toggleKey").click()
@@ -561,6 +580,7 @@ class SettingsLiveTests(unittest.TestCase):
         )
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.open("/settings/downloader")
+        self.page.locator("#downloaders").get_by_role("link", name="Haul").click()
         self.page.fill("#haul-url", "https://haul.invalid")
         self.page.fill("#haul-token", "synthetic-haul-token")
         self.page.locator("#select-haul").click()
@@ -586,6 +606,9 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator("#tile-downloader").click()
         expect(self.page).to_have_url(f"{self.base}/settings/downloader")
 
+        self.page.locator("#downloaders").get_by_role(
+            "link", name="JDownloader"
+        ).click()
         expect(self.page.locator("#select-jdownloader")).to_be_disabled()
         self.page.fill("#jd-user", "sample@example.invalid")
         self.page.fill("#jd-pass", "sample")
@@ -602,9 +625,23 @@ class SettingsLiveTests(unittest.TestCase):
         self.page.locator("#verifyJDCredentials").click()
         expect(self.page.locator("#select-jdownloader")).to_be_enabled()
         self.page.locator("#select-jdownloader").click()
-        expect(self.page.locator("#page-status")).to_contain_text("Connected to pc")
+        expect(self.page.locator("#page-status")).to_contain_text("connected to pc")
         self.assertEqual("jdownloader", Config("Downloader").get("backend"))
         self.assertEqual("synthetic-haul-token", Config("Downloader").get("haul_token"))
+
+    def test_downloaders_switch_by_keyboard_and_the_back_link_skips_them(self):
+        self.open("/settings")
+        self.page.locator("#card-downloader").click()
+        for name in ("Haul", "pyLoad"):
+            link = self.page.locator("#downloaders").get_by_role("link", name=name)
+            link.focus()
+            self.page.keyboard.press("Enter")
+            expect(self.page.locator(".picker-head h3")).to_have_text(name)
+            expect(self.page.locator("#downloaders [aria-current]")).to_have_text(name)
+            expect(self.page.locator(".settings-body form")).to_have_count(1)
+        expect(self.page.locator("#downloaders small")).to_have_text("In use")
+        self.page.locator(".crumb-up").click()
+        expect(self.page).to_have_url(f"{self.base}/settings")
 
     def test_pyload_form_saves_the_folder_and_keeps_the_key_out_of_the_page(self):
         self.enterContext(
@@ -621,24 +658,22 @@ class SettingsLiveTests(unittest.TestCase):
         )
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.open("/settings/downloader")
+        self.page.locator("#downloaders").get_by_role("link", name="pyLoad").click()
         self.page.fill("#pyload-url", "http://pyload.invalid:8000")
         self.page.fill("#pyload-token", "pl_synthetic-key")
-        self.page.fill("#pyload-import-root", "/data/pyload")
         self.page.locator("#select-pyload").click()
         expect(self.page.locator("#page-status")).to_contain_text("pyLoad connected")
         expect(self.page.locator("#pyload-token")).to_have_value("")
-        expect(self.page.locator("#pyload-import-root")).to_have_value("/data/pyload")
         self.assertNotIn("pl_synthetic-key", self.page.content())
         saved = Config("Downloader")
         self.assertEqual("pyload", saved.get("backend"))
         self.assertEqual("pl_synthetic-key", saved.get("pyload_token"))
-        self.assertEqual("/data/pyload", saved.get("pyload_import_root"))
         self.open("/")
         expect(self.page.locator("#tile-downloader .tile-title")).to_have_text("pyLoad")
 
     def test_jdownloader_connect_verifies_then_the_device_is_chosen_in_place(self):
         self.open("/settings/downloader")
-        expect(self.page.locator("#page-status")).to_contain_text("Not set up")
+        expect(self.page.locator("#page-status")).to_contain_text("not set up")
         expect(self.page.locator("#page-status .status-light")).to_have_class(
             "status-light warn"
         )
@@ -656,7 +691,7 @@ class SettingsLiveTests(unittest.TestCase):
             "Quasarr sends downloads to this device"
         )
         self.page.locator("#jd-devices label", has_text="pc").click()
-        expect(self.page.locator("#page-status")).to_contain_text("Connected to pc")
+        expect(self.page.locator("#page-status")).to_contain_text("connected to pc")
         expect(self.page.locator("#jd-devices input:checked")).to_have_value("pc")
         config = Config("JDownloader")
         self.assertEqual(
@@ -812,7 +847,7 @@ class SettingsLiveTests(unittest.TestCase):
     def test_old_overview_anchors_lead_to_the_new_pages(self):
         for old, page, field in (
             ("arrDetails", "radarr", "#radarrUrl"),
-            ("jdDetails", "downloader", "#jd-user"),
+            ("jdDetails", "downloader?client=jdownloader", "#jd-user"),
             (
                 "crypterDetails",
                 "crypters",
@@ -1071,7 +1106,7 @@ class SettingsLiveTests(unittest.TestCase):
     def test_every_list_page_starts_at_the_same_edge_and_width(self):
         self.add_a_site()
         edges = {}
-        for path in ("/settings", "/settings/downloader", "/sites"):
+        for path in ("/settings", "/settings/radarr", "/sites"):
             self.open(path)
             self.page.locator(".inner h2, .inner .page-title").first.wait_for()
             edges[path] = self.page.evaluate(

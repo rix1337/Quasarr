@@ -57,13 +57,10 @@ class HaulHTTP:
 
     def validate(self, config, *, require_extraction=True):
         result = dict(configured=False, reachable=False, ready=False)
-        import_root = config.get("import_root", "")
         if not self.url:
             reason = LogMessage("Enter a valid Haul base URL.")
         elif not isinstance(self.token, str) or not re.fullmatch(r"[!-~]+", self.token):
             reason = LogMessage("Enter a valid Haul API token.")
-        elif import_root and not normalize_root(import_root):
-            reason = LogMessage("The Haul import path must be absolute.")
         else:
             result["configured"] = True
             try:

@@ -2,7 +2,7 @@
 
 # Quasarr
 
-Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader, [Haul](https://github.com/firsttris/haul), or [pyLoad](https://github.com/pyload/pyload). It handles CAPTCHA-protected links, too. No NZBs, no torrents.
+Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to [JDownloader](https://jdownloader.org), [Haul](https://github.com/firsttris/haul), or [pyLoad](https://github.com/pyload/pyload). It handles CAPTCHA-protected links, too. No NZBs, no torrents.
 
 <a href="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg"><img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors." width="100%"></a>
 

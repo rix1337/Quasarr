@@ -5,6 +5,7 @@ from quasarr.providers.html_templates import render_centered_html
 from quasarr.search.sources.templates import get_template_keys
 from quasarr.web import icon
 from quasarr.web.layout import json_for_script
+from quasarr.web.picker import picker
 
 
 def _flags():
@@ -138,11 +139,15 @@ def render_site_page(config):
 <div class="sites site-page" id="site-page">
   <nav class="crumbs" aria-label="Sites">
     <a href="{home}" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Sites</span></a>
+    <a href="#site-picker" class="picker-jump" data-ui>Switch site</a>
   </nav>
   <div id="site-feedback" role="status"></div>
 <div id="sites-live" class="sr-only" role="status" aria-live="polite"></div>
-  <div id="detail" class="detail-host"><div class="skeleton" aria-hidden="true"><span class="skel tall"></span><span class="skel"></span><span class="skel"></span></div></div>
-  <div id="pager-host"></div>
+  <div class="picker-layout">
+    <div id="detail" class="detail-host picker-main"><div class="skeleton" aria-hidden="true"><span class="skel tall"></span><span class="skel"></span><span class="skel"></span></div></div>
+    {picker("site-picker", "Sites", [], '<span id="site-count"></span>')}
+  </div>
+  <template id="picker-next">{icon("next")}</template>
 </div>
 <script src="/static/site-requirements.js"></script>
 <script src="/static/sites-common.js"></script>

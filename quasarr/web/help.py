@@ -145,7 +145,7 @@ def render_help():
   </blockquote>
   <ol>
     <li data-ui><span data-ui>Start JDownloader and connect it to</span> <a href="https://my.jdownloader.org" target="_blank" rel="noopener noreferrer" translate="no">My JDownloader</a>.</li>
-    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=jdownloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
   </ol>
 
   <details>
@@ -157,8 +157,8 @@ def render_help():
   <ol>
     <li data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</li>
     <li data-ui>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</li>
-    <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
-    <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
+    <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=haul"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>Your apps must see Haul's completed folder under the same path as Haul.</li>
   </ol>
 
   <h4 id="pyload" translate="no">pyLoad</h4>
@@ -168,8 +168,8 @@ def render_help():
   <ol>
     <li data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</li>
     <li data-ui><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</li>
-    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
-    <li data-ui>If your apps see pyLoad's download folder under a different path, enter that path too.</li>
+    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=pyload"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>Your apps must see pyLoad's download folder under the same path as pyLoad.</li>
   </ol>
   <details>
     <summary data-ui>What works differently with pyLoad</summary>
@@ -244,7 +244,6 @@ def render_help():
         <tr><td data-ui>Quasarr API Key</td><td data-ui>Your Quasarr API key</td></tr>
         <tr><td data-ui>Search category</td><td data-ui><code translate="no">7000</code></td></tr>
         <tr><td data-ui>Download category</td><td data-ui><code translate="no">docs</code></td></tr>
-        <tr><td data-ui>JDownloader import root</td><td data-ui><code translate="no">/output</code><span data-ui>, or the same internal path where completed packages are visible</span></td></tr>
         <tr><td data-ui>Library directory</td><td data-ui><code translate="no">/library</code><span data-ui>, or wherever Magazarr should store imported PDFs</span></td></tr>
       </tbody>
     </table>

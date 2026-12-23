@@ -45,9 +45,7 @@ LINK_CHECK_TIMEOUT = 120
 # A submission without an answer that Haul does not list by then never arrived.
 CLAIM_TIMEOUT = 120
 
-haul_store = JobStore(
-    "haul_downloads", "haul-cleanup", ("url", "done_dir", "import_root")
-)
+haul_store = JobStore("haul_downloads", "haul-cleanup", ("url", "done_dir"))
 forget_receipt = haul_store.forget_receipt
 owns = haul_store.owns
 removing = haul_store.removing
@@ -103,7 +101,6 @@ class HaulBackend:
         self.instance = (
             self.http.url,
             normalize_root(config.get("done_dir")),
-            normalize_root(config.get("import_root")),
         )
 
     def health(self):

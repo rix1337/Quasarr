@@ -3,6 +3,7 @@
 import io
 import json
 import re
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -65,7 +66,6 @@ class DownloaderSetupTests(unittest.TestCase):
             "backend": "haul",
             "url": "https://haul.invalid/",
             "token": "synthetic-haul-token",
-            "import_root": "/mnt/downloads",
         }
 
     def jobs(self, name):
@@ -266,6 +266,29 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertEqual(haul_config(shared_state)["token"], "synthetic-new-token")
         self.assertEqual(selected_backend(shared_state), "jdownloader")
 
+    def test_jobs_of_the_first_release_survive_the_removed_folder_mapping(self):
+        store = haul.haul_store
+        old = store._schema.replace(
+            "    done_dir TEXT NOT NULL,",
+            "    done_dir TEXT NOT NULL,\n    import_root TEXT NOT NULL,",
+        )
+        self.assertIn("import_root", old)
+        with sqlite3.connect(self.values["dbfile"]) as conn:
+            conn.execute(old)
+            conn.execute(
+                "INSERT INTO haul_downloads (package_id, title, url, done_dir,"
+                " import_root, target_dir, nonce, submitted_at, state) VALUES"
+                " ('Quasarr_a', 'A', 'https://haul.invalid', '/downloads',"
+                " '/mnt/downloads', 'Quasarr/A', 'n', 1, 'attached')"
+            )
+        conn.close()
+        instance = ("https://haul.invalid", "/downloads")
+        for _ in range(2):
+            store.claim(shared_state, "Quasarr_b", "B", instance, "Quasarr/B")
+        jobs = store.jobs(shared_state)
+        self.assertEqual(["Quasarr_a", "Quasarr_b"], [j["package_id"] for j in jobs])
+        self.assertNotIn("import_root", jobs[0].keys())
+
     def test_removed_jobs_of_a_dead_server_do_not_block_a_new_address(self):
         self.assertEqual(self.request("/settings", self.candidate)[0], 200)
         config = haul_config(shared_state)
@@ -274,7 +297,7 @@ class DownloaderSetupTests(unittest.TestCase):
                 shared_state,
                 package_id,
                 package_id,
-                (config["url"], config["done_dir"], config["import_root"]),
+                (config["url"], config["done_dir"]),
                 haul.new_job_folder("Quasarr/", package_id),
             )
         moved = dict(self.candidate, url="https://another.invalid")
@@ -333,7 +356,6 @@ class DownloaderSetupTests(unittest.TestCase):
             "backend": "pyload",
             "url": "http://pyload.invalid:8000/",
             "token": "pl_synthetic-key",
-            "import_root": "/data/pyload",
         }
         with (
             patch(
@@ -345,7 +367,7 @@ class DownloaderSetupTests(unittest.TestCase):
         ):
             app = downloader_config(shared_state)
             self.assertIn(b"/pyload", self.request("/", app=app)[1])
-            self.assertIn(b'name="import_root"', self.request("/pyload", app=app)[1])
+            self.assertIn(b'name="token"', self.request("/pyload", app=app)[1])
             status, body = self.request(
                 "/api/setup/downloader", candidate, form=True, app=app
             )
@@ -364,7 +386,6 @@ class DownloaderSetupTests(unittest.TestCase):
                     "url": "http://pyload.invalid:8000",
                     "token": candidate["token"],
                     "done_dir": "/downloads",
-                    "import_root": "/data/pyload",
                 },
             )
             _, body = self.request("/status")
@@ -376,12 +397,9 @@ class DownloaderSetupTests(unittest.TestCase):
             validate.reset_mock()
             moved = dict(candidate, url="http://other.invalid", token="")
             self.assertEqual(self.request("/settings", moved)[0], 400)
-            relative = dict(candidate, import_root="pyload")
-            self.assertEqual(self.request("/settings", relative)[0], 400)
             with self.jobs("pyload"):
-                for change in ({"url": "http://other.invalid"}, {"import_root": ""}):
-                    status, _ = self.request("/settings", dict(candidate, **change))
-                    self.assertEqual(status, 409)
+                other = dict(candidate, url="http://other.invalid")
+                self.assertEqual(self.request("/settings", other)[0], 409)
                 validate.assert_not_called()
                 rotated = dict(candidate, token="pl_new-key")
                 self.assertEqual(self.request("/settings", rotated)[0], 200)

@@ -24,7 +24,7 @@ CODE = {
 TAGS = {
     "a", "b", "p", "li", "ul", "h1", "h3", "h4", "div", "span", "strong", "pre",
     "form", "input", "button", "article", "section", "header", "details", "summary",
-    "img", "textarea", "select", "label",
+    "img", "textarea", "select", "label", "ol", "small",
 }  # fmt: skip
 WORDS = {
     "alert", "polite", "dialog", "group", "tab", "tablist", "status", "question",
@@ -40,7 +40,7 @@ WORDS = {
     "global-modal-content", "plan-host",
     "problem-text", "inline-form address-form", "inline-form login-form",
     "link-button switch-site", "current-password", "new-password", "submit", "summary", "apply", "add", "box", "plan", "hint",
-    "object", "nav", "next", "prev", "number", "sites-hash", "title", "quasarr-import-text", "tabpanel", "catalog", "btn-primary submit", "primary", "TEMPLATE", "key-link", "plan-single", "sites-import-left", "null", "pointercancel", "pointerdown", "pointermove", "pointerup", "sites-refocus-remove", "sites-removed",
+    "object", "picker-site", "site-picker", "next", "number", "sites-hash", "title", "quasarr-import-text", "tabpanel", "catalog", "btn-primary submit", "primary", "TEMPLATE", "key-link", "plan-single", "sites-import-left", "null", "pointercancel", "pointerdown", "pointermove", "pointerup", "sites-refocus-remove", "sites-removed",
     "sites-live", ":test:", ":row:",
 }  # fmt: skip
 
@@ -224,10 +224,6 @@ class SitesCatalogTests(unittest.TestCase):
 
     def test_one_term_names_one_state_in_every_place(self):
         for language, catalog in catalogs().items():
-            for state in ("Working", "Needs you", "Switched off"):
-                self.assertEqual(
-                    catalog[state] + " {count}", catalog[f"{state} {{count}}"], language
-                )
             self.assertEqual(catalog["Off"], catalog["Switched off"], language)
             self.assertNotEqual(catalog["Account login"], catalog["Log in"], language)
 

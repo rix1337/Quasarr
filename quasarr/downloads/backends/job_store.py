@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS {table} (
     def _write(self, shared_state):
         with _connect(self.dbfile(shared_state)) as conn:
             conn.execute(self._schema)
+            # 9.0.0 created the tables with a folder mapping that no longer exists.
+            if any(
+                column["name"] == "import_root"
+                for column in conn.execute(f"PRAGMA table_info({self.table})")
+            ):
+                conn.execute(f"ALTER TABLE {self.table} DROP COLUMN import_root")
             yield conn
 
     def jobs(self, shared_state, package_id=None, include_removed=False):

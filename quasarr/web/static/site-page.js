@@ -52,35 +52,37 @@
         },
       });
     }); });
-    if (board.success) pager(board.sites);
+    if (board.success) showPicker(board.sites);
     if (wantsLogin) focusLogin();
     // an Undo by keyboard lands back on the Remove row it came from
     if (refocusRemove) { refocusRemove = false; const row = host.querySelector('.remove-site'); if (row) row.focus(); }
   }
 
-  // Previous and next site in the order of the overview: Needs you, Working, Switched off; by key within each.
-  function pager(sites) {
-    const rank = site => {
-      const verdict = U.assess(site, site.key === key ? verify : undefined);
-      return verdict.off ? 2 : verdict.needs ? 0 : 1;
-    };
+  // Every site in the order of the overview: Needs you, Working, Switched off; by key within each.
+  function showPicker(sites) {
+    const verdicts = new Map(sites.map(site => [site, U.assess(site, site.key === key ? verify : undefined)]));
+    const rank = site => verdicts.get(site).off ? 2 : verdicts.get(site).needs ? 0 : 1;
     const order = sites.slice().sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key));
-    const index = order.findIndex(site => site.key === key);
-    const box = document.getElementById('pager-host');
-    box.replaceChildren();
-    if (index < 0) return;
-    const link = (site, before) => {
-      const arrow = el('span', {'aria-hidden': 'true', text: before ? '‹' : '›'});
-      const name = el('span', {translate: 'no', text: site.kind === 'custom' ? site.name : site.key});
-      return el('a', {className: before ? 'pager-prev' : 'pager-next', rel: before ? 'prev' : 'next', href: U.keyUrl(site),
-        title: site.name}, before ? [arrow, ' ', name] : [name, ' ', arrow]);
-    };
-    const position = uiMessage('{position} of {total}', {position: index + 1, total: order.length});
-    position.className = 'pager-pos';
-    box.appendChild(el('nav', {className: 'pager', 'aria-label': 'Previous and next site'}, [
-      index > 0 ? link(order[index - 1], true) : el('span'),
-      position,
-      index < order.length - 1 ? link(order[index + 1], false) : el('span')]));
+    const box = document.getElementById('site-picker');
+    // nothing to switch to
+    const alone = !order.some(site => site.key !== key);
+    box.hidden = alone;
+    document.querySelector('.picker-jump').hidden = alone;
+    document.getElementById('site-count').textContent = order.length;
+    const list = box.querySelector('ol');
+    const drawn = list.childElementCount > 0;
+    list.replaceChildren(...order.map(function(site) {
+      const note = ['Needs you', null, 'Switched off'][rank(site)];
+      const name = el('span', {className: 'picker-name'}, [
+        el('span', {className: 'picker-site'}, [U.keyBadge(site), site.kind === 'custom'
+          ? el('span', {className: 'addr', translate: 'no', text: site.name}) : U.addressNode(site.hostname, 28)]),
+        note && el('small', {text: note})]);
+      return el('li', {}, [site.key === key ? el('span', {'aria-current': 'true'}, [name])
+        : el('a', {href: U.keyUrl(site)}, [name, document.getElementById('picker-next').content.firstElementChild.cloneNode(true)])]);
+    }));
+    // a long list opens at the current site
+    const current = list.querySelector('[aria-current]');
+    if (current && !drawn) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
   }
 
   window.addEventListener('hashchange', function() {

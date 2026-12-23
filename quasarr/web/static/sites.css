@@ -216,6 +216,10 @@ a.link-button { display: inline-block; }
 /* the site page */
 .detail-host { container: detail / inline-size; }
 .site-page { margin-inline: auto; }
+.picker-site { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.picker-site .key { flex: none; box-sizing: border-box; min-width: 34px; text-align: center; font-size: .82rem; font-weight: 650; }
+.picker-site .key.custom { border: 1.5px solid var(--btn-subtle-border); padding: 0 5px; font-family: ui-monospace, monospace; }
+.picker-site .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; font-size: inherit; }
 .detail-top { display: flex; align-items: center; gap: 10px 14px; position: relative; min-width: 0; margin-bottom: 10px; }
 .addr-title { margin: 0; font-size: 1.35rem; font-weight: 700; min-width: 0; flex: 1; overflow-wrap: anywhere; text-align: start;
   /* base.css centres every h1 for the logo heading */
@@ -256,7 +260,7 @@ a.link-button { display: inline-block; }
   .sites *, .sites *::before, .sites *::after { animation: none !important; transition: none !important; }
 }
 
-/* the board and the site pager */
+/* the board */
 .site-row .addr { font-family: inherit; font-size: inherit; }
 .sites .plan-strip { margin: 0 0 26px; }
 .plan.single .plan-rows { margin-top: 4px; }
