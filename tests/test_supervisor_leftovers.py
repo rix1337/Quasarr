@@ -2,6 +2,8 @@
 
 import importlib.util
 import os
+import signal
+import socket
 import sys
 import tempfile
 import types
@@ -10,13 +12,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 SUPERVISOR = Path(__file__).resolve().parents[1] / "docker" / "supervisor.py"
+# Reports its PID and inherited run marker, then lives as long as the test's connection.
+LEFTOVER = """
+import os, socket, sys
+with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=60) as test:
+    test.sendall(f"{os.getpid()} {os.environ['QUASARR_RUN_ID']}\\n".encode())
+    test.recv(1)
+"""
 # Like Chromium: a process in its own session that outlives the one that started it.
 LEAVE_ONE_BEHIND = """
-import pathlib, subprocess, sys
-child = subprocess.Popen(
-    [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
-)
-pathlib.Path(sys.argv[1]).write_text(str(child.pid))
+import subprocess, sys
+subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], start_new_session=True)
 """
 
 
@@ -30,12 +36,15 @@ def load_supervisor():
     return module
 
 
-def is_running(pid):
+def has_exited(connection, timeout):
+    """Whether the process at the other end is gone; needs no PID that may be reused."""
+    connection.settimeout(timeout)
     try:
-        state = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0]
-    except OSError:
+        return connection.recv(1) == b""
+    except TimeoutError:
         return False
-    return state != "Z"
+    except ConnectionResetError:
+        return True
 
 
 class SupervisorLeftoverTests(unittest.TestCase):
@@ -67,28 +76,62 @@ class SupervisorLeftoverTests(unittest.TestCase):
                 supervisor.kill_leftovers("old")
         self.assertEqual([11], killed)
 
-    @unittest.skipUnless(Path("/proc/self/environ").exists(), "needs /proc")
+    def stand_in_for_proc(self, supervisor, pid, run_id, connection):
+        """Give systems without /proc one that lists only the real leftover."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        environ = Path(directory.name) / str(pid) / "environ"
+        environ.parent.mkdir()
+        environ.write_bytes(f"QUASARR_RUN_ID={run_id}\0".encode())
+
+        def kill(target, sig):
+            self.assertEqual(pid, target)
+            os.kill(target, sig)
+            if has_exited(connection, 5):
+                environ.write_bytes(b"")
+
+        # Windows has no SIGKILL; there SIGTERM ends a process just as abruptly.
+        sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+        for name, value in {
+            "_PROC": Path(directory.name),
+            "os": types.SimpleNamespace(kill=kill),
+            "signal": types.SimpleNamespace(SIGKILL=sigkill),
+        }.items():
+            patcher = patch.object(supervisor, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_restart_kills_what_the_dead_process_left_behind(self):
         supervisor = load_supervisor()
         env = dict(os.environ)
-        with tempfile.TemporaryDirectory() as directory:
-            pid_file = Path(directory) / "pid"
-            child = supervisor.Child(
-                [sys.executable, "-c", LEAVE_ONE_BEHIND, str(pid_file)]
-            )
-            child.ensure(env)
-            child.process.wait(timeout=10)
-            leftover = int(pid_file.read_text())
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        listener.settimeout(10)
+        port = str(listener.getsockname()[1])
+
+        child = supervisor.Child(
+            [sys.executable, "-c", LEAVE_ONE_BEHIND, LEFTOVER, port]
+        )
+        child.ensure(env)
+        child.process.wait(timeout=10)
+        connection, _ = listener.accept()
+        self.addCleanup(connection.close)
+        connection.settimeout(10)
+        with connection.makefile() as report:
+            pid, inherited_run = report.readline().split()
         first_run = child.run_id
-        self.assertTrue(is_running(leftover))
+        self.assertEqual(first_run, inherited_run)
+        self.assertFalse(has_exited(connection, 0.1))
+        if not Path("/proc/self/environ").exists():
+            self.stand_in_for_proc(supervisor, int(pid), inherited_run, connection)
+        self.addCleanup(child.reset)
 
         child.ensure(env)
-        self.assertFalse(is_running(leftover))
+        self.assertTrue(has_exited(connection, 5))
 
         child.command = [sys.executable, "-c", "import time; time.sleep(60)"]
         child.retry_at = 0
         child.ensure(env)
-        self.addCleanup(child.reset)
         self.assertNotEqual(first_run, child.run_id)
         self.assertIsNone(child.process.poll())
 

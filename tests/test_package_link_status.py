@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from quasarr.downloads.packages import (
+from quasarr.downloads.packages.jd_status import (
     _group_links,
     get_links_comment,
     get_links_status,

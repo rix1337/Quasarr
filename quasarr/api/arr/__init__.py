@@ -40,6 +40,16 @@ def _xml_attr(value):
     return sax_utils.quoteattr(str(value or ""))
 
 
+def _log_not_submitted(title, reason):
+    warn(translate("Download failed for <y>{title}</y>", title=title))
+    warn(
+        translate(
+            "Reason for failure: {reason}",
+            reason=getattr(reason, "localized", reason),
+        )
+    )
+
+
 def setup_arr_routes(app):
     @app.get("/download/")
     @require_api_key
@@ -70,6 +80,7 @@ def setup_arr_routes(app):
         request_from = request.headers.get("User-Agent") or ""
         downloads = request.files.getall("name")
         nzo_ids = []  # naming structure for package IDs expected in newznab
+        transient_reason = None
 
         for upload in downloads:
             file_content = upload.file.read()
@@ -111,6 +122,10 @@ def setup_arr_routes(app):
                     )
                     continue
                 raise e
+            if downloaded.get("transient"):
+                transient_reason = downloaded["reason"]
+                _log_not_submitted(title, transient_reason)
+                continue
             try:
                 success = downloaded["success"]
                 package_id = downloaded["package_id"]
@@ -139,6 +154,9 @@ def setup_arr_routes(app):
         response = {"status": True, "nzo_ids": nzo_ids}
         if not nzo_ids:
             response["quasarr_error"] = True
+            if transient_reason is not None:
+                # Without an ID, only a false status tells the client to try again
+                response.update(status=False, error=transient_reason)
         return response
 
     @app.get("/api")
@@ -155,7 +173,7 @@ def setup_arr_routes(app):
         )
 
         if api_type == "arr_download_client":
-            # This builds a mock SABnzbd API response based on the My JDownloader integration
+            # All downloaders use the same public SABnzbd response.
             try:
                 mode = request.query.mode
                 if mode == "auth":
@@ -232,6 +250,16 @@ def setup_arr_routes(app):
                         parsed_payload["imdb_id"],
                         parsed_payload["source_key"],
                     )
+                    if downloaded.get("transient"):
+                        _log_not_submitted(
+                            parsed_payload["title"], downloaded["reason"]
+                        )
+                        return {
+                            "status": False,
+                            "nzo_ids": [],
+                            "quasarr_error": True,
+                            "error": downloaded["reason"],
+                        }
 
                     try:
                         success = downloaded["success"]
@@ -276,28 +304,20 @@ def setup_arr_routes(app):
                         return response
 
                     packages = get_packages(shared_state)
-                    if mode == "queue":
-                        return {
-                            "queue": {
-                                "paused": False,
-                                "slots": packages.get("queue", []),
-                                "linkgrabber": packages.get(
-                                    "linkgrabber",
-                                    {"is_collecting": False, "is_stopped": True},
-                                ),
-                            }
-                        }
-                    elif mode == "history":
-                        return {
-                            "history": {
-                                "paused": False,
-                                "slots": packages.get("history", []),
-                                "linkgrabber": packages.get(
-                                    "linkgrabber",
-                                    {"is_collecting": False, "is_stopped": True},
-                                ),
-                            }
-                        }
+                    payload = {
+                        "paused": False,
+                        "slots": packages.get(mode, []),
+                        "linkgrabber": packages.get(
+                            "linkgrabber", {"is_collecting": False, "is_stopped": True}
+                        ),
+                    }
+                    if packages.get("unavailable_backends"):
+                        # Keep available jobs visible while distinguishing an incomplete
+                        # read from a confirmed empty queue.
+                        payload["unavailable_backends"] = packages[
+                            "unavailable_backends"
+                        ]
+                    return {mode: payload}
             except Exception as e:
                 info(translate("Error loading packages: {e}", e=e))
                 info(traceback.format_exc())

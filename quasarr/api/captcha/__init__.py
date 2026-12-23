@@ -10,6 +10,7 @@ from bottle import HTTPResponse, redirect, request, response
 
 from quasarr.api.captcha.custom_userscript import custom_user_js
 from quasarr.downloads import fail, submit_final_download_urls
+from quasarr.downloads.backends import submission_ready
 from quasarr.downloads.linkcrypters.hide import (
     HideEpisodeError,
     confirm_hide_episode_selection,
@@ -160,12 +161,8 @@ def setup_captcha_routes(app):
 
     @app.get("/captcha")
     def check_captcha():
-        try:
-            device = shared_state.values["device"]
-        except KeyError:
-            device = None
-        if not device:
-            return view.result("JDownloader disconnected", remaining=False)
+        if not submission_ready(shared_state):
+            return view.result("Downloader disconnected", remaining=False)
 
         protected = shared_state.get_db("protected").retrieve_all_titles()
         if not protected:
@@ -251,7 +248,7 @@ def setup_captcha_routes(app):
 
     def render_captcha_success_page(title, link_count, package_id):
         return view.result(
-            "CAPTCHA solved and submitted to JDownloader.",
+            "CAPTCHA solved and submitted to your downloader.",
             title,
             success=True,
             clear=package_id,
@@ -524,7 +521,10 @@ def setup_captcha_routes(app):
                     return view.result(
                         "Package marked as failed.", submit_result["reason"]
                     )
-                return view.result("Failed to submit package to JDownloader")
+                return view.result(
+                    "Failed to submit package to your downloader.",
+                    submit_result.get("reason", ""),
+                )
 
         except HTTPResponse:
             raise
@@ -619,7 +619,10 @@ def setup_captcha_routes(app):
                         return view.result(
                             "Package marked as failed.", submit_result["reason"]
                         )
-                    return view.result("Failed to submit package to JDownloader.")
+                    return view.result(
+                        "Failed to submit package to your downloader.",
+                        submit_result.get("reason", ""),
+                    )
             else:
                 return view.result("No valid links found.")
 

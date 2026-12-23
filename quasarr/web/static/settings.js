@@ -177,7 +177,10 @@ function confirmRegenerateApiKey() {
 const jdUser = $('jd-user');
 const jdPass = $('jd-pass');
 
+const selectJD = $('select-jdownloader');
 function resetVerification() {
+    ++jdList;
+    if (selectJD) selectJD.disabled = true;
     $('jd-device-section').hidden = true;
     // "Choose a device" belonged to the list that is gone
     if ($('page-status').dataset.pending) refreshPageStatus();
@@ -195,6 +198,8 @@ let jdList = 0;
 function showDevices(names, chosen) {
     const generation = ++jdList;
     const current = () => generation === jdList;
+    const user = jdUser.value;
+    const pass = jdPass.value;
     const list = $('jd-devices');
     const radios = () => [...list.querySelectorAll('input')];
     let run;
@@ -218,9 +223,10 @@ function showDevices(names, chosen) {
     run = Groups.autosave(
         () => (radios().find(radio => radio.checked) || {}).value || '',
         device => {
+            if (selectJD) selectJD.disabled = true;
             const task = jdSaves.then(async () => {
                 if (current()) note('jd-save-status', '', 'Saving...');
-                const {ok, data} = await send('/api/jdownloader/save', {user: jdUser.value, pass: jdPass.value, device});
+                const {ok, data} = await send('/api/jdownloader/save', {user, pass, device});
                 if (ok) $('jd-current-device').value = device;
                 return {ok, message: failure(data, 'Could not save')};
             });
@@ -234,6 +240,7 @@ function showDevices(names, chosen) {
         },
         () => {
             if (!current()) return;
+            if (selectJD) selectJD.disabled = false;
             connectLabel($('verifyJDCredentials'), true);
             saved('jd-save-status');
             refreshPageStatus();
@@ -284,9 +291,13 @@ async function verifyJDCredentials() {
         // The credentials are good: keep them, and the device when there is no choice to make.
         if (chosen) await save();
         else {
-            // the choice is the next step: say so, and put the keyboard on the devices
-            $('page-status').dataset.pending = 'device';
-            showPageStatus('warn', 'Choose a device');
+            // Put the next step alongside the device list while another downloader stays active.
+            if (settingsConfig.selected_downloader !== 'jdownloader') {
+                note('jd-status', '', 'Choose a device');
+            } else {
+                $('page-status').dataset.pending = 'device';
+                showPageStatus('warn', 'Choose a device');
+            }
             const first = $('jd-devices').querySelector('input');
             if (first) first.focus();
         }
@@ -606,10 +617,43 @@ function setupNotifications() {
     }
 }
 
+async function saveDownloader(button, payload, status) {
+    const done = busyButton(button, 'Saving...');
+    try {
+        const {ok, data} = await send('/api/downloader/settings', payload);
+        if (!ok) {
+            note(status, 'error', failure(data, 'Could not save'));
+            return;
+        }
+        location.reload();
+    } catch {
+        note(status, 'error', 'Quasarr did not answer');
+    } finally {
+        done();
+    }
+}
+
 // --- start ----------------------------------------------------------------------------------
 function onClick(id, handler) {
     const element = $(id);
     if (element) element.addEventListener('click', handler);
+}
+onClick('select-jdownloader', () =>
+    saveDownloader($('select-jdownloader'), {backend: 'jdownloader'}, 'jd-status'));
+for (const backend of ['haul', 'pyload']) {
+    const form = $(`${backend}-form`);
+    form?.addEventListener('submit', event => {
+        event.preventDefault();
+        const button = event.submitter || $(`save-${backend}`) || $(`select-${backend}`);
+        if (form.querySelector('button:disabled')) return;
+        saveDownloader(button, {
+            backend,
+            activate: button.dataset.activate === 'true',
+            url: $(`${backend}-url`).value,
+            token: $(`${backend}-token`).value,
+            import_root: $(`${backend}-import-root`).value,
+        }, `${backend}-status`);
+    });
 }
 onClick('confirmRegenerateApiKey', () => confirmRegenerateApiKey());
 onClick('verifyJDCredentials', () => verifyJDCredentials());

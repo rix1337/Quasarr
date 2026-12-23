@@ -12,6 +12,15 @@ from dotenv import load_dotenv
 
 from quasarr.api import get_api, start_helper_listener
 from quasarr.constants import FALLBACK_USER_AGENT
+from quasarr.downloads.backends.config import (
+    downloader_configured,
+    migrate_downloader_selection,
+)
+from quasarr.downloads.backends.lifecycle import (
+    haul_connection,
+    jdownloader_connection,
+    pyload_connection,
+)
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers import auth, shared_state, version, web_server
 from quasarr.providers.hostname_issues import (
@@ -20,7 +29,6 @@ from quasarr.providers.hostname_issues import (
 )
 from quasarr.providers.log import (
     configure_error_log,
-    crit,
     debug,
     error,
     info,
@@ -45,6 +53,7 @@ from quasarr.search.sources.helpers import (
 from quasarr.storage.config import Config, get_clean_hostnames
 from quasarr.storage.custom_sources import get_custom_sources
 from quasarr.storage.setup import (
+    downloader_config,
     hostname_credentials_config,
     hostnames_config,
     initialize_crypter_settings,
@@ -56,7 +65,6 @@ from quasarr.storage.setup import (
     is_radarr_skipped,
     is_sonarr_configured,
     is_sonarr_skipped,
-    jdownloader_config,
     path_config,
     radarr_config,
     recover_api_key,
@@ -322,13 +330,9 @@ def run():
                     sonarr_config(shared_state, sorted(dual_category_sites))
                     initialize_sonarr_client(shared_state)
 
-        config = Config("JDownloader")
-        user = config.get("user")
-        password = config.get("password")
-        device = config.get("device")
-
-        if not user or not password or not device:
-            jdownloader_config(shared_state)
+        migrate_downloader_selection(shared_state)
+        if not downloader_configured(shared_state):
+            downloader_config(shared_state)
 
         initialize_notification_settings(shared_state)
         initialize_timeout_slow_mode_settings(shared_state)
@@ -419,6 +423,20 @@ def run():
         )
         jdownloader.start()
 
+        haul = multiprocessing.Process(
+            target=haul_connection,
+            args=(shared_state_dict, shared_state_lock),
+            daemon=True,
+        )
+        haul.start()
+
+        pyload = multiprocessing.Process(
+            target=pyload_connection,
+            args=(shared_state_dict, shared_state_lock),
+            daemon=True,
+        )
+        pyload.start()
+
         updater = multiprocessing.Process(
             target=update_checker,
             args=(shared_state_dict, shared_state_lock),
@@ -492,59 +510,5 @@ def update_checker(shared_state_dict, shared_state_lock):
 
             # wait one hour before next check
             time.sleep(60 * 60)
-    except KeyboardInterrupt:
-        pass
-
-
-def jdownloader_connection(shared_state_dict, shared_state_lock):
-    try:
-        shared_state.set_state(shared_state_dict, shared_state_lock)
-        configure_error_log(os.path.dirname(shared_state.values["configfile"]))
-
-        while True:
-            shared_state.set_device_from_config()
-
-            device = shared_state.get_device()
-
-            try:
-                info(
-                    translate(
-                        "Connection to JDownloader successful: <g>{name}</g>",
-                        name=device.name,
-                    )
-                )
-            except Exception as e:
-                crit(
-                    translate(
-                        "Error connecting to JDownloader: {e}! Stopping Quasarr...", e=e
-                    )
-                )
-                sys.exit(1)
-
-            try:
-                shared_state.set_device_settings()
-            except Exception as e:
-                error(translate("Error checking settings: {e}", e=e))
-
-            try:
-                shared_state.update_jdownloader()
-            except Exception as e:
-                error(translate("Error updating JDownloader: {e}", e=e))
-
-            try:
-                shared_state.start_downloads()
-            except Exception as e:
-                error(translate("Error starting downloads: {e}", e=e))
-
-            while True:
-                time.sleep(300)
-                device_state = shared_state.check_device(
-                    shared_state.values.get("device")
-                )
-                if not device_state:
-                    warn(translate("Lost connection to JDownloader. Reconnecting..."))
-                    shared_state.update("device", False)
-                    break
-
     except KeyboardInterrupt:
         pass

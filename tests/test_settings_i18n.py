@@ -20,6 +20,8 @@ SETTINGS_JS = ("settings", "overview", "settings-status")
 # Names of services and products: shown as they are in every language.
 NAMES = {
     "JDownloader",
+    "Haul",
+    "pyLoad",
     "QuasarrCompanion",
     "Radarr",
     "Sonarr",
@@ -36,7 +38,8 @@ CODE_WORDS = {
     "notification-telegram-chat-id", "notification-telegram-token", "notifications",
     "radarr", "radio", "sonarr", "tile-packages", "timeout-slow-mode-status", "timeouts",
     "verifyJDCredentials", "tile-sites", "change", "copy", "ok", "pageshow", "primary", "start", "warn",
-    "visibilitychange", "arr-connection-status", "jd-device", "pushover", "-webkit-text-security", "disc",
+    "visibilitychange", "arr-connection-status",
+    "button:disabled", "haul", "haul-form", "haul-status", "save-haul", "select-haul", "select-jdownloader", "pyload", "import-root", "jd-device", "pushover", "-webkit-text-security", "disc",
 }  # fmt: skip
 
 
@@ -69,6 +72,17 @@ def status_keys():
             ]
         },
     ]
+    for backend, name in (("haul", "Haul"), ("pyload", "pyLoad")):
+        for ready in (True, False):
+            health = {"ready": ready, "reason": f"{name} unavailable"}
+            variants.append(
+                {
+                    "downloader_status": {
+                        "selected": backend,
+                        "backends": {backend: health},
+                    }
+                }
+            )
     keys = set()
     for variant in variants:
         for entry in settings_status({**base, **variant}).values():
@@ -84,7 +98,7 @@ def python_texts():
         f"{name}: deliver silently" for name in ("Discord", "Telegram", "Pushover")
     }
     texts |= {
-        "Account",
+        "Downloads use this device when JDownloader is selected.",
         "Device",
         "Values",
         "In Radarr, Sonarr or Lidarr",

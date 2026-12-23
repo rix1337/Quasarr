@@ -5,8 +5,8 @@
 """Native download resources.
 
 Downloads are read from the same package snapshot that feeds the
-SABnzbd-compatible queue and history (protected DB, failed DB, JDownloader
-linkgrabber and downloader). The only native-specific state is the origin of
+SABnzbd-compatible queue and history (protected DB, failed DB and the jobs of
+JDownloader, Haul and pyLoad). The only native-specific state is the origin of
 downloads created through the native API: the release they came from, so a
 failed download can be retried and keeps its original release title.
 """
@@ -18,16 +18,16 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from quasarr.downloads import detect_crypter
-from quasarr.downloads.packages import collect_packages, is_quasarr_package
+from quasarr.downloads.packages import collect_packages
+from quasarr.downloads.packages.jd_status import is_quasarr_package
 from quasarr.providers import shared_state
-from quasarr.providers.jd_cache import JDPackageCache
 from quasarr.storage.categories import get_download_category_from_package_id
 
 ORIGINS_TABLE = "native_downloads"
 SNAPSHOT_TTL_SECONDS = 2
 HELPER_STALE_SECONDS = 300
 # Origins of downloads removed outside the native API (SABnzbd API, the web
-# UI, JDownloader itself) are dropped once their package is gone. Young
+# UI, the downloader itself) are dropped once their package is gone. Young
 # origins are kept so a grab racing a snapshot is never pruned.
 ORIGIN_PRUNE_INTERVAL_SECONDS = 600
 ORIGIN_MIN_AGE_SECONDS = 900
@@ -43,13 +43,12 @@ STATES = (
 )
 
 _snapshot_lock = threading.Lock()
-_snapshot = {"at": 0.0, "started": 0.0, "records": None, "stale": False}
+_snapshot = {"at": 0.0, "started": 0.0, "records": None, "unread": ()}
 _last_prune = {"at": 0.0}
 
-# Grabs handed to the JDownloader linkgrabber, which can take a while to show
-# the package. Until it does, the download is listed as queued so it neither
+# Grabs handed to the downloader, which can take a while to show the package. Until it does, the download is listed as queued so it neither
 # disappears nor gets grabbed again. A CAPTCHA keeps it pending, as solving
-# one hands the links to the linkgrabber too.
+# one hands the links to the downloader too.
 PENDING_GRAB_SECONDS = 600
 _pending_lock = threading.Lock()
 _pending = {}
@@ -87,23 +86,22 @@ def invalidate_snapshot():
 
 
 def package_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
-    """Package records, whether they were read from JDownloader itself and
-    when that read started.
+    """Package records, the downloaders that could not be read
+    and when that read started.
 
     Both come from the same snapshot, so a concurrent refresh cannot pair
     records with another read's connection state.
     """
     with _snapshot_lock:
         package_records(max_age=max_age, _locked=True)
-        return _snapshot["records"], not _snapshot["stale"], _snapshot["started"]
+        return _snapshot["records"], _snapshot["unread"], _snapshot["started"]
 
 
 def package_records(max_age=SNAPSHOT_TTL_SECONDS, _locked=False):
     """Quasarr package records, shared briefly between concurrent clients.
 
-    A queue refresh asks JDownloader for both of its lists. Sonarr and Radarr
-    refresh independently, so their requests within a couple of seconds share
-    one snapshot instead of repeating the JDownloader round trips.
+    Sonarr and Radarr refresh independently, so their requests within a couple
+    of seconds share one snapshot instead of repeating the downloader reads.
     """
     if not _locked:
         with _snapshot_lock:
@@ -112,18 +110,10 @@ def package_records(max_age=SNAPSHOT_TTL_SECONDS, _locked=False):
     if _snapshot["records"] is not None and now - _snapshot["at"] < max_age:
         return _snapshot["records"]
     started = time.monotonic()
-    collected = collect_packages(shared_state, last_known=True)
-    if collected.get("stale"):
-        # Part of JDownloader could not be read. Answer from the last complete
-        # read instead of mixing it with this one.
-        collected = collect_packages(
-            shared_state,
-            _cache=JDPackageCache(None, last_known=True),
-            last_known=True,
-        )
+    collected = collect_packages(shared_state)
     records = collected["packages"]
     _snapshot["records"] = records
-    _snapshot["stale"] = bool(collected.get("stale"))
+    _snapshot["unread"] = tuple(collected.get("unread", ()))
     _snapshot["at"] = time.monotonic()
     _snapshot["started"] = started
     return records
@@ -182,7 +172,8 @@ def delete_origin(package_id):
 
 
 # Marks a failure that a failed retry put back. Only those are Quasarr's to
-# drop again once the retried package shows up in JDownloader after all.
+# drop again once the retried package shows up in the downloader after all.
+# The value names the downloader the retry used, which may still have its links.
 RESTORED_BY_RETRY = "restored_by_retry"
 
 
@@ -196,21 +187,39 @@ def _failure_data(raw):
     return data if isinstance(data, dict) else None
 
 
-def restore_failure(package_id, raw, title, reason):
+def restore_failure(package_id, raw, title, reason, downloader=None):
     """Put back the failure a retry replaced, so the download stays retryable."""
     data = _failure_data(raw) or {"title": title, "error": reason}
-    data[RESTORED_BY_RETRY] = True
+    data[RESTORED_BY_RETRY] = downloader or True
     shared_state.get_db("failed").update_store(package_id, json.dumps(json.dumps(data)))
 
 
 def retire_restored_failure(package_id):
     """Drop a failure a retry put back, now that its package is in
-    JDownloader. Any other failure is left alone, also one recorded under the
+    the downloader. Any other failure is left alone, also one recorded under the
     same ID since the package was read."""
     db = shared_state.get_db("failed")
     data = _failure_data(db.retrieve(package_id))
     if data and data.get(RESTORED_BY_RETRY):
         db.delete(package_id)
+
+
+def only_in_quasarr(package_id):
+    """Whether just Quasarr's own records hold a download, as far as anyone knows.
+
+    An unreachable JDownloader counts with the packages it last reported, and
+    with the links a failed retry may have left there.
+    """
+    records, _, _ = package_snapshot()
+    kinds = {
+        record.get("type")
+        for record in records
+        if package_id in (record.get("package_id"), record.get("comment"))
+    }
+    if not kinds or not kinds <= {"protected", "failed"}:
+        return False
+    failure = _failure_data(shared_state.get_db("failed").retrieve(package_id)) or {}
+    return failure.get(RESTORED_BY_RETRY) in (None, "haul", "pyload")
 
 
 def _age_seconds(created_at):
@@ -370,20 +379,24 @@ def serialize_record(record, origins):
             progress["downloaded_bytes"] = None
             progress["percent"] = None
             progress["eta_seconds"] = None
+        elif record.get("state"):
+            # Haul and pyLoad report their own states instead of deriving them from bytes
+            state, stage = record["state"], record["stage"]
         elif error:
             stage, state = "downloading", "failed"
         elif record.get("location") == "history":
             stage, state = "done", "completed"
-            progress["eta_seconds"] = None
-            if progress["total_bytes"]:
-                progress["downloaded_bytes"] = progress["total_bytes"]
-                progress["percent"] = 100.0
         elif total > 0 and loaded >= total:
             stage, state = "extraction", "extracting"
         elif details.get("eta") is None:
             stage, state = "downloading", "paused"
         else:
             stage, state = "downloading", "downloading"
+        if state == "completed":
+            progress["eta_seconds"] = None
+            if progress["total_bytes"]:
+                progress["downloaded_bytes"] = progress["total_bytes"]
+                progress["percent"] = 100.0
         if error:
             error = _error("download_failed", error)
 
@@ -421,12 +434,12 @@ def serialize_record(record, origins):
 
 
 def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
-    """Native downloads and whether JDownloader was connected for that read."""
+    """Native downloads and the providers unavailable during this read."""
     origins = get_all_origins()
-    records, connected, read_at = package_snapshot(max_age=max_age)
-    # A package in JDownloader outweighs a failure Quasarr recorded under the
+    records, unread, read_at = package_snapshot(max_age=max_age)
+    # A package in the downloader outweighs a failure Quasarr recorded under the
     # same ID, for example a retry whose links got through after an error
-    in_jdownloader = {
+    in_downloader = {
         record.get("comment")
         for record in records
         if record.get("type") not in ("protected", "failed")
@@ -435,8 +448,8 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
     seen = set()
     protected = set()
     for record in records:
-        if record.get("type") == "failed" and record.get("comment") in in_jdownloader:
-            if connected:
+        if record.get("type") == "failed" and record.get("comment") in in_downloader:
+            if not unread:
                 retire_restored_failure(record["comment"])
             continue
         item = serialize_record(record, origins)
@@ -454,9 +467,9 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
             downloads.append(
                 initial_download(package_id, {}, {"title": origin.get("title")}, origin)
             )
-    if connected:
+    if not unread:
         prune_origins(origins, seen)
-    return downloads, connected
+    return downloads, unread
 
 
 def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):
@@ -464,10 +477,10 @@ def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):
 
 
 def initial_download(package_id, result, reference, origin):
-    """The download created by a grab, without another JDownloader round trip.
+    """The download created by a grab, without another downloader read.
 
     A grab either stores the links for a CAPTCHA, records a failure, or hands
-    the links to the JDownloader linkgrabber.
+    the links to the downloader.
     """
     protected = shared_state.get_db("protected").retrieve(package_id)
     if protected:

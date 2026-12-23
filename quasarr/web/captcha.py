@@ -39,11 +39,13 @@ def result(message, detail="", *, success=False, clear="", remaining=True, count
         if count is not None
         else ""
     )
+    # A success names the release. A failure gives a reason, which has a translation.
+    detail_kind = 'translate="no"' if success else "data-ui"
     return _page(f"""
         <section class="queue-result {"complete" if success else "problem"}" data-clear="{escape(clear)}">
             {icon("captcha" if success else "alert")}
             <h3>{escape(message)}</h3>
-            {f'<p translate="no">{escape(str(detail))}</p>' if detail else ""}
+            {f"<p {detail_kind}>{escape(str(detail))}</p>" if detail else ""}
             {processed}
             <div class="queue-actions">
                 {action if remaining else "<strong>No more CAPTCHAs</strong>" if success else ""}
@@ -141,7 +143,7 @@ def challenge(
                         <input type="hidden" name="csrf" value="{escape(csrf)}">
                         <label for="links-input">Paste one download link per line.</label>
                         <textarea id="links-input" name="links" rows="5" required spellcheck="false"></textarea>
-                        <button class="btn-primary" type="submit">Send to JDownloader</button>
+                        <button class="btn-primary" type="submit">Send to downloader</button>
                     </form>
                 </details>
                 <div class="queue-actions">

@@ -215,15 +215,7 @@ class TerminalDownloadFailureTests(unittest.TestCase):
         shared_state.get_db.side_effect = lambda table: (
             failed_db if table == "failed" else protected_db
         )
-        cache = MagicMock()
-        cache.linkgrabber_packages = []
-        cache.linkgrabber_links = []
-        cache.downloader_packages = []
-        cache.downloader_links = []
-        cache.is_collecting = False
-
         with (
-            patch("quasarr.downloads.packages.JDPackageCache", return_value=cache),
             patch(
                 "quasarr.downloads.packages.get_download_category_from_package_id",
                 return_value="tv",

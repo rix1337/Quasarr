@@ -6,7 +6,11 @@
 .help .help-diagram-note { margin: 0 0 1.4rem; font-size: .88rem; color: var(--text-muted); }
 .help h3 { margin: 28px 0 8px; font-size: 1.22rem; line-height: 1.25; letter-spacing: -.025em; font-weight: 680; }
 .help h4 { margin: 20px 0 6px; font-size: 1.02rem; letter-spacing: -.01em; font-weight: 660; }
+/* A linked heading stays clear of the sticky app bar on small screens. */
+.help :is(h3, h4)[id] { scroll-margin-top: 80px; }
 .help p { margin: .65rem 0; }
+.help-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.help-copy :is(button, p) { margin: 0; }
 .help ol, .help ul { margin: .65rem 0; padding-inline-start: 1.4rem; }
 .help li { margin: .35rem 0; }
 .help a { color: var(--link-color); }

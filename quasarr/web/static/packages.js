@@ -111,15 +111,23 @@ function packageModal(title, content, buttons) {
     });
 }
 
-function confirmDelete(packageId, packageName, isCaptcha) {
+function confirmDelete(packageId, packageName, isCaptcha, inPyload) {
+    let warning;
+    if (isCaptcha) {
+        warning = inPyload
+            ? 'Remove this package from the CAPTCHA queue? If the download has started, pyLoad deletes its files only if you added the script from the help page.'
+            : 'Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.';
+    } else {
+        warning = inPyload
+            ? 'This will permanently delete the package. pyLoad deletes its files only if you added the script from the help page. This action cannot be undone!'
+            : 'This will permanently delete the package AND all associated files from disk. This action cannot be undone!';
+    }
     const content = uiNode('div');
     content.append(uiNode('p', 'modal-package-name', packageName),
-        uiNode('p', 'modal-warning', isCaptcha
-            ? 'Remove this package from the CAPTCHA queue? If the download has started, this will also delete its files.'
-            : 'This will permanently delete the package AND all associated files from disk. This action cannot be undone!'));
+        uiNode('p', 'modal-warning', warning));
     packageModal('Delete Package?', content, [
         modalButton('Cancel'),
-        modalButton(isCaptcha ? 'Delete Package' : 'Delete Package & Files', () =>
+        modalButton(isCaptcha || inPyload ? 'Delete Package' : 'Delete Package & Files', () =>
             submitBrowserAction('/packages/delete/' + encodeURIComponent(packageId), packageName), 'danger')
     ]);
 }
@@ -158,6 +166,6 @@ document.getElementById('packages-content').addEventListener('click', event => {
     const details = JSON.parse(button.closest('[data-package]').dataset.package);
     switch (button.dataset.action) {
         case 'info': showPackageDetails(details); break;
-        case 'delete': confirmDelete(details.id, details.name, details.isCaptcha); break;
+        case 'delete': confirmDelete(details.id, details.name, details.isCaptcha, details.inPyload); break;
     }
 });

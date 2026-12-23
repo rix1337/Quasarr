@@ -106,6 +106,6 @@ def no_site_errors(version):
     return render_centered_html(
         f"""
     <nav class="crumbs" aria-label="Statistics"><a href="/statistics" class="crumb-up"><span aria-hidden="true">‹</span> <span data-ui>Statistics</span></a></nav>
-    <p>No site errors logged by v{escape(version)}.</p>
+    <p><span data-ui>No site errors logged by this version:</span> <span translate="no">v{escape(version)}</span></p>
     """
     )

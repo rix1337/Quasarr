@@ -75,13 +75,13 @@
     function localize(root) {
         if (root.nodeType === Node.TEXT_NODE) root = root.parentElement;
         if (!root || root.nodeType !== Node.ELEMENT_NODE || root.closest(skip)) return;
-        for (const element of [root, ...root.querySelectorAll(copy + ',[title],[placeholder],[aria-label]')]) {
+        for (const element of [root, ...root.querySelectorAll(copy + ',[title],[placeholder],[aria-label],[alt]')]) {
             if (element.closest(skip)) continue;
             if (bindings.has(element)) {
                 bindings.get(element)();
                 continue;
             }
-            for (const attr of ['title','placeholder','aria-label']) {
+            for (const attr of ['title','placeholder','aria-label','alt']) {
                 if (element.hasAttribute(attr)) update(element, attr, () => element.getAttribute(attr), s => element.setAttribute(attr, s));
             }
             if (!element.matches(copy)) continue;

@@ -5,24 +5,62 @@
 
 from quasarr.providers.html_templates import render_centered_html
 
+_PYLOAD_SCRIPT = """  <h4 id="pyload-delete-script" data-ui>Delete files with pyLoad</h4>
+  <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
+  <p data-ui>Automatic cleanup only deletes archives after extraction. It does not replace this script.</p>
+  <div class="help-copy">
+    <button type="button" class="btn-secondary" id="pyload-script-copy">Copy script</button>
+    <p class="group-note" id="pyload-script-status" role="status" aria-live="polite"></p>
+  </div>
+  <pre translate="no"><code id="pyload-script">#!/bin/sh
+LC_ALL=C
+case "$4" in "[quasarr-"*"][quasarr-delete]") ;; *) exit 0 ;; esac
+case "$3" in /*) name=${3##*/} ;; *) exit 0 ;; esac
+case "$name" in Quasarr-*--*) id=${name##*--} ;; *) exit 0 ;; esac
+case "$id" in *[!0-9a-f]*) exit 0 ;; esac
+if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
+<script defer src="/static/help.js"></script>
+"""
+
+
+def pyload_script_hint():
+    """Point both pyLoad forms to the script. The new tab keeps what was entered."""
+    return """
+        <div class="setup-alert">
+            <p data-ui>pyLoad needs a script to delete downloaded files when a download is removed. Without it, the files stay on disk.</p>
+            <p data-ui>Automatic cleanup only deletes archives after extraction. It does not replace this script.</p>
+            <a href="/help#pyload-delete-script" target="_blank" rel="noopener" data-ui>Open the script in a new tab</a>
+        </div>
+    """
+
+
+def render_pyload_script():
+    """Only the script: the rest of the guide links to pages setup does not serve."""
+    return render_centered_html(
+        '<link rel="stylesheet" href="/static/help.css"><div class="groups help">'
+        + _PYLOAD_SCRIPT
+        + "</div>"
+    )
+
 
 def render_help():
-    return render_centered_html("""
+    return render_centered_html(
+        """
 <link rel="stylesheet" href="/static/dashboard.css">
 <link rel="stylesheet" href="/static/help.css">
 <div class="dash groups help">
   <h2 class="dash-title" data-ui>Help</h2>
 
-  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, which downloads the files for your apps to import.</p>
+  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
   <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
-    <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
+    <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
   </a>
   <p class="help-diagram-note" data-ui>Click the diagram to open it full size.</p>
 
   <ol>
-    <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>.</li>
+    <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
-    <li data-ui>Open the web UI and follow the setup: My JDownloader login, then at least one site.</li>
+    <li data-ui>Open the web UI and follow the setup: your downloader, then at least one site.</li>
     <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
   </ol>
 
@@ -97,14 +135,17 @@ def render_help():
   <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript. The CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <a href="/settings/crypters"><strong data-ui>Settings → Link protection services</strong></a>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
-  <h3 id="jdownloader" data-ui>JDownloader</h3>
+  <h3 id="downloader" data-ui>Downloader</h3>
+  <p data-ui>Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Running downloads stay with the program that started them.</p>
+
+  <h4 id="jdownloader" translate="no">JDownloader</h4>
   <blockquote>
     <p data-ui><span aria-hidden="true">⚠️</span> <span data-ui>If using Docker:</span></p>
     <p data-ui><span data-ui>JDownloader's download path must be available to Radarr/Sonarr/Lidarr/Magazarr with</span> <strong data-ui>identical internal and external path mappings</strong>. <span data-ui>Matching only the external path is not enough.</span></p>
   </blockquote>
   <ol>
     <li data-ui><span data-ui>Start JDownloader and connect it to</span> <a href="https://my.jdownloader.org" target="_blank" rel="noopener noreferrer" translate="no">My JDownloader</a>.</li>
-    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/jdownloader"><strong data-ui>Settings → JDownloader</strong></a>.</li>
+    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
   </ol>
 
   <details>
@@ -112,6 +153,37 @@ def render_help():
     <p data-ui>Consider a fresh JDownloader instance. Quasarr changes JDownloader's settings for the Radarr/Sonarr/Lidarr/Magazarr integration.</p>
   </details>
 
+  <h4 id="haul" translate="no">Haul</h4>
+  <ol>
+    <li data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</li>
+    <li data-ui>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</li>
+    <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
+  </ol>
+
+  <h4 id="pyload" translate="no">pyLoad</h4>
+  <blockquote>
+    <p data-ui><span aria-hidden="true">⚠️</span> <span data-ui>Quasarr needs pyLoad-ng 0.5 with an API key. pyLoad 0.4 is not supported.</span></p>
+  </blockquote>
+  <ol>
+    <li data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</li>
+    <li data-ui><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</li>
+    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>If your apps see pyLoad's download folder under a different path, enter that path too.</li>
+  </ol>
+  <details>
+    <summary data-ui>What works differently with pyLoad</summary>
+    <ul>
+      <li data-ui>pyLoad checks most links only when it downloads them. If a mirror turns out to be offline, Quasarr starts the next one.</li>
+      <li data-ui>pyLoad does not report failed extractions. The download then counts as completed, but your app finds nothing to import.</li>
+      <li data-ui>pyLoad has one password per package. If a release has one for its archives and one for its links, Quasarr uses the archive password.</li>
+      <li data-ui>Links to folders of a file hoster are skipped.</li>
+      <li data-ui>pyLoad cannot delete files through its API. Without the script below, they stay when a download is deleted, and you clean them up yourself.</li>
+    </ul>
+  </details>
+"""
+        + _PYLOAD_SCRIPT
+        + """
   <h3 data-ui>Categories and mirrors</h3>
   <p data-ui><span data-ui>Manage them under</span> <a href="/categories"><strong data-ui>Categories</strong></a>.</p>
   <ul>
@@ -149,7 +221,7 @@ def render_help():
   </details>
 
   <h3 id="magazarr" data-ui>Magazarr</h3>
-  <p data-ui><a href="https://github.com/rix1337/Magazarr" target="_blank" rel="noopener noreferrer" translate="no">Magazarr</a> <span data-ui>is the magazine companion for Quasarr. It keeps your magazine list, searches Quasarr, sends selected releases to Quasarr for download, imports completed PDFs from JDownloader folders and serves your library through OPDS.</span></p>
+  <p data-ui><a href="https://github.com/rix1337/Magazarr" target="_blank" rel="noopener noreferrer" translate="no">Magazarr</a> <span data-ui>is the magazine companion for Quasarr. It keeps your magazine list, searches Quasarr, sends selected releases to Quasarr for download, imports completed PDFs from your download folder and serves your library through OPDS.</span></p>
 
   <details>
     <summary data-ui>Configure Magazarr</summary>
@@ -159,7 +231,7 @@ def render_help():
   -p 8090:8090 \
   -v /path/to/magazarr-config:/config:rw \
   -v /path/to/magazine-library:/library:rw \
-  -v /path/to/jdownloader-output:/output:rw \
+  -v /path/to/downloads:/output:rw \
   -e TZ=Europe/Berlin \
   ghcr.io/rix1337/magazarr:latest</code></pre>
     <p data-ui>Set these values in Magazarr:</p>
@@ -172,7 +244,7 @@ def render_help():
         <tr><td data-ui>Quasarr API Key</td><td data-ui>Your Quasarr API key</td></tr>
         <tr><td data-ui>Search category</td><td data-ui><code translate="no">7000</code></td></tr>
         <tr><td data-ui>Download category</td><td data-ui><code translate="no">docs</code></td></tr>
-        <tr><td data-ui>JDownloader import root</td><td data-ui><code translate="no">/output</code><span data-ui>, or the same internal path where completed JDownloader packages are visible</span></td></tr>
+        <tr><td data-ui>JDownloader import root</td><td data-ui><code translate="no">/output</code><span data-ui>, or the same internal path where completed packages are visible</span></td></tr>
         <tr><td data-ui>Library directory</td><td data-ui><code translate="no">/library</code><span data-ui>, or wherever Magazarr should store imported PDFs</span></td></tr>
       </tbody>
     </table>
@@ -250,4 +322,5 @@ def render_help():
     <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert.</span></p>
   </details>
 </div>
-""")
+"""
+    )

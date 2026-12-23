@@ -21,6 +21,8 @@ from urllib.parse import parse_qs, urlparse
 
 from Cryptodome.Cipher import AES
 
+from quasarr.downloads.backends import config
+from quasarr.providers import shared_state
 from quasarr.providers.utils import normalize_download_title, parse_payload
 from quasarr.storage.config import native_release_secret
 from quasarr.storage.publish_dates import EstimatedDate, fallback_date
@@ -181,7 +183,7 @@ def serialize_release(release, category, sources, release_id=None):
         "published_at": published_at,
         "published_at_estimated": bool(published_at and estimated),
         "download": {
-            "client": "jdownloader",
+            "client": config.selected_backend(shared_state) or "none",
             "archive_password_known": bool(reference.get("password")),
             "interaction_known": False,
         },
@@ -204,7 +206,7 @@ def serialize_release_reference(release_id, reference, sources):
         "imdb_id": reference.get("imdb_id"),
         "size_bytes": size_bytes,
         "download": {
-            "client": "jdownloader",
+            "client": config.selected_backend(shared_state) or "none",
             "archive_password_known": bool(reference.get("password")),
             "interaction_known": False,
         },

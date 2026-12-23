@@ -3,6 +3,7 @@
 import re
 import unittest
 from html.parser import HTMLParser
+from unittest.mock import patch
 
 from test_sites_i18n import catalogs
 
@@ -37,29 +38,42 @@ class _Texts(HTMLParser):
             self.texts.add(text)
 
 
-def help_texts():
-    captured = {}
-    original = help_page.render_centered_html
-    help_page.render_centered_html = lambda html, *a, **k: captured.setdefault(
-        "html", html
-    )
-    try:
-        help_page.render_help()
-    finally:
-        help_page.render_centered_html = original
+def help_html():
+    with patch.object(
+        help_page, "render_centered_html", side_effect=lambda html, *a, **k: html
+    ):
+        return help_page.render_help()
+
+
+def texts_of(html):
     parser = _Texts()
-    parser.feed(captured["html"])
+    parser.feed(html)
     return parser.texts
 
 
 class HelpTranslationTests(unittest.TestCase):
     def test_every_text_of_the_help_page_is_in_each_language(self):
-        texts = help_texts()
+        texts = texts_of(help_html())
+        hint = texts_of(help_page.pyload_script_hint())
+        self.assertEqual(3, len(hint))
+        texts |= hint
         self.assertGreater(len(texts), 150)
         self.maxDiff = None
         for language, catalog in catalogs().items():
             missing = sorted(text for text in texts if text not in catalog)
             self.assertEqual([], missing, f"missing in {language}.json")
+
+    def test_the_pyload_script_is_visible_and_can_be_copied(self):
+        html = help_html()
+        section = html[html.index('id="pyload-delete-script"') :]
+        section = section[: section.index("<h3")]
+        self.assertNotIn("<details", section)
+        before = html[: html.index('id="pyload-delete-script"')]
+        self.assertEqual(before.count("<details"), before.count("</details>"))
+        self.assertIn('<code id="pyload-script">#!/bin/sh\n', section)
+        self.assertIn('id="pyload-script-copy">Copy script</button>', section)
+        self.assertIn('id="pyload-script-status" role="status"', section)
+        self.assertIn('src="/static/help.js"', html)
 
 
 if __name__ == "__main__":

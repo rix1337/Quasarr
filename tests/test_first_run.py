@@ -1,6 +1,7 @@
 """Exercise the real startup path through the first site setup without a listener."""
 
 import base64
+import configparser
 import io
 import json
 import os
@@ -19,8 +20,8 @@ import quasarr
 from quasarr.providers import auth, shared_state
 from quasarr.storage import config
 from quasarr.storage.setup.address import configure_advertised_address
+from quasarr.storage.setup.downloader import downloader_config
 from quasarr.storage.setup.hostnames import hostname_credentials_config
-from quasarr.storage.setup.jdownloader import jdownloader_config
 
 
 class OnboardingReached(Exception):
@@ -195,7 +196,7 @@ class FirstRunTests(unittest.TestCase):
     def test_jdownloader_save_keeps_verified_device_name_and_credentials(self):
         self.start()
         with redirect_stdout(io.StringIO()), self.assertRaises(OnboardingReached):
-            jdownloader_config(shared_state)
+            downloader_config(shared_state)
         app = self.serve.call_args.args[0]
         with patch.object(shared_state, "set_device", return_value=True) as connect:
             status, _ = self.request(
@@ -273,6 +274,11 @@ class FirstRunTests(unittest.TestCase):
             status, html = self.request(server, "/")
             self.assertEqual(status, 200)
             page = BeautifulSoup(html, "html.parser")
+            if page.select_one('a[href="/jdownloader"]'):
+                self.assertIsNotNone(page.select_one('a[href="/haul"]'))
+                status, html = self.request(server, "/jdownloader")
+                self.assertEqual(status, 200)
+                page = BeautifulSoup(html, "html.parser")
             if page.select_one("#sites"):
                 key = json.loads(page.select_one("#browser-key").string)
                 self.assertEqual(self.request(server, "/api/sites", key)[0], 200)
@@ -361,6 +367,18 @@ class FirstRunTests(unittest.TestCase):
             self.assertEqual(
                 config.Config("JDownloader").get("user"), "prüfung@example.invalid"
             )
+
+            # An update from a version without the downloader choice needs no setup.
+            ini = folder / "Quasarr.ini"
+            old = configparser.RawConfigParser()
+            old.read(ini, encoding="utf-8")
+            self.assertTrue(old.remove_section("Downloader"))
+            with ini.open("w", encoding="utf-8") as file:
+                old.write(file)
+            quasarr.run()
+            self.assertEqual(api.call_count, 3)
+            self.assertEqual(config.Config("Downloader").get("backend"), "jdownloader")
+            self.assertEqual(config.Config("JDownloader").get("password"), "café")
 
     def test_mismatched_database_preserves_api_key_until_explicit_recovery(self):
         self.start()

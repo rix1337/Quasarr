@@ -127,6 +127,7 @@ class SubmitFinalDownloadUrlsTests(unittest.TestCase):
             "",
             "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
             shared_state,
+            download_password="",
         )
 
     @patch("quasarr.downloads.download_package")

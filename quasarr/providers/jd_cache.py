@@ -50,8 +50,13 @@ class JDPackageCache:
 
     def _checked(self, value):
         """JDownloader's transport returns False when the request failed."""
-        if self._last_known and not isinstance(value, list):
-            raise MYJDException("JDownloader returned no data")
+        if not isinstance(value, list):
+            # The legacy API reports this as an error, never as an empty queue
+            raise (MYJDException if self._last_known or self._strict else TypeError)(
+                "JDownloader returned no data"
+            )
+        if any(not isinstance(row, dict) for row in value):
+            raise MYJDException("Invalid package or link response")
         return value
 
     def remember(self):
@@ -67,8 +72,9 @@ class JDPackageCache:
     def _fallback(self, name, e):
         """Value for a failed JDownloader query."""
         if not self._last_known:
-            if not isinstance(e, _JD_ERRORS):
+            if self._strict or not isinstance(e, _JD_ERRORS):
                 raise e
+            self.read_failed = True
             return []
         self.stale = True
         return _recall(name)
@@ -77,14 +83,20 @@ class JDPackageCache:
     def device(self):
         return self._device
 
-    def __init__(self, device, last_known=False):
+    def __init__(self, device, last_known=False, strict=False):
+        """strict: raise every failed read as a JDownloader error, for callers
+        that reconnect and retry."""
         trace(translate("Initializing new cache instance"))
         self._device = device
         self._last_known = last_known
+        self._strict = strict
         self._fresh = {}
         # True when any list came from the last known state instead of
         # JDownloader. Changes to JDownloader must then be skipped.
         self.stale = last_known and device is None
+        # Without the last known state: a list could not be read
+        self.read_failed = False
+        self.collection_check_failed = False
         self._linkgrabber_packages = None
         self._linkgrabber_links = None
         self._downloader_packages = None
@@ -228,10 +240,17 @@ class JDPackageCache:
             self._api_calls += 1
             try:
                 self._is_collecting = self._device.linkgrabber.is_collecting()
+                if not isinstance(self._is_collecting, bool):
+                    self.collection_check_failed = True
+                    self._is_collecting = False
                 trace(f"is_collecting = {self._is_collecting}")
             except Exception as e:
                 trace(translate("Failed to check is_collecting: {e}", e=e))
-                self._fallback("is_collecting", e)
+                self.collection_check_failed = True
+                if self._last_known:
+                    self.stale = True
+                elif not isinstance(e, _JD_ERRORS):
+                    raise
                 self._is_collecting = False
         else:
             self._cache_hits += 1

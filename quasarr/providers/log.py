@@ -90,6 +90,8 @@ _context_replace = {
     "downloads": "📥",  # /quasarr/downloads/*
     "linkcrypters": "🔐",  # /quasarr/linkcrypters/*
     "crypters": "🛡️",  # /quasarr/storage/setup/crypters.py
+    "haul": "🚚",  # /quasarr/downloads/backends/haul.py
+    "pyload": "🐍",  # /quasarr/downloads/backends/pyload.py
     "hide": "👻",  # /quasarr/linkcrypters/hide.py
     "packages": "📦",  # /quasarr/api/packages/*
     "providers": "🔌",  # /quasarr/providers/*
@@ -99,6 +101,7 @@ _context_replace = {
     "jd_cache": "📇",  # /quasarr/providers/jd_cache.py
     "log": "📝",  # /quasarr/providers/log.py
     "myjd_api": "🔑",  # /quasarr/providers/myjd_api.py
+    "native": "🧬",  # /quasarr/api/native/*
     "notifications": "🔔",  # /quasarr/providers/notifications.py
     "discord": "💬",  # /quasarr/providers/notifications/discord.py
     "telegram": "📱",  # /quasarr/providers/notifications/telegram.py
@@ -226,6 +229,14 @@ class _Logger:
 # Module moves keep their existing log labels and LOG_* overrides.
 _legacy_log_contexts = {
     "quasarr.api.companion": "quasarr.api.sponsors_helper",
+    "quasarr.downloads.backends": "quasarr.downloads",
+    "quasarr.downloads.backends.config": "quasarr.providers.shared_state",
+    "quasarr.downloads.backends.haul": "quasarr.downloads.haul",
+    "quasarr.downloads.backends.pyload": "quasarr.downloads.pyload",
+    "quasarr.downloads.backends.jd_connection": "quasarr.providers.shared_state",
+    "quasarr.downloads.backends.jdownloader": "quasarr.downloads.packages",
+    "quasarr.downloads.backends.lifecycle": "quasarr",
+    "quasarr.downloads.packages.jd_status": "quasarr.downloads.packages",
 }
 
 

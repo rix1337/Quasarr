@@ -17,6 +17,7 @@ from quasarr.api.native import downloads as native_downloads
 from quasarr.api.native import releases as native_releases
 from quasarr.api.native import setup_native_routes
 from quasarr.api.native.downloads import serialize_record
+from quasarr.downloads.backends import jd_connection
 from quasarr.providers import shared_state as shared_state_module
 from quasarr.providers.utils import generate_download_link
 from quasarr.storage.publish_dates import EstimatedDate
@@ -132,6 +133,10 @@ class NativeTestCase(unittest.TestCase):
             mock.patch(
                 "quasarr.api.native.releases.native_release_secret",
                 return_value=SECRET,
+            ),
+            mock.patch(
+                "quasarr.downloads.backends.config.selected_backend",
+                return_value="jdownloader",
             ),
             mock.patch("quasarr.api.native.shared_state", self.state),
             mock.patch("quasarr.api.native.downloads.shared_state", self.state),
@@ -804,7 +809,7 @@ class DownloadEndpointTests(NativeTestCase):
             "quasarr.api.native.downloads.collect_packages",
             side_effect=lambda _state, **_kwargs: {
                 "packages": list(self.records),
-                "stale": True,
+                "unread": ["jdownloader"],
             },
         ):
             status, _, body = call(self.app, "GET", "/api/v1/downloads")
@@ -968,7 +973,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package") as delete,
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                return_value=([], False),
+                return_value=([], ("jdownloader",)),
             ),
         ):
             status, _, body = call(
@@ -986,7 +991,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package", return_value=False),
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                side_effect=[([{"id": PACKAGE_ID}], True), ([], False)],
+                side_effect=[([{"id": PACKAGE_ID}], ()), ([], ("jdownloader",))],
             ),
         ):
             status, _, body = call(
@@ -1015,7 +1020,7 @@ class DownloadEndpointTests(NativeTestCase):
             mock.patch("quasarr.api.native.delete_package") as delete,
             mock.patch(
                 "quasarr.api.native.native_downloads.downloads_snapshot",
-                return_value=([], False),
+                return_value=([], ("jdownloader",)),
             ),
         ):
             status, _, body = call(
@@ -1105,7 +1110,7 @@ class DownloadEndpointTests(NativeTestCase):
     def test_an_outage_does_not_record_a_failed_release(self):
         state = mock.MagicMock()
         with shared_state_module.reconnect_without_waiting():
-            shared_state_module._reconnect.lost = True
+            jd_connection._reconnect.lost = True
             result = native_api_downloads_module.fail("Synthetic", PACKAGE_ID, state)
         self.assertTrue(result["failed"])
         state.get_db.assert_not_called()
@@ -1167,22 +1172,6 @@ class DownloadEndpointTests(NativeTestCase):
         self.assertEqual(self.release_id, origin["release_id"])
         self.assertEqual("Sonarr/4.0.0.0", origin["client"])
 
-    def test_a_partly_failed_read_is_answered_from_the_last_complete_one(self):
-        answers = iter(
-            [
-                {"packages": [], "stale": True},
-                {"packages": [jd_record("downloader")], "stale": True},
-            ]
-        )
-        self.collect.side_effect = lambda _state, **_kwargs: next(answers)
-        native_downloads.invalidate_snapshot()
-        items, connected = native_downloads.downloads_snapshot(max_age=0)
-        self.assertEqual([PACKAGE_ID], [item["id"] for item in items])
-        self.assertFalse(connected)
-        cache = self.collect.call_args.kwargs["_cache"]
-        self.assertIsNone(cache.device)
-        self.assertTrue(cache.stale)
-
     def test_removed_captcha_does_not_come_back_as_pending(self):
         (_, _, body), _ = self.grab()
         package_id = body["download"]["id"]
@@ -1240,7 +1229,7 @@ class DownloadEndpointTests(NativeTestCase):
     def test_grab_needs_a_connected_snapshot_to_rule_out_a_duplicate(self):
         with mock.patch(
             "quasarr.api.native.native_downloads.downloads_snapshot",
-            return_value=([], False),
+            return_value=([], ("jdownloader",)),
         ):
             (status, _, body), download = self.grab()
         self.assertEqual(
@@ -1252,7 +1241,7 @@ class DownloadEndpointTests(NativeTestCase):
         self.state.get_db("failed").update_store("placeholder", "{}")
 
         def lost(*args, **kwargs):
-            shared_state_module._reconnect.lost = True
+            jd_connection._reconnect.lost = True
             package_id = kwargs["checked_package_id"]
             self.state.get_db("failed").update_store(package_id, "{}")
             return {"package_id": package_id, "failed": True, "success": False}
@@ -1414,26 +1403,18 @@ class LegacyCompatibilityTests(unittest.TestCase):
     def test_sabnzbd_queue_keeps_status_prefixes(self):
         from quasarr.downloads.packages import get_packages
 
-        auto_start = mock.Mock()
         with (
             mock.patch(
                 "quasarr.downloads.packages.get_download_category_from_package_id",
                 return_value="tv",
             ),
             mock.patch(
-                "quasarr.downloads.packages.collect_packages",
-                return_value={
-                    "packages": [protected_record()],
-                    "cache": mock.Mock(),
-                    "auto_start": auto_start,
-                    "linkgrabber": {"is_collecting": False, "is_stopped": True},
-                },
-            ) as collect,
+                "quasarr.downloads.packages._local_records",
+                return_value=[protected_record()],
+            ),
+            mock.patch("quasarr.downloads.backends.active_backends", return_value=[]),
         ):
-            queue = get_packages(mock.Mock())["queue"]
-        # Legacy queues auto-start after building the queue, as before.
-        self.assertFalse(collect.call_args.kwargs["auto_start"])
-        auto_start.assert_called_once_with()
+            queue = get_packages(FakeSharedState())["queue"]
         self.assertEqual(
             "[CAPTCHA not solved!] Synthetic.Show.S01E01.1080p.WEB-GRP",
             queue[0]["filename"],

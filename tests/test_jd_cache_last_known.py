@@ -5,7 +5,8 @@
 import unittest
 from unittest import mock
 
-from quasarr.providers import jd_cache
+from quasarr.downloads.backends.jdownloader import JDownloaderBackend
+from quasarr.providers import jd_cache, shared_state
 from quasarr.providers.jd_cache import JDPackageCache
 
 
@@ -125,22 +126,32 @@ class LegacyBehaviorTests(unittest.TestCase):
             _ = cache.downloader_packages
 
     def test_legacy_queue_waits_for_the_device_and_native_does_not(self):
-        from quasarr.downloads import packages
+        with (
+            mock.patch.object(shared_state, "values", {"device": False}),
+            mock.patch.object(
+                shared_state, "get_device", return_value=_Device()
+            ) as get_device,
+        ):
+            backend = JDownloaderBackend(shared_state)
+            self.assertTrue(backend.snapshot(advance=False).available)
+            get_device.assert_called_once()
+            get_device.reset_mock()
+            snapshot = backend.snapshot(advance=False, last_known=True)
+            get_device.assert_not_called()
+            self.assertFalse(snapshot.available)
 
-        state = mock.Mock()
-        state.values = {"device": None}
-        state.get_db.return_value.retrieve_all_titles.return_value = []
-        state.get_device.return_value = _Device()
-        with mock.patch.object(
-            packages, "JDPackageCache", wraps=JDPackageCache
-        ) as cache:
-            packages.collect_packages(state, auto_start=False)
-            state.get_device.assert_called_once()
-            self.assertEqual({}, cache.call_args.kwargs)
-            state.get_device.reset_mock()
-            packages.collect_packages(state, auto_start=False, last_known=True)
-            state.get_device.assert_not_called()
-            self.assertEqual({"last_known": True}, cache.call_args.kwargs)
+    def test_a_partial_read_is_answered_from_the_last_complete_one(self):
+        device = _Device()
+        state = mock.Mock(values={"device": device})
+        backend = JDownloaderBackend(state)
+        known = backend.snapshot(advance=False, last_known=True)
+        device.linkgrabber.query_packages.side_effect = lambda: []
+        device.downloads.query_links.side_effect = ConnectionError("gone")
+        device.linkgrabber.move_to_downloadlist.reset_mock()
+        snapshot = backend.snapshot(advance=True, last_known=True)
+        self.assertFalse(snapshot.available)
+        self.assertEqual(len(known.records), len(snapshot.records))
+        device.linkgrabber.move_to_downloadlist.assert_not_called()
 
 
 if __name__ == "__main__":

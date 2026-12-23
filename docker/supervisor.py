@@ -146,7 +146,7 @@ class Child:
         self.delay = 1
 
 
-def main():
+def main(app_command=("quasarr",), **app_options):
     configure_error_log("/config")
     stopping = False
 
@@ -180,7 +180,7 @@ def main():
             while not stopping:
                 browser.ensure(env)
                 if app is None:
-                    app = subprocess.Popen(["quasarr"], env=env)
+                    app = subprocess.Popen(app_command, env=env, **app_options)
                 elif app.poll() is not None:
                     if app.returncode:
                         return app.returncode

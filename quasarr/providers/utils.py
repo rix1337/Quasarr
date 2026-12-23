@@ -1679,32 +1679,21 @@ def get_recently_searched(shared_state, context, timeout_seconds):
     return recently_searched
 
 
-def download_package(links, title, password, package_id, shared_state):
-    links = [sanitize_url(link) for link in links]
+def download_package(
+    links, title, password, package_id, shared_state, *, download_password=None
+):
+    from quasarr.downloads.backends import DownloadRequest, submit
 
-    def submit(device):
-        return device.linkgrabber.add_links(
-            params=[
-                {
-                    "autostart": False,
-                    "links": json.dumps(links),
-                    "packageName": title,
-                    "extractPassword": password,
-                    "priority": "DEFAULT",
-                    "downloadPassword": password,
-                    "destinationFolder": "Quasarr/<jd:packagename>",
-                    "comment": package_id,
-                    "overwritePackagizerRules": True,
-                }
-            ]
-        )
-
-    downloaded = shared_state.run_device_request(
-        "submit links to linkgrabber",
-        submit,
-        default=False,
+    return submit(
+        shared_state,
+        DownloadRequest(
+            package_id,
+            title,
+            tuple(sanitize_url(link) for link in links),
+            password if download_password is None else download_password,
+            password,
+        ),
     )
-    return downloaded
 
 
 def sanitize_url(url: str) -> str:
