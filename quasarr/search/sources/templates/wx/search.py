@@ -202,8 +202,14 @@ class Source(AbstractSearchSource):
                         )
                         continue
 
+                    # The entry proves its own identity; prefer it over the
+                    # title, which may be a localized form the releases lack.
+                    identity_confirmed = bool(imdb_id and item_imdb_id == imdb_id)
+
                     if item_imdb_id is None:
                         item_imdb_id = imdb_id
+
+                    match_string = imdb_id if identity_confirmed else search_string
 
                     source = site_url(shared_state, self.initials, "detail", uid=uid)
 
@@ -217,7 +223,7 @@ class Source(AbstractSearchSource):
                         title = title.replace(" ", ".")
 
                         if is_valid_release(
-                            title, search_category, search_string, season, episode
+                            title, search_category, match_string, season, episode
                         ):
                             # Skip if we've already seen this exact title
                             if title in seen_titles:
@@ -314,7 +320,7 @@ class Source(AbstractSearchSource):
                                 if not is_valid_release(
                                     release_title,
                                     search_category,
-                                    search_string,
+                                    match_string,
                                     season,
                                     episode,
                                 ):
