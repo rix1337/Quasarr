@@ -24,7 +24,7 @@ from quasarr.search.sources.helpers.custom_source import (
     DefinitionError,
     _compile_listing,
     describe_report,
-    fetch_markup,
+    fetch_public_markup,
     is_on_host,
     normalize_hostname,
 )
@@ -135,7 +135,9 @@ def _draft_source(definition):
     key = str(draft.get("key") or "")
     # a built-in site runs its own code with the unsaved changes laid over it
     if key in get_template_keys():
-        return build_template(key, _changed_parts(key, draft))
+        source = build_template(key, _changed_parts(key, draft))
+        source.allow_browser = False
+        return source
     draft["key"] = key or _PREVIEW_KEY
     return CustomSource(draft)
 
@@ -454,7 +456,7 @@ def setup_custom_source_routes(app, shared_state):
             return _fail("The page must be on the site's hostname")
 
         use_browser_solver = bool(data.get("browser_solver", data.get("flaresolverr")))
-        fetched = fetch_markup(
+        fetched = fetch_public_markup(
             shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_browser_solver
         )
         result = {
@@ -466,7 +468,7 @@ def setup_custom_source_routes(app, shared_state):
             return {**result, "success": False, "error": fetched.error}
         if data.get("step") != "download":
             result["templates"] = detect_templates(
-                shared_state, fetched.markup, url, hostname
+                shared_state, fetched.markup, url, hostname, fetch=fetch_public_markup
             )
         if data.get("step") == "download":
             return {
@@ -507,7 +509,7 @@ def setup_custom_source_routes(app, shared_state):
             return _fail(str(e))
         purpose = data.get("purpose", "listing")
         use_browser_solver = bool(data.get("browser_solver", data.get("flaresolverr")))
-        fetched = fetch_markup(
+        fetched = fetch_public_markup(
             shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, use_browser_solver, form
         )
         result = {
@@ -552,7 +554,7 @@ def setup_custom_source_routes(app, shared_state):
             result["rss"] = None if feed else page_rss(soup, url, hostname)
             result["language"] = None if feed else page_language(soup)
             result["templates"] = detect_templates(
-                shared_state, fetched.markup, url, hostname
+                shared_state, fetched.markup, url, hostname, fetch=fetch_public_markup
             )
             from quasarr.search.sources.templates import shipped_definition
 

@@ -127,17 +127,21 @@ class SiteRequirementsTests(unittest.TestCase):
 class ImportUrlTests(unittest.TestCase):
     def import_list(self, text):
         from types import SimpleNamespace
+        from unittest.mock import MagicMock
 
         from quasarr.storage.setup import hostnames
 
-        fetched = SimpleNamespace(text=text, raise_for_status=lambda: None)
+        session = MagicMock()
+        fetched = session.__enter__.return_value.get.return_value.__enter__.return_value
+        fetched.encoding = "utf-8"
+        fetched.iter_content.return_value = [text.encode()]
         with (
             patch.object(
                 hostnames,
                 "request",
                 SimpleNamespace(json={"url": "https://x.invalid/l"}),
             ),
-            patch.object(hostnames.requests, "get", return_value=fetched),
+            patch.object(hostnames, "public_http_session", return_value=session),
         ):
             return hostnames.import_hostnames_from_url()
 

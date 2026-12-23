@@ -76,7 +76,14 @@ def _get_discord_webhook(shared_state):
     settings = shared_state.values.get("notification_settings")
     if not isinstance(settings, dict):
         return ""
-    return str(settings.get("discord_webhook") or "").strip()
+    url = str(settings.get("discord_webhook") or "").strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    if parts.scheme != "https" or parts.netloc != "discord.com":
+        return ""
+    return url
 
 
 def _render_payload(message, silent):
@@ -139,6 +146,7 @@ def _post(shared_state, message, silent, wait):
             "User-Agent": get_client_user_agent(),
         },
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+        allow_redirects=False,
     )
     expected_status = 200 if wait else 204
     if response.status_code != expected_status:
@@ -208,6 +216,7 @@ def edit(shared_state, reference, message):
             "User-Agent": get_client_user_agent(),
         },
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+        allow_redirects=False,
     )
     if response.status_code != 200:
         info(

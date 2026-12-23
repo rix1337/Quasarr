@@ -69,9 +69,7 @@ class NotificationMessageBuilderTests(unittest.TestCase):
 
 class DiscordNotificationTests(unittest.TestCase):
     def setUp(self):
-        self.webhook_url = (
-            "https://webhook.invalid/api/webhooks/123/token?thread_id=456"
-        )
+        self.webhook_url = "https://discord.com/api/webhooks/123/token?thread_id=456"
         self.shared_state = SimpleNamespace(
             values={
                 "external_address": "https://quasarr.invalid",

@@ -195,6 +195,7 @@ def send(shared_state, message, silent=True, notification_type=None):
             files=files,
             headers={"User-Agent": get_client_user_agent()},
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
         )
         if response.status_code != 200:
             info(translate("Pushover notification failed with HTTP error"))

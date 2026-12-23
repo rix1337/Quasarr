@@ -17,7 +17,6 @@ from typing import NamedTuple
 from urllib.parse import parse_qsl, quote, quote_plus, urljoin, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import requests
 import soupsieve
 from bs4 import BeautifulSoup, UnicodeDammit
 
@@ -46,6 +45,7 @@ from quasarr.providers.hostname_issues import (
     mark_hostname_issue,
 )
 from quasarr.providers.log import debug, get_logger
+from quasarr.providers.public_http import public_http_session
 from quasarr.providers.utils import sanitize_title
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.publish_dates import fallback_date
@@ -912,7 +912,7 @@ class _HostSession:
     """Cookies and User-Agent one host accepted, kept for this process."""
 
     def __init__(self):
-        self.session = requests.Session()
+        self.session = public_http_session()
         # the clearance cookie only counts together with the solver's browser
         self.user_agent = None
 
@@ -1013,7 +1013,9 @@ def _refresh_clearance(shared_state, host_session, url, timeout):
     return True
 
 
-def fetch_markup(shared_state, url, timeout, use_browser_solver, data=None):
+def fetch_markup(
+    shared_state, url, timeout, use_browser_solver, data=None, *, allow_browser=True
+):
     """Fetch a page and never raise.
 
     Every host keeps one session per process. A security check is passed once
@@ -1027,7 +1029,7 @@ def fetch_markup(shared_state, url, timeout, use_browser_solver, data=None):
 
     host_session = _host_session(url)
     result = _fetch_once(shared_state, url, timeout, False, host_session, data)
-    if not result.blocked:
+    if not result.blocked or not allow_browser:
         return result
     try:
         solver_ready = is_browser_solver_available(shared_state)
@@ -1054,6 +1056,20 @@ def fetch_markup(shared_state, url, timeout, use_browser_solver, data=None):
     return _fetch_once(shared_state, url, timeout, True, data=data)._replace(
         blocked=True
     )
+
+
+def fetch_public_markup(shared_state, url, timeout, use_browser_solver, data=None):
+    # The solver controls its own redirects and subresources. Use the direct
+    # transport for URLs that require public destinations.
+    result = fetch_markup(
+        shared_state, url, timeout, use_browser_solver, data, allow_browser=False
+    )
+    if result.blocked:
+        return result._replace(
+            error="The site requires a browser security check and cannot be loaded here.",
+            blocked=False,
+        )
+    return result
 
 
 # --- Parsing ---------------------------------------------------------------
@@ -1622,6 +1638,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         self._trial_hostname = hostname
         self.definition = definition
         self.spec = compile_definition(definition, bundled=bundled)
+        self.allow_browser = bundled and hostname is None
         self.hooks = hooks or {}
         missing = set(self.spec["hooks"]) - set(self.hooks)
         if missing:
@@ -1782,8 +1799,9 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         """Result pages linked from the search pages, as GET requests."""
         follow = self.spec["search_follow"]
         pages = []
+        fetch = fetch_markup if self.allow_browser else fetch_public_markup
         for url, data in requests_:
-            fetched = fetch_markup(
+            fetched = fetch(
                 shared_state,
                 url,
                 SEARCH_REQUEST_TIMEOUT_SECONDS,
@@ -1816,9 +1834,8 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         self, shared_state, url, listing, timeout, data=None, kind_path=None
     ):
         """Fetch and parse one listing page; returns (report, fetch result)."""
-        fetched = fetch_markup(
-            shared_state, url, timeout, self.spec["browser_solver"], data
-        )
+        fetch = fetch_markup if self.allow_browser else fetch_public_markup
+        fetched = fetch(shared_state, url, timeout, self.spec["browser_solver"], data)
         if fetched.error:
             return None, fetched
         report = parse_listing(
@@ -2088,7 +2105,8 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         download = self.spec["download"]
         if not (download["selector"] or download["container"] or download["section"]):
             return [], "No download links configured", None, None
-        fetched = fetch_markup(
+        fetch = fetch_markup if self.allow_browser else fetch_public_markup
+        fetched = fetch(
             shared_state,
             url,
             DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
@@ -2115,7 +2133,7 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
         )
         from quasarr.providers.cloudflare import LazyBrowserSolverSession
 
-        session = LazyBrowserSolverSession(shared_state)
+        session = LazyBrowserSolverSession(shared_state) if self.allow_browser else None
         resolved = []
         try:
             for url, mirror in links:
@@ -2135,7 +2153,8 @@ class CustomSource(AbstractSearchSource, AbstractDownloadSource):
                 if target and _is_known_link(target):
                     resolved.append([target, mirror])
         finally:
-            session.close()
+            if session is not None:
+                session.close()
         return resolved
 
     def get_download_links(self, shared_state, url, mirrors, title, password):

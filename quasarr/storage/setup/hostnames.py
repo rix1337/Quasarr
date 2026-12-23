@@ -18,6 +18,7 @@ from quasarr.constants import (
     SEARCH_CAT_SHOWS,
     SEARCH_CAT_SHOWS_ANIME,
     SEARCH_CAT_SHOWS_DOCUMENTARY,
+    SESSION_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.i18n import translate
 from quasarr.providers import web_server
@@ -26,8 +27,10 @@ from quasarr.providers.html_templates import (
     render_success,
 )
 from quasarr.providers.log import info
+from quasarr.providers.public_http import public_http_session
 from quasarr.providers.shared_state import extract_valid_hostname
 from quasarr.providers.utils import extract_allowed_keys, extract_kv_pairs
+from quasarr.providers.version import get_client_user_agent
 from quasarr.storage.config import Config
 from quasarr.storage.setup.common import (
     add_no_cache_headers,
@@ -51,6 +54,7 @@ _LANGUAGE_LABELS = {
     "de": "German",
     "fr": "French",
 }
+_MAX_HOSTNAME_IMPORT_BYTES = 1024 * 1024
 
 
 def check_credentials(shared_state, shorthand):
@@ -132,9 +136,27 @@ def import_hostnames_from_url():
             return {"success": False, "error": "Invalid URL format"}
 
         try:
-            resp = requests.get(url, timeout=15)
-            resp.raise_for_status()
-            content = resp.text
+            with (
+                public_http_session() as session,
+                session.get(
+                    url,
+                    timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+                    headers={"User-Agent": get_client_user_agent()},
+                    stream=True,
+                ) as resp,
+            ):
+                resp.raise_for_status()
+                content_bytes = bytearray()
+                for chunk in resp.iter_content(64 * 1024):
+                    content_bytes.extend(chunk)
+                    if len(content_bytes) > _MAX_HOSTNAME_IMPORT_BYTES:
+                        return {
+                            "success": False,
+                            "error": "Hostname list is larger than 1 MB",
+                        }
+                content = content_bytes.decode(
+                    resp.encoding or "utf-8", errors="replace"
+                )
         except requests.RequestException as e:
             info(translate("Failed to fetch hostnames URL: {e}", e=e))
             return {

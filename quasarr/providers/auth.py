@@ -9,9 +9,11 @@ import json
 import os
 import secrets
 import time
+from collections import deque
 from functools import wraps
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Lock
 from urllib.parse import urlsplit
 
 from bottle import abort, redirect, request, response
@@ -29,6 +31,15 @@ _AUTH_TYPE = os.environ.get("AUTH", "form").lower()
 # Cookie settings
 _COOKIE_NAME = "quasarr_session"
 _COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # 30 days
+_MAX_BROWSER_SESSIONS = 256
+_browser_sessions = {}
+_browser_sessions_lock = Lock()
+
+_LOGIN_WINDOW_SECONDS = 60
+_LOGIN_FAILURES_PER_IP = 8
+_LOGIN_FAILURES_TOTAL = 60
+_login_failures = deque()
+_login_failures_lock = Lock()
 
 # Stable secret derived from PASS (restart-safe)
 _SECRET_KEY = hashlib.sha256(_AUTH_PASS.encode("utf-8")).digest()
@@ -139,27 +150,47 @@ def _mask_user(user: str) -> str:
 
 
 def _create_session_cookie(user: str) -> str:
-    """
-    Stateless, signed cookie.
-    Stores only masked user + expiry.
-    """
+    """Issue a signed cookie backed by a revocable in-process session."""
+    now = int(time.time())
+    session_id = secrets.token_urlsafe(32)
+    expires = now + _COOKIE_MAX_AGE
+    with _browser_sessions_lock:
+        for key, expiry in list(_browser_sessions.items()):
+            if expiry <= now:
+                del _browser_sessions[key]
+        if len(_browser_sessions) >= _MAX_BROWSER_SESSIONS:
+            del _browser_sessions[next(iter(_browser_sessions))]
+        _browser_sessions[session_id] = expires
     payload = {
         "u": _mask_user(user),
-        "exp": int(time.time()) + _COOKIE_MAX_AGE,
+        "exp": expires,
+        "sid": session_id,
     }
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     sig = _sign(raw)
     return f"{_b64encode(raw)}.{_b64encode(sig)}"
 
 
+def _secure_cookie():
+    return request.environ.get("wsgi.url_scheme") == "https" or os.environ.get(
+        "QUASARR_SECURE_COOKIES", ""
+    ).lower() in {"1", "true", "yes"}
+
+
 def _invalidate_cookie():
     try:
-        response.delete_cookie(_COOKIE_NAME, path="/")
+        response.delete_cookie(
+            _COOKIE_NAME,
+            path="/",
+            httponly=True,
+            secure=_secure_cookie(),
+            samesite="Lax",
+        )
     except Exception:
         pass
 
 
-def _verify_session_cookie(value: str) -> bool:
+def _verify_session_cookie(value: str, *, revoke=False) -> bool:
     """
     Verify signature, expiry, and masked user.
     On ANY failure → force logout (cookie deletion).
@@ -180,8 +211,13 @@ def _verify_session_cookie(value: str) -> bool:
         if payload.get("u") != _mask_user(_AUTH_USER):
             raise ValueError
 
-        if int(time.time()) > int(payload.get("exp", 0)):
-            raise ValueError
+        expires = int(payload.get("exp", 0))
+        with _browser_sessions_lock:
+            session_id = payload["sid"]
+            if expires <= time.time() or _browser_sessions.get(session_id) != expires:
+                raise ValueError
+            if revoke:
+                del _browser_sessions[session_id]
 
         return True
     except Exception:
@@ -274,16 +310,40 @@ def _handle_login_post():
     password = request.forms.getunicode("password", "")
     next_url = _normalize_next_url(request.forms.getunicode("next", "/"))
 
-    if username == _AUTH_USER and password == _AUTH_PASS:
+    # Only use the peer address supplied by WSGI. Untrusted forwarding
+    # headers must not let clients choose a different rate limit bucket.
+    address = request.environ.get("REMOTE_ADDR", "")
+    valid = False
+    with _login_failures_lock:
+        now = time.monotonic()
+        while _login_failures and _login_failures[0][0] <= now - _LOGIN_WINDOW_SECONDS:
+            _login_failures.popleft()
+        limited = (
+            len(_login_failures) >= _LOGIN_FAILURES_TOTAL
+            or sum(peer == address for _, peer in _login_failures)
+            >= _LOGIN_FAILURES_PER_IP
+        )
+        if not limited:
+            valid_user = hmac.compare_digest(username.encode(), _AUTH_USER.encode())
+            valid_password = hmac.compare_digest(password.encode(), _AUTH_PASS.encode())
+            valid = valid_user and valid_password
+            if not valid:
+                _login_failures.append((now, address))
+
+    if limited:
+        response.status = 429
+        response.set_header("Retry-After", str(_LOGIN_WINDOW_SECONDS))
+        return _render_login_page("Too many login attempts. Try again in a minute.")
+
+    if valid:
         cookie = _create_session_cookie(username)
-        secure_flag = request.url.startswith("https://")
         response.set_cookie(
             _COOKIE_NAME,
             cookie,
             max_age=_COOKIE_MAX_AGE,
             path="/",
             httponly=True,
-            secure=secure_flag,
+            secure=_secure_cookie(),
             samesite="Lax",
         )
         redirect(next_url)
@@ -293,6 +353,7 @@ def _handle_login_post():
 
 
 def _handle_logout():
+    _verify_session_cookie(request.get_cookie(_COOKIE_NAME), revoke=True)
     _invalidate_cookie()
     redirect("/login")
 
@@ -369,7 +430,9 @@ def add_auth_hook(app, whitelist=None):
                     request_api_key = _get_request_api_key()
                     if not request_api_key:
                         return abort(401, "Missing API Key")
-                    if request_api_key != api_key:
+                    if not api_key or not hmac.compare_digest(
+                        request_api_key.encode(), api_key.encode()
+                    ):
                         return abort(403, "Invalid API Key")
                     return callback(*args, **kwargs)
 

@@ -481,7 +481,7 @@ def check_hostname(shared_state, hostname, named_key=None, fetch=None):
     """What Quasarr can do with one hostname, without saving anything."""
     from quasarr.search.sources.helpers.custom_source import (
         DefinitionError,
-        fetch_markup,
+        fetch_public_markup,
         normalize_hostname,
     )
     from quasarr.search.sources.helpers.custom_suggest import detect_templates
@@ -519,9 +519,8 @@ def check_hostname(shared_state, hostname, named_key=None, fetch=None):
         key for key in templates if extract_valid_hostname(hostname, key).get("domain")
     ]
     url = f"https://{hostname}/"
-    page = (fetch or fetch_markup)(
-        shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, False
-    )
+    fetch = fetch or fetch_public_markup
+    page = fetch(shared_state, url, FEED_REQUEST_TIMEOUT_SECONDS, False)
     if page.error:
         result["unreachable"], result["unreachable_args"] = _short_error(page)
     verified = {
