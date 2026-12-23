@@ -16,9 +16,6 @@ _database_lock = get_lock("database")
 selection_lock = get_lock("downloader_selection")
 # How long a job has to stay missing on its server before it counts as gone.
 MISSING_TIMEOUT = 60
-# Time left is estimated over reads this far apart, and over the last few of them.
-PACE_INTERVAL = 5
-PACE_READS = 6
 
 
 @contextmanager
@@ -36,7 +33,6 @@ class Observations:
     def __init__(self):
         self._lock = threading.Lock()
         self._seen = {}
-        self._loaded = {}
 
     def unchanged_for(self, job, kind, value, now=None):
         """Seconds since `value` was first seen.
@@ -50,34 +46,12 @@ class Observations:
                 seen = self._seen[key] = (value, now)
         return now - seen[1]
 
-    def seconds_left(self, job, loaded, total):
-        """The rest divided by the speed of the last reads, or None if unknown."""
-        now = time.monotonic()
-        with self._lock:
-            reads = self._loaded.get(job["nonce"], [])
-            if not reads or loaded < reads[-1][1]:
-                reads = [(now, loaded)]
-            elif now - reads[-1][0] >= PACE_INTERVAL:
-                reads = [*reads, (now, loaded)][-PACE_READS:]
-            self._loaded[job["nonce"]] = reads
-        elapsed = reads[-1][0] - reads[0][0]
-        return time_left(
-            loaded, total, (reads[-1][1] - reads[0][1]) / elapsed if elapsed else 0
-        )
-
-    def stopped(self, job):
-        """Forget the speed, so that a pause does not count as slow."""
-        with self._lock:
-            self._loaded.pop(job["nonce"], None)
-
     def keep(self, jobs):
         """Forget every other job."""
         nonces = {job["nonce"] for job in jobs}
         with self._lock:
             for key in [key for key in self._seen if key[0] not in nonces]:
                 del self._seen[key]
-            for nonce in self._loaded.keys() - nonces:
-                del self._loaded[nonce]
 
 
 def time_left(loaded, total, speed):

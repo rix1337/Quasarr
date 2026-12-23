@@ -99,10 +99,9 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(queue["slots"][0]["nzo_id"], _ID)
             self.assertEqual(self.api("history")["history"]["slots"], [])
             self.server.package_readable = True
-            self.server.download(name="Example.7z.001")
+            self.server.download(name="Example.7z.001", extract="running")
             self.assertEqual(self.api("history")["history"]["slots"], [])
             self.server.packages[0]["extract"] = "done"
-            self.server.contents.append(self.server.file_entry("Example.pdf", 10))
             slot = self.api("history")["history"]["slots"][0]
             self.assertEqual((slot["nzo_id"], slot["status"]), (_ID, "Completed"))
             self.assertTrue(slot["storage"].startswith("/imports/Quasarr/"))
@@ -190,12 +189,12 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(owns(shared_state, _ID))
         self.assertEqual(len(self.server.collector), 1)
 
-    def test_truncated_plain_file_is_never_importable(self):
+    def test_unfinished_file_is_never_importable(self):
         self.assertTrue(
             submit_final_download_urls(shared_state, [_LINK], _TITLE, "", _ID)[
                 "success"
             ]
         )
-        self.server.download(loaded=1, size=12)
+        self.server.download(status="downloading", loaded=1, size=12)
         self.assertEqual(self.api("history")["history"]["slots"], [])
         self.assertEqual(self.api("queue")["queue"]["slots"][0]["percentage"], 8)

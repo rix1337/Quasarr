@@ -91,8 +91,8 @@ def haul_setup_page():
     return render_form(
         "Set up Haul",
         """
-        <p>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</p>
-        <p>Haul needs an archive extractor. Its Docker image includes one.</p>
+        <p>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</p>
+        <p>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</p>
         <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup data-retry>
             <input type="hidden" name="backend" value="haul">
             <label for="haul-url">Haul base URL</label>

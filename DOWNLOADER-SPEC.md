@@ -44,7 +44,7 @@ Every provider gets the same request. A release that has separate passwords for 
 | Check links | JDownloader's availability check | Haul's folder expansion and link check | Results of the few plugins that have a check, for up to 20 seconds |
 | Pick a mirror | Dead mirrors are removed when another one is complete | One complete hoster is kept, the other links are deleted | One hoster starts, the others wait in the collector and follow if it fails |
 | Start | Move to the download list | `POST /api/packages/{id}/start` | `pushToQueue` |
-| Finish | Extraction reported by JDownloader | `extract` is `done`, or no archives, and the files are in the job folder | Every link is finished and, with archives, pyLoad has extracted nothing for 30 seconds |
+| Finish | Extraction reported by JDownloader | Haul reports the package as `finished` | Every link is finished and, with archives, pyLoad has extracted nothing for 30 seconds |
 
 ### Mirror choice in Haul
 
@@ -65,13 +65,15 @@ Deleting links and starting run under the lock that removal uses. The remaining 
 - Haul has no idempotency key. After an ambiguous response, Quasarr adopts a package only if exactly one matches the job folder, source and instance. No match within two minutes counts as failed, and a package that still shows up later is adopted. Several matches block it.
 - Completion is recorded, so clearing finished packages in Haul does not lose a release. An unfinished package that is deleted in Haul fails after a minute.
 - Each job has its own folder, `Quasarr/<title>--<random>`, so a release can be grabbed again after a removal that kept its files. Files are deleted through Haul's API, only ever in that folder, and only after the package is gone and no extraction is running.
-- Haul's API has no speed. The time left is the remaining size divided by the speed Quasarr sees between its reads.
+- State and time left are the ones Haul reports for the package. Quasarr does not work them out from the single files.
 - The server address, completed folder and import mapping cannot change while Haul still owns jobs. Jobs being removed do not count, so a server that is gone can be replaced: remove its jobs, then save the new address. The token can be replaced at any time. A saved token is never sent to a new address.
 - The Linksammler is read before the download list, because packages only move in that direction. A move between both reads shows up twice and is retried. It never looks like a missing package.
 
 ## Haul requirements
 
-Quasarr sets up the selected server through its API, as it does with JDownloader: when it is saved, at startup, and when a check fails. It turns on automatic extraction and deleting archives afterwards, and turns off removing archive downloads and asking for archive passwords. Every other setting stays as it is. The only thing a user has to provide is an extractor, which Haul's Docker image includes. A server that still does not fit is refused with the reason.
+Haul 0.1.24 or newer. An older version is refused with a request to update.
+
+Quasarr never changes Haul's settings. Each package brings its own options: extract, delete the archives afterwards, keep the downloads in the list, and do not ask for archive passwords. The only thing a user has to provide is an extractor, which Haul's Docker image includes. A server that does not fit is refused with the reason.
 
 If the apps see Haul's completed folder under another path, set that path as the import folder mapping.
 
@@ -93,7 +95,7 @@ Which hosters work depends on the plugins and accounts of the Haul server, just 
 
 pyLoad-ng 0.5 (Python 3) with API key support. pyLoad 0.4 is refused with a clear message. The API key belongs to an administrator or a user with List, Add, Modify, Delete and Settings.
 
-Quasarr sets up the selected server through its API, at the same moments as Haul. Every other setting stays as it is:
+Quasarr sets up the selected server through its API, as it does with JDownloader: when it is saved, at startup, and when a check fails. Every other setting stays as it is:
 
 - Each package gets its own folder.
 - `ExtractArchive` is activated, does not wait for all downloads, unpacks next to the archive, and deletes archives afterwards instead of moving them to the trash.

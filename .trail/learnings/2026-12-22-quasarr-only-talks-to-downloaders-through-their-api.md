@@ -21,6 +21,8 @@ pyLoad's API has no call that deletes files. It does run scripts after a package
 
 Quasarr sets the options it needs in the selected downloader itself, as it always did in JDownloader, so that the user has nothing to configure there. It changes only what downloads without a user depend on, and leaves the rest alone. Overwriting files in pyLoad is left alone on purpose: it applies to the user's own downloads too.
 
+Haul is the exception: each package brings its own extraction options, so Quasarr never changes Haul's settings. Older Haul versions are refused instead of supported, because no release of Quasarr ever worked with them. Quasarr also takes the package state and time left from Haul instead of working them out.
+
 Only pyLoad-ng (Python 3) is supported. The old Python 2 version has no API keys and is no longer maintained.
 
 ## Tried and ruled out
@@ -35,3 +37,4 @@ Only pyLoad-ng (Python 3) is supported. The old Python 2 version has no API keys
 - GET calls must not send a JSON content type, or pyLoad answers 500.
 - An unknown package is also a 500.
 - Extraction runs one package at a time. Measure a stalled one only while pyLoad processes nothing.
+- Haul and pyLoad keep every password that opened an archive and try it on later ones. A live test with a wrong password only means something while that list is empty.

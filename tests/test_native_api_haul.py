@@ -165,8 +165,7 @@ class NativeHaulTests(unittest.TestCase):
         self.assertIn("Haul", body["error"]["message"])
 
     def test_haul_dropping_out_during_a_grab_is_not_a_failed_release(self):
-        self.server.settings["autoExtract"] = False
-        self.server.settings_writable = False
+        self.server.settings["extractors"] = []
         status, _, body = self.grab()
         self.assertEqual("unavailable", self.submitted.status)
         self.assertEqual(
@@ -176,8 +175,7 @@ class NativeHaulTests(unittest.TestCase):
 
     def test_real_download_answers_503_when_haul_drops_out(self):
         source = MagicMock(spec=["get_download_links"])
-        self.server.settings["autoExtract"] = False
-        self.server.settings_writable = False
+        self.server.settings["extractors"] = []
         for links in (
             [[_LINK, "test"]],
             [["https://crypter.invalid/container/synthetic", "hide"]],
@@ -389,6 +387,7 @@ class NativeHaulTests(unittest.TestCase):
         package_id = self.grab()[2]["download"]["id"]
         path = f"/downloads/{package_id}"
         self.server.download(status="failed", loaded=0, extract="running")
+        self.server.packages[0]["status"] = "failed"
         failed, _ = self.item()
         self.assertTrue(failed["retryable"])
         for _ in range(2):

@@ -543,7 +543,7 @@ def _haul_settings(ctx, active):
                 else ""
             )
             + "<span data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</span> "
-            "<span data-ui>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</span>",
+            "<span data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</span>",
         ),
         "haul-form",
     )

@@ -1,37 +1,26 @@
 """Which Haul packages and output files belong to a job."""
 
 import re
-from collections import defaultdict
 
 from quasarr.downloads.backends.haul_http import HaulReadError
 from quasarr.downloads.backends.locations import normalize_root
 
 SOURCE = "quasarr"
-_MAX_FOLDERS = 32
+_STATUSES = {
+    "collected",
+    "crawling",
+    "queued",
+    "downloading",
+    "paused",
+    "extracting",
+    "finished",
+    "failed",
+}
 _ARCHIVE = re.compile(r"\.(?:rar|zip|7z)(?:\.\d+)?$|\.r\d{2}$", re.IGNORECASE)
 
 
 def positive_int(value):
     return type(value) is int and 0 < value <= 2**63 - 1
-
-
-def sanitize_segment(value):
-    # Haul's engine sanitizes even manually edited targetDir/subdir values.
-    cleaned = "".join(
-        "_"
-        if char in '/\\:*?"<>|' or ord(char) < 32 or 127 <= ord(char) <= 159
-        else char
-        for char in value
-    )
-    return cleaned.strip().strip(".").strip()[:240] or "download"
-
-
-def sanitize_relative(value):
-    return "/".join(
-        sanitize_segment(part)
-        for part in value.replace("\\", "/").split("/")
-        if part not in {"", ".", ".."}
-    )
 
 
 def within(path, folder):
@@ -64,8 +53,8 @@ def _view(http, collector):
         and isinstance(package.get("targetDir"), str)
         and isinstance(package.get("source"), str)
         and isinstance(package.get("downloads"), list)
-        and "extract" in package
-        and package["extract"] in (None, "pending", "running", "done", "failed")
+        and package.get("status") in _STATUSES
+        and normalize_root(package.get("folder"))
         for package in packages
     ):
         raise HaulReadError()
@@ -81,13 +70,14 @@ def owned_package(job, packages):
         and package["source"] == SOURCE
         and (job["native_id"] is None or package["id"] == job["native_id"])
     ]
+    folder = normalize_root(f"{job['done_dir']}/{job['target_dir']}")
     conflicts = [
         package
         for package in packages
         if package not in matches
         and (
             package["id"] == job["native_id"]
-            or within(sanitize_relative(package["targetDir"]), job["target_dir"])
+            or within(normalize_root(package["folder"]), folder)
         )
     ]
     if conflicts or len(matches) > 1:
@@ -163,60 +153,3 @@ class JobFiles:
             ):
                 raise HaulReadError()
         return self.folder(parent)
-
-    def verify_output(self, target, package, archive):
-        """Return a verdict and the files it is based on.
-
-        True is verified and False is missing or a wrong size. None means the
-        listings do not prove either.
-        """
-        seen = set()
-        folder = self.job_folder(target, package["id"])
-        if folder is None:
-            return False, seen
-        if folder[1]:
-            return None, seen
-        expected = defaultdict(dict)
-        for download in package["downloads"]:
-            name, subdir = download["name"], download.get("subdir")
-            relative = sanitize_relative(subdir) if subdir else ""
-            file_path = f"{target}/{relative}" if relative else target
-            if "/" in name or "\\" in name or name in expected[file_path]:
-                return None, seen
-            expected[file_path][name] = download["bytesDone"]
-        pending = [target]
-        actual = set()
-        unknown = False
-        visits = 0
-        while pending:
-            visits += 1
-            if archive and visits > _MAX_FOLDERS:
-                return None, seen
-            path = pending.pop(0)
-            entries, extracting = self.folder(path)
-            if extracting:
-                return None, seen
-            for name, entry in entries.items():
-                if entry["dir"]:
-                    # Plain downloads are only ever in the folders Haul named.
-                    if archive or any(
-                        within(folder, entry["path"]) for folder in expected
-                    ):
-                        pending.append(entry["path"])
-                    continue
-                size = entry.get("size")
-                if type(size) is not int or size < 0:
-                    unknown = unknown or archive or name in expected.get(path, {})
-                    continue
-                seen.add((path, name, size))
-                if name in expected.get(path, {}):
-                    if size == expected[path][name]:
-                        actual.add((path, name))
-                elif archive and size > 0:
-                    # Nothing else writes here. It may be an archive itself.
-                    return True, seen
-        if not archive and all(
-            (path, name) in actual for path, names in expected.items() for name in names
-        ):
-            return True, seen
-        return None if unknown else False, seen

@@ -155,8 +155,8 @@ def render_help():
 
   <h4 id="haul" translate="no">Haul</h4>
   <ol>
-    <li data-ui>When you use Haul, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that Haul instance, not only those from Quasarr.</li>
-    <li data-ui>Haul needs an archive extractor. Its Docker image includes one.</li>
+    <li data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</li>
+    <li data-ui>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</li>
     <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
     <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
   </ol>
