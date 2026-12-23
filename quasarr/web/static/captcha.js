@@ -56,7 +56,7 @@
         open.disabled = true;
         const destination = new URL(open.dataset.destination);
         const language = document.documentElement.lang;
-        if (['en', 'de', 'es', 'fr'].includes(language)) {
+        if (document.getElementById('ui-language')?.value === language) {
             destination.search += (destination.search ? '&' : '?') + 'quasarr_lang=' + language;
         }
         location.assign(destination.href);

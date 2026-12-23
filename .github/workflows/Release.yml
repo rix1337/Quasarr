@@ -34,12 +34,12 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -61,12 +61,12 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -76,7 +76,7 @@ jobs:
           uv build
       - name: Generate artifact attestation
         id: attest
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/*.whl"
       - uses: actions/upload-artifact@v7
@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 10
     needs: [ version, build-wheel ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: wheel
@@ -141,7 +141,7 @@ jobs:
     timeout-minutes: 10
     needs: [ version, build-wheel ]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: wheel
@@ -225,7 +225,7 @@ jobs:
     outputs:
       pr_body: ${{ steps.pr_body.outputs.body }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/download-artifact@v8
@@ -233,7 +233,7 @@ jobs:
           name: wheel
           path: ./wheel
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -244,7 +244,7 @@ jobs:
           uv publish ./wheel/* --token ${{ secrets.PYPI_TOKEN }}
       - name: Generate changelog
         id: changelog
-        uses: metcalfc/changelog-generator@v4.9.0
+        uses: metcalfc/changelog-generator@v5.0.1
         with:
           myToken: ${{ secrets.GITHUB_TOKEN }}
           head-ref: ${{ github.sha }}
@@ -299,7 +299,7 @@ jobs:
       RELEASE_COMMIT: ${{ github.sha }}
       RELEASE_PR_BODY: ${{ needs.release.outputs.pr_body }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - name: Send stable release notification

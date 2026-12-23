@@ -2,11 +2,13 @@
 
 # Quasarr
 
-Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader, [Haul](https://github.com/firsttris/haul), or [pyLoad](https://github.com/pyload/pyload). It handles CAPTCHA-protected links, too. No NZBs, no torrents.
+Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to [JDownloader](https://jdownloader.org), [Haul](https://github.com/firsttris/haul), or [pyLoad](https://github.com/pyload/pyload). It handles CAPTCHA-protected links, too. No NZBs, no torrents.
 
 <a href="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg"><img src="https://raw.githubusercontent.com/rix1337/Quasarr/main/quasarr/web/static/images/architecture.svg" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors." width="100%"></a>
 
-Quasarr solves all CAPTCHAs automatically. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → CAPTCHA solving**. Contributors get a year of access from their latest contribution merged into main.
+Your downloader saves the files to a folder your app can import from. Use the same path in both. Quasarr only needs API access to the downloader.
+
+You can solve CAPTCHAs in your browser with the Quasarr userscript. [Monthly sponsors](https://github.com/users/rix1337/sponsorship) and contributors can enable automatic solving under **Settings → CAPTCHA solving**. Contributors get a year of access from their latest contribution merged into main.
 
 ```sh
 docker run -d --name quasarr --restart unless-stopped \

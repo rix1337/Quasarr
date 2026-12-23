@@ -133,7 +133,7 @@ def _record(
 
 
 def _folder(job):
-    return map_path(job["import_root"] or job["done_dir"], job["target_dir"])
+    return map_path(job["done_dir"], job["target_dir"])
 
 
 def _queue(job, label, total=None, loaded=0, archive=False, eta=None, folder=None):

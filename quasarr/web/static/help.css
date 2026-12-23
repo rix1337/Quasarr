@@ -1,9 +1,20 @@
 /* The built-in guide: same 760px column, card shapes and type scale as the other pages. */
 .help { line-height: 1.6; }
 .help > :first-child { margin-top: 0; }
-.help-diagram { display: block; margin: .85rem 0 .4rem; }
+.help-diagram { display: block; margin: .85rem 0 1.4rem; text-decoration: none; }
 .help-diagram img { display: block; width: 100%; height: auto; border-radius: 14px; }
-.help .help-diagram-note { margin: 0 0 1.4rem; font-size: .88rem; color: var(--text-muted); }
+.help-flow { display: none; }
+@container dash (max-width: 640px) {
+  .help-diagram img { display: none; }
+  .help-flow { display: grid; gap: 18px; padding: 18px; border-radius: 14px; background: #10191c; color: #bed0d1; font-size: .92rem; line-height: 1.4; }
+  .help-flow > span { position: relative; padding-inline-start: 24px; }
+  .help-flow > span::before { content: ""; position: absolute; left: 0; top: .4rem; width: 10px; height: 10px; border: 2px solid #87e9bd; border-radius: 50%; box-sizing: border-box; }
+  .help-flow > span:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: calc(.4rem + 10px); height: calc(100% + 8px); width: 2px; background: #4f7d70; }
+  .help-flow strong { display: block; color: #f5faf9; font-size: 1rem; }
+  .help-flow > span:nth-child(2) strong { color: #87e9bd; }
+  .help-flow > span:nth-child(2)::before { background: #87e9bd; }
+}
+.help .help-diagram-note { display: block; margin-top: .4rem; font-size: .88rem; text-decoration: underline; }
 .help h3 { margin: 28px 0 8px; font-size: 1.22rem; line-height: 1.25; letter-spacing: -.025em; font-weight: 680; }
 .help h4 { margin: 20px 0 6px; font-size: 1.02rem; letter-spacing: -.01em; font-weight: 660; }
 /* A linked heading stays clear of the sticky app bar on small screens. */

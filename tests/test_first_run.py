@@ -305,11 +305,9 @@ class FirstRunTests(unittest.TestCase):
             status, html = self.request(server, "/")
             self.assertEqual(status, 200)
             page = BeautifulSoup(html, "html.parser")
-            if page.select_one('a[href="/jdownloader"]'):
+            if page.select_one("#downloaders"):
                 self.assertIsNotNone(page.select_one('a[href="/haul"]'))
-                status, html = self.request(server, "/jdownloader")
-                self.assertEqual(status, 200)
-                page = BeautifulSoup(html, "html.parser")
+                self.assertIsNotNone(page.select_one('a[href="/pyload"]'))
             if page.select_one("#sites"):
                 key = json.loads(page.select_one("#browser-key").string)
                 self.assertEqual(self.request(server, "/api/sites", key)[0], 200)

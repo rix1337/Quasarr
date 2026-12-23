@@ -16,7 +16,6 @@ def _job(nonce="first"):
         "package_id": "Quasarr_movies_" + "0" * 32,
         "nonce": nonce,
         "title": "Example Release",
-        "import_root": "",
         "done_dir": "/downloads",
         "target_dir": "Example",
         "finished_size": 12,

@@ -651,7 +651,6 @@ for (const backend of ['haul', 'pyload']) {
             activate: button.dataset.activate === 'true',
             url: $(`${backend}-url`).value,
             token: $(`${backend}-token`).value,
-            import_root: $(`${backend}-import-root`).value,
         }, `${backend}-status`);
     });
 }

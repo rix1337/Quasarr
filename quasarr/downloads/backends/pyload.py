@@ -63,9 +63,7 @@ _LINK_FAILURES = {OFFLINE, TEMP_OFFLINE, FAILED}
 # pyLoad refuses these before it runs the call.
 _NOT_RUN = {401, 403, 404, 405, 413, 429}
 
-pyload_store = JobStore(
-    "pyload_downloads", "pyload-cleanup", ("url", "done_dir", "import_root")
-)
+pyload_store = JobStore("pyload_downloads", "pyload-cleanup", ("url", "done_dir"))
 forget_receipt = pyload_store.forget_receipt
 owns = pyload_store.owns
 removing = pyload_store.removing
@@ -117,7 +115,7 @@ class PyloadBackend:
         self.http = PyloadHTTP(config, shared_state.values.get("user_agent"))
         self.instance = (
             self.http.url,
-            *(normalize_root(config.get(key)) for key in ("done_dir", "import_root")),
+            normalize_root(config.get("done_dir")),
         )
 
     def health(self):

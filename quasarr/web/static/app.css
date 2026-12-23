@@ -311,3 +311,31 @@ footer .helper.active .symbol { fill: currentColor; color: var(--link-color); }
 @container (max-width: 479px) {
     .pager a { font-size: .85rem; padding: 0 8px; gap: 4px; }
 }
+
+/* one open entry beside the list of all entries: CAPTCHA packages, sites and downloaders */
+.picker-layout { display: grid; align-items: start; gap: clamp(24px, 4vw, 56px); text-align: left; }
+.picker-main { min-width: 0; }
+body .inner .picker-main form > input + label { margin-top: 16px; }
+.picker-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
+.inner .picker-head h3 { margin: 0; font-size: 1.42rem; font-weight: 620; letter-spacing: -.02em; }
+.inner a.picker-jump { margin-inline-start: auto; color: var(--link-color); font-weight: 570; }
+.inner .picker { min-width: 0; scroll-margin-top: 20px; }
+.inner .picker h3 { display: flex; justify-content: space-between; margin: 0; font-size: 1rem; padding-bottom: 12px; }
+.inner .picker h3 span + span { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.inner .picker ol { margin: 0; padding: 0; list-style: none; max-height: 62vh; overflow-y: auto; }
+.inner .picker li { border-top: 1px solid var(--divider-color); }
+.inner .picker li > * {
+    display: flex; gap: 8px; align-items: center; justify-content: space-between; color: var(--link-color);
+    padding: 14px 8px 14px 15px; font-size: .93rem; text-decoration: none; font-weight: 450;
+}
+.inner .picker li a:is(:hover, :focus-visible) { background: var(--surface-hover); outline-offset: -3px; }
+.inner .picker li [aria-current] { box-shadow: inset 3px 0 var(--link-color); font-weight: 650; color: var(--fg-color); }
+.picker .symbol { flex: none; width: 17px; }
+.picker-name { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; }
+.picker-name small { font-size: .82rem; font-weight: 570; color: var(--text-muted); }
+@media (min-width: 1100px) {
+    .picker-layout:has(.picker:not([hidden])) { grid-template-columns: minmax(0, 1.8fr) minmax(16rem, 1fr); }
+    .inner a.picker-jump { display: none; }
+    body .inner:has(#downloaders) { max-width: 1040px; }
+}
+@media (max-width: 600px) { .inner .picker-head a.picker-jump { display: inline-flex; align-items: center; min-height: 44px; } }

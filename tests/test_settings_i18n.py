@@ -39,7 +39,7 @@ CODE_WORDS = {
     "radarr", "radio", "sonarr", "tile-packages", "timeout-slow-mode-status", "timeouts",
     "verifyJDCredentials", "tile-sites", "change", "copy", "ok", "pageshow", "primary", "start", "warn",
     "visibilitychange", "arr-connection-status",
-    "button:disabled", "haul", "haul-form", "haul-status", "save-haul", "select-haul", "select-jdownloader", "pyload", "import-root", "jd-device", "pushover", "-webkit-text-security", "disc",
+    "button:disabled", "haul", "haul-form", "haul-status", "save-haul", "select-haul", "select-jdownloader", "pyload", "jd-device", "pushover", "-webkit-text-security", "disc",
 }  # fmt: skip
 
 
@@ -102,6 +102,7 @@ def python_texts():
         "Device",
         "Values",
         "In Radarr, Sonarr or Lidarr",
+        "In Magazarr",
         "Title lookup",
         "Use",
         "Channels",
@@ -154,8 +155,12 @@ class SettingsCatalogTests(unittest.TestCase):
                     (language, key),
                 )
 
-    def test_the_languages_are_the_three_the_page_offers(self):
-        self.assertEqual(("de", "fr", "es"), LANGUAGES)
+    def test_the_page_offers_every_shipped_language(self):
+        from quasarr.web import header
+
+        self.assertCountEqual(
+            ("en", *LANGUAGES), re.findall(r'<option value="([a-z]+)"', header())
+        )
 
 
 if __name__ == "__main__":

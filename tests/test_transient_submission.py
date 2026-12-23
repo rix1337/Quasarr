@@ -61,7 +61,6 @@ class TransientSubmissionTests(unittest.TestCase):
                 "pyload_url": "http://pyload.invalid:8000",
                 "pyload_token": _KEY,
                 "pyload_done_dir": "/downloads",
-                "pyload_import_root": "/imports",
             }
         )
         self.haul = _Haul()

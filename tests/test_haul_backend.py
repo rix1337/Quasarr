@@ -29,7 +29,6 @@ _CONFIG = {
     "url": "http://haul.invalid:7331",
     "token": "synthetic-token",
     "done_dir": "/completed",
-    "import_root": "/imports",
 }
 _SETTINGS = {
     "version": "0.1.24",
@@ -442,7 +441,7 @@ class TestHaulBackend(unittest.TestCase):
             self.assertFalse(self.restart().snapshot().history)
         self.server.download(name="Example.7z.001", extract="done")
         completed = self.restart().snapshot().history[0]
-        self.assertEqual(completed["storage"], f"/imports/{self.server.target}")
+        self.assertEqual(completed["storage"], f"/completed/{self.server.target}")
         self.assertEqual(completed["nzo_id"], _ID)
         self.assertTrue(completed["extraction_ok"])
 

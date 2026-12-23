@@ -19,7 +19,7 @@ Quasarr finds releases, handles protected links, applies the mirror policy and p
 
 | Interface | Guarantee |
 | --- | --- |
-| `POST /api/downloader/settings` | Needs the Quasarr API key. Takes `backend` and, for Haul and pyLoad, `url`, `token` and `import_root`. `activate: false` updates the saved connection without switching. A rejected candidate leaves the old selection intact. |
+| `POST /api/downloader/settings` | Needs the Quasarr API key. Takes `backend` and, for Haul and pyLoad, `url` and `token`. `activate: false` updates the saved connection without switching. A rejected candidate leaves the old selection intact. |
 | `GET /api/downloader/status` | Needs the Quasarr API key. Returns `selected` and a `backends` object with configured, reachable, ready and reason. Never credentials. |
 | SABnzbd and package routes | Same IDs, categories, order and slot shapes for every provider. |
 
@@ -75,7 +75,7 @@ Haul 0.1.24 or newer. An older version is refused with a request to update.
 
 Quasarr never changes Haul's settings. Each package brings its own options: extract, delete the archives afterwards, keep the downloads in the list, and do not ask for archive passwords. The only thing a user has to provide is an extractor, which Haul's Docker image includes. A server that does not fit is refused with the reason.
 
-If the apps see Haul's completed folder under another path, set that path as the import folder mapping.
+The apps must see Haul's completed folder under the same path as Haul.
 
 Which hosters work depends on the plugins and accounts of the Haul server, just as it does with JDownloader.
 
@@ -86,7 +86,7 @@ Which hosters work depends on the plugins and accounts of the Haul server, just 
 - Each job has its own folder, `Quasarr-<title>--<random>`, directly in pyLoad's download folder. Quasarr only names that folder and never opens it. A mirror that follows a failed one gets a new folder.
 - Another package in the same folder blocks every action on the job.
 - Completion is recorded, so clearing finished packages in pyLoad does not lose a release. An unfinished package that is deleted in pyLoad fails after a minute.
-- The server address and the folder mapping cannot change while pyLoad still owns jobs. The API key can.
+- The server address and its download folder cannot change while pyLoad still owns jobs. The API key can.
 
 - pyLoad's API cannot delete files. When files should go, Quasarr puts `[quasarr-delete]` into the package password and then deletes the package. pyLoad runs its `package_deleted` scripts with the folder and the password, and the script from the help page deletes the folder. Without the script the files stay, and Quasarr cannot tell.
 - An empty package is found again by its name if the answer to `addPackage` is lost.
@@ -102,7 +102,7 @@ Quasarr sets up the selected server through its API, as it does with JDownloader
 
 A server that still does not fit is refused with the reason.
 
-`import_root` is the path of pyLoad's download folder in the apps, only needed when it differs. Quasarr passes it on and never opens it.
+The apps must see pyLoad's download folder under the same path as pyLoad.
 
 ### What pyLoad lacks
 

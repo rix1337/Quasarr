@@ -3,7 +3,7 @@
 # Project by https://github.com/rix1337
 
 
-from bottle import redirect, response
+from bottle import redirect, request, response
 
 from quasarr.api.jdownloader import get_jdownloader_status
 from quasarr.downloads.backends.config import haul_config, pyload_config
@@ -58,9 +58,7 @@ def settings_context():
         "internal_address": shared_state.values["internal_address"],
         "downloader_status": downloader_status(shared_state),
         "haul_url": haul.get("url", ""),
-        "haul_import_root": haul.get("import_root", ""),
         "pyload_url": pyload.get("url", ""),
-        "pyload_import_root": pyload.get("import_root", ""),
         "jd_status": get_jdownloader_status(shared_state),
         "jd_user": jd_config.get("user") or "",
         "jd_pass": jd_config.get("password") or "",
@@ -121,8 +119,8 @@ def settings_ui():
 
 def settings_section(slug):
     if slug == "jdownloader":
-        # Saved links from before the page covered both downloaders.
-        redirect("/settings/downloader")
+        # Saved links from before downloader selection.
+        redirect("/settings/downloader?client=jdownloader")
     if slug not in SLUGS:
         redirect("/settings")
     ctx = settings_context()
@@ -131,7 +129,7 @@ def settings_section(slug):
     ctx["new_key"] = slug == "arr-connection" and bool(
         shared_state.values.pop("fresh_api_key", False)
     )
-    return render_settings_page(slug, ctx)
+    return render_settings_page(slug, ctx, request.query.get("client"))
 
 
 def settings_status_api():

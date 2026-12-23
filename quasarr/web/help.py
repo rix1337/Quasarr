@@ -54,8 +54,14 @@ def render_help():
   <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
   <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
     <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
+    <span class="help-flow">
+      <span><strong translate="no">Radarr · Sonarr · Lidarr · Magazarr</strong><span data-ui>Search and request a download</span></span>
+      <span><strong translate="no">Quasarr</strong><span data-ui>Searches your sites and sends the links</span></span>
+      <span><strong translate="no">JDownloader · Haul · pyLoad</strong><span data-ui>The selected downloader saves the files</span></span>
+      <span><strong data-ui>Shared download folder</strong><span data-ui>Your app imports the files from here</span></span>
+    </span>
+    <span class="help-diagram-note" data-ui>Open the full diagram</span>
   </a>
-  <p class="help-diagram-note" data-ui>Click the diagram to open it full size.</p>
 
   <ol>
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>
@@ -145,7 +151,7 @@ def render_help():
   </blockquote>
   <ol>
     <li data-ui><span data-ui>Start JDownloader and connect it to</span> <a href="https://my.jdownloader.org" target="_blank" rel="noopener noreferrer" translate="no">My JDownloader</a>.</li>
-    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui><span data-ui>Enter your My JDownloader credentials during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=jdownloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
   </ol>
 
   <details>
@@ -157,8 +163,8 @@ def render_help():
   <ol>
     <li data-ui>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</li>
     <li data-ui>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</li>
-    <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
-    <li data-ui>If your apps see Haul's completed folder under a different path, enter that path as the import folder mapping.</li>
+    <li data-ui><span data-ui>Enter Haul's base URL and API token during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=haul"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>Your apps must see Haul's completed folder under the same path as Haul.</li>
   </ol>
 
   <h4 id="pyload" translate="no">pyLoad</h4>
@@ -168,8 +174,8 @@ def render_help():
   <ol>
     <li data-ui>When you use pyLoad, Quasarr turns on automatic extraction and the deletion of extracted archives. This affects every download in that pyLoad instance, not only those from Quasarr.</li>
     <li data-ui><span data-ui>Create an API key in pyLoad under</span> <code translate="no">Settings → Users → Manage API Keys</code>. <span data-ui>A user who is not an administrator needs these permissions:</span> <code translate="no">List, Add, Modify, Delete, Settings</code>.</li>
-    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader"><strong data-ui>Settings → Downloader</strong></a>.</li>
-    <li data-ui>If your apps see pyLoad's download folder under a different path, enter that path too.</li>
+    <li data-ui><span data-ui>Enter pyLoad's base URL and API key during Quasarr setup. To change them later, open</span> <a href="/settings/downloader?client=pyload"><strong data-ui>Settings → Downloader</strong></a>.</li>
+    <li data-ui>Your apps must see pyLoad's download folder under the same path as pyLoad.</li>
   </ol>
   <details>
     <summary data-ui>What works differently with pyLoad</summary>
@@ -244,7 +250,6 @@ def render_help():
         <tr><td data-ui>Quasarr API Key</td><td data-ui>Your Quasarr API key</td></tr>
         <tr><td data-ui>Search category</td><td data-ui><code translate="no">7000</code></td></tr>
         <tr><td data-ui>Download category</td><td data-ui><code translate="no">docs</code></td></tr>
-        <tr><td data-ui>JDownloader import root</td><td data-ui><code translate="no">/output</code><span data-ui>, or the same internal path where completed packages are visible</span></td></tr>
         <tr><td data-ui>Library directory</td><td data-ui><code translate="no">/library</code><span data-ui>, or wherever Magazarr should store imported PDFs</span></td></tr>
       </tbody>
     </table>
@@ -267,7 +272,7 @@ def render_help():
       <tr><td data-ui><code translate="no">USER</code> / <code translate="no">PASS</code></td><td data-ui>Override the generated login for the web UI.</td></tr>
       <tr><td data-ui><code translate="no">AUTH</code></td><td data-ui><span data-ui>Authentication mode:</span> <code translate="no">form</code> <span data-ui>or</span> <code translate="no">basic</code>.</td></tr>
       <tr><td data-ui><code translate="no">TZ</code></td><td data-ui>Timezone. A wrong value can cause HTTPS/SSL errors.</td></tr>
-      <tr><td data-ui><code translate="no">QUASARR_LANGUAGE</code></td><td data-ui><span data-ui>CLI and log language. Defaults to</span> <code translate="no">auto</code><span data-ui>, which uses</span> <code translate="no">TZ</code> <span data-ui>and falls back to English. Set</span> <code translate="no">en</code>, <code translate="no">de</code>, <code translate="no">fr</code> <span data-ui>or</span> <code translate="no">es</code> <span data-ui>to override it.</span></td></tr>
+      <tr><td data-ui><code translate="no">QUASARR_LANGUAGE</code></td><td data-ui><span data-ui>CLI and log language. Defaults to</span> <code translate="no">auto</code><span data-ui>, which uses</span> <code translate="no">TZ</code> <span data-ui>and falls back to English. Set</span> <code translate="no">en</code>, <code translate="no">de</code>, <code translate="no">fr</code>, <code translate="no">es</code>, <code translate="no">it</code>, <code translate="no">pt</code>, <code translate="no">ru</code>, <code translate="no">uk</code> <span data-ui>or</span> <code translate="no">zh</code> <span data-ui>to override it.</span></td></tr>
     </tbody>
   </table>
   <p data-ui><span data-ui>Keep</span> <code translate="no">/config</code> <span data-ui>on persistent storage. It holds your settings, including your own sites.</span></p>

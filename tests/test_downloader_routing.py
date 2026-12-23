@@ -104,7 +104,7 @@ class RoutingTests(unittest.TestCase):
             self.server.packages[0]["extract"] = "done"
             slot = self.api("history")["history"]["slots"][0]
             self.assertEqual((slot["nzo_id"], slot["status"]), (_ID, "Completed"))
-            self.assertTrue(slot["storage"].startswith("/imports/Quasarr/"))
+            self.assertTrue(slot["storage"].startswith("/completed/Quasarr/"))
             for _ in range(2):
                 self.assertTrue(self.api("history", name="delete", value=_ID)["status"])
         self.assertEqual(sum(path == "links" for _, path, _ in self.server.calls), 1)
@@ -160,7 +160,6 @@ class RoutingTests(unittest.TestCase):
                 "pyload_url": "http://pyload.invalid:8000",
                 "pyload_token": _KEY,
                 "pyload_done_dir": "/downloads",
-                "pyload_import_root": "/imports",
             }
         )
         for delete_files in (False, True):

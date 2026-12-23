@@ -9,11 +9,9 @@
 }
 .captcha-view a { color: var(--link-color); font-weight: 570; text-underline-offset: .2em; }
 .captcha-view :is(h3, h4, p, ol) { margin: 0; }
-.challenge { display: grid; align-items: start; gap: clamp(24px, 4vw, 56px); }
 .challenge-main { min-width: 0; max-width: 46rem; }
 .queue-meta, .queue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .queue-meta { font-size: .9rem; color: var(--text-muted); }
-.queue-meta a { margin-inline-start: auto; }
 .challenge-main h3 {
     font-size: clamp(1.13rem, 2vw, 1.42rem);
     font-weight: 620;
@@ -74,18 +72,6 @@
 .queue-actions { padding-top: 12px; column-gap: 24px; }
 .queue-actions a { display: inline-flex; min-height: 42px; align-items: center; }
 .queue-actions .delete-link { color: var(--danger); margin-left: auto; }
-#waiting-packages { min-width: 0; scroll-margin-top: 20px; }
-#waiting-packages h3 { display: flex; justify-content: space-between; font-size: 1rem; padding-bottom: 12px; }
-#waiting-packages h3 span:last-child { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-#waiting-packages ol { padding: 0; list-style: none; max-height: 62vh; overflow-y: auto; }
-#waiting-packages li { border-top: 1px solid var(--divider-color); }
-#waiting-packages li > * {
-    display: flex; gap: 8px; align-items: center; justify-content: space-between;
-    padding: 14px 8px 14px 15px; font-size: .93rem; text-decoration: none; font-weight: 450;
-}
-#waiting-packages li a:is(:hover, :focus-visible) { background: var(--surface-hover); outline-offset: -3px; }
-#waiting-packages li [aria-current] { box-shadow: inset 3px 0 var(--link-color); font-weight: 650; }
-#waiting-packages .symbol { width: 17px; }
 #failed-attempts-warning { border-left: 3px solid currentColor; padding-left: 14px; margin: 16px 0; color: var(--attention); }
 #sponsors-hint { margin-top: 24px; font-size: .85rem; color: var(--text-muted); }
 #sponsors-hint button { background: none; border: 0; text-decoration: underline; font: inherit; color: inherit; }
@@ -93,10 +79,6 @@
 .queue-result > .symbol { width: 40px; height: 40px; color: var(--link-color); margin-bottom: 10px; }
 .queue-result.problem > .symbol { color: var(--attention); }
 .queue-result .queue-action { background: var(--primary); color: white; border-radius: 8px; text-decoration: none; }
-@media (min-width: 1100px) {
-    .challenge:has(#waiting-packages) { grid-template-columns: minmax(0, 1.8fr) minmax(16rem, 1fr); }
-    .queue-meta a { display: none; }
-}
 @media (max-width: 600px) {
     #open-provider, #bypass-form button { width: 100%; }
 }

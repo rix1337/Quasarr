@@ -140,30 +140,40 @@ function showCountdown(label, seconds, complete) {
     sync();
 })();
 
-// Use history for an in-app arrival. Direct visits go up to the link's parent
-// without adding the detail page to a new pair of history entries.
+// The link at the top of a subpage names the page it leads to. Arriving from its parent
+// or from another section goes back in history, which keeps the scroll position. Pages of
+// the same section, such as two sites or two settings, are no way back: they lead up.
 (() => {
     const crumb = document.querySelector('.crumb-up');
     if (!crumb) return;
 
-    const parent = crumb.href;
-    const here = location.pathname + location.search;
+    const section = path => path.split('/')[1];
     const from = document.referrer ? new URL(document.referrer) : null;
-    const canGoBack = from?.origin === location.origin
-        && from.pathname + from.search !== here
-        && history.length > 1;
+    const inApp = from?.origin === location.origin && history.length > 1;
+    const fromParent = inApp && from.pathname === new URL(crumb.href).pathname;
+    const fromElsewhere = inApp && !fromParent && section(from.pathname) !== section(location.pathname);
 
-    if (canGoBack && from.pathname + from.search !== new URL(parent).pathname + new URL(parent).search) {
+    if (fromElsewhere) {
+        const page = [...document.querySelectorAll('.primary-nav a')]
+            .find(link => link.getAttribute('href') === from.pathname);
         crumb.setAttribute('href', from.pathname + from.search);
-        const label = crumb.querySelector('[data-ui]');
-        if (label && typeof window.setMessage === 'function') window.setMessage(label, 'Back');
+        window.setMessage(crumb.querySelector('[data-ui]'), page?.querySelector('[data-ui]').textContent || 'Back');
     }
 
     crumb.addEventListener('click', event => {
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey
             || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        if (canGoBack) history.back();
-        else location.replace(parent);
+        if (fromParent || fromElsewhere) history.back();
+        else location.replace(crumb.href);
+    });
+
+    // a jump inside the page must not become the step that history.back() undoes
+    document.addEventListener('click', event => {
+        const jump = event.target.closest('a[href^="#"]');
+        if (!jump || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey
+            || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        location.replace(jump.hash);
     });
 })();

@@ -29,7 +29,6 @@ from quasarr.storage.setup.jdownloader import (
 from quasarr.web.help import render_pyload_script
 from quasarr.web.setup import (
     device_page,
-    downloader_page,
     haul_setup_page,
     pyload_setup_page,
     render_reconnect_success,
@@ -100,7 +99,7 @@ def save_downloader_settings(shared_state, *, is_setup=False):
 def _save_server(shared_state, name, data, is_setup):
     """Validate and save a downloader that Quasarr reaches by address and key."""
     from quasarr.downloads.backends import haul, pyload
-    from quasarr.downloads.backends.locations import normalize_root, normalize_url
+    from quasarr.downloads.backends.locations import normalize_url
 
     is_haul = name == "haul"
     module = haul if is_haul else pyload
@@ -109,7 +108,7 @@ def _save_server(shared_state, name, data, is_setup):
 
     def still_owns_jobs():
         return _failure(
-            "Haul still owns jobs. Keep its address and folder mapping until they finish and are removed."
+            "Haul still owns jobs. Keep its address and folder until they finish and are removed."
             if is_haul
             else "pyLoad still owns jobs. Keep its address and folder until they finish and are removed.",
             is_setup,
@@ -125,18 +124,8 @@ def _save_server(shared_state, name, data, is_setup):
         "url": url,
         "token": token or (saved.get("token", "") if url == saved.get("url") else ""),
     }
-    folder = _form_value(data, "import_root")
-    candidate["import_root"] = normalize_root(folder) if folder else ""
-    if folder and not candidate["import_root"]:
-        return _failure(
-            "Provide an absolute Haul import folder"
-            if is_haul
-            else "The pyLoad folder path must be absolute.",
-            is_setup,
-        )
-    if any(saved.get(key, "") != candidate[key] for key in ("url", "import_root")):
-        if module.holds_server(shared_state):
-            return still_owns_jobs()
+    if url != saved.get("url", "") and module.holds_server(shared_state):
+        return still_owns_jobs()
     if not token and url != saved.get("url"):
         return _failure(
             "Enter the API token for this Haul address"
@@ -172,8 +161,7 @@ def _save_server(shared_state, name, data, is_setup):
                 "Downloader settings changed. Reload and retry.", is_setup, 409
             )
         moved = module.has_jobs(shared_state) and any(
-            saved.get(key) != candidate[key]
-            for key in ("url", "done_dir", "import_root")
+            saved.get(key) != candidate[key] for key in ("url", "done_dir")
         )
         if moved and module.holds_server(shared_state):
             return still_owns_jobs()
@@ -200,7 +188,7 @@ def downloader_config(shared_state):
     add_no_cache_headers(app)
     setup_auth(app)
 
-    app.get("/", callback=downloader_page)
+    app.get("/", callback=device_page)
     app.get("/jdownloader", callback=device_page)
     app.get("/haul", callback=haul_setup_page)
     app.get("/pyload", callback=pyload_setup_page)
