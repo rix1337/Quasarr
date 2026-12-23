@@ -1408,10 +1408,10 @@ def discover_search(shared_state, hostname, feed_url, listing, fetch=None):
 
     from quasarr.search.sources.helpers.custom_source import (
         _compile_listing,
-        fetch_markup,
+        fetch_public_markup,
     )
 
-    fetch = fetch or fetch_markup
+    fetch = fetch or fetch_public_markup
     deadline = time.time() + SEARCH_DISCOVERY_SECONDS
     feed = fetch(shared_state, feed_url, SEARCH_DISCOVERY_TIMEOUT, False)
     if feed.error:

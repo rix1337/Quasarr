@@ -379,7 +379,7 @@ class FetchTests(unittest.TestCase):
     def test_host_session_only_created_on_cache_miss(self):
         with (
             patch.object(custom_source, "_host_sessions", {}),
-            patch.object(custom_source.requests, "Session") as session,
+            patch.object(custom_source, "public_http_session") as session,
         ):
             first = custom_source._host_session("https://one.invalid/list")
             self.assertIs(

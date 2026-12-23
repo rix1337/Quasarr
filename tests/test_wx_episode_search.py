@@ -113,6 +113,88 @@ class WxEpisodeSearchTests(unittest.TestCase):
         )
         self.assertEqual(results[0]["details"]["title"], EPISODE_TITLE)
 
+    def test_imdb_identity_accepts_releases_with_other_language_titles(self):
+        # A localized search title can be a form the releases lack; the
+        # entry's own matching IMDb ID must decide validity instead.
+        german_pack = release(
+            fulltitle="Synthetische.Sendung.S02.German.DL.1080p.WEB.H264-GRP"
+        )
+        responses = [
+            FakeResponse({"items": {"data": [{"uid": "SHOW"}]}}),
+            FakeResponse({"item": {"imdb_id": "tt0123456", "releases": [german_pack]}}),
+        ]
+        with (
+            patch(
+                "quasarr.search.sources.templates.wx.search.requests.get",
+                side_effect=responses,
+            ),
+            patch(
+                "quasarr.search.sources.templates.wx.search.generate_download_link",
+                return_value="download",
+            ),
+            patch("quasarr.search.sources.templates.wx.search.clear_hostname_issue"),
+            patch(
+                "quasarr.search.sources.templates.wx.search.get_year", return_value=None
+            ),
+            patch(
+                "quasarr.search.sources.templates.wx.search.get_localized_title",
+                return_value="Synthetic Show",
+            ),
+        ):
+            results = search_wx.Source().search(
+                shared_state(),
+                time.time(),
+                SEARCH_CAT_SHOWS,
+                "tt0123456",
+                2,
+                3,
+            )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            results[0]["details"]["title"],
+            "Synthetische.Sendung.S02E03.German.DL.1080p.WEB.H264-GRP",
+        )
+        self.assertEqual(results[0]["details"]["imdb_id"], "tt0123456")
+
+    def test_imdb_identity_keeps_season_check_for_mismatched_entry(self):
+        # A wrong-season pack is still rejected when identity is confirmed.
+        wrong_season = release(
+            fulltitle="Synthetische.Sendung.S01.German.DL.1080p.WEB.H264-GRP"
+        )
+        responses = [
+            FakeResponse({"items": {"data": [{"uid": "SHOW"}]}}),
+            FakeResponse(
+                {"item": {"imdb_id": "tt0123456", "releases": [wrong_season]}}
+            ),
+        ]
+        with (
+            patch(
+                "quasarr.search.sources.templates.wx.search.requests.get",
+                side_effect=responses,
+            ),
+            patch(
+                "quasarr.search.sources.templates.wx.search.generate_download_link",
+                return_value="download",
+            ),
+            patch("quasarr.search.sources.templates.wx.search.clear_hostname_issue"),
+            patch(
+                "quasarr.search.sources.templates.wx.search.get_year", return_value=None
+            ),
+            patch(
+                "quasarr.search.sources.templates.wx.search.get_localized_title",
+                return_value="Synthetic Show",
+            ),
+        ):
+            results = search_wx.Source().search(
+                shared_state(),
+                time.time(),
+                SEARCH_CAT_SHOWS,
+                "tt0123456",
+                2,
+                3,
+            )
+        self.assertEqual(results, [])
+
     def test_legacy_season_search_retains_pack_title_and_url(self):
         results = self.search([release()], episode=None)
         self.assertEqual(results[0]["details"]["title"], PACK_TITLE)

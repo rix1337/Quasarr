@@ -91,6 +91,7 @@ def _telegram_get(api_base_url, method, params):
         params=params,
         headers={"User-Agent": get_client_user_agent()},
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+        allow_redirects=False,
     )
     return response, _parse_json_response(response)
 
@@ -102,6 +103,7 @@ def _telegram_post(api_base_url, method, payload, files=None):
         files=files,
         headers={"User-Agent": get_client_user_agent()},
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
+        allow_redirects=False,
     )
     return response, _parse_json_response(response)
 
