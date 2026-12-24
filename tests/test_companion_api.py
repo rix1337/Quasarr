@@ -260,6 +260,47 @@ class QuasarrCompanionApiTests(unittest.TestCase):
         stats.increment_failed_decryptions_automatic.assert_not_called()
         stats.increment_captcha_decryptions_automatic.assert_not_called()
 
+    def test_disable_callback_logs_the_reason(self):
+        app = Bottle()
+        setup_companion_routes(app)
+        route = next(
+            route
+            for route in app.routes
+            if route.rule == "/sponsors_helper/api/disable/"
+        )
+        package_id = "Quasarr_movies_" + "8" * 32
+        package_data = self._filecrypt_package()
+        for reason in ("Synthetic failure", None):
+            with self.subTest(reason=reason):
+                protected_db = mock.Mock()
+                protected_db.retrieve.return_value = json.dumps(package_data)
+                payload = {"package_id": package_id, "reason": reason}
+                with (
+                    mock.patch(
+                        "quasarr.api.companion.shared_state.values",
+                        {"helper_active": True, "helper_last_seen": 0},
+                    ),
+                    mock.patch(
+                        "quasarr.api.companion.shared_state.get_db",
+                        return_value=protected_db,
+                    ),
+                    mock.patch(
+                        "quasarr.api.companion.request", mock.Mock(json=payload)
+                    ),
+                    mock.patch("quasarr.api.companion.StatsHelper"),
+                    mock.patch("quasarr.api.companion.update_release_notification"),
+                    mock.patch("quasarr.api.companion.info") as info,
+                ):
+                    route.callback()
+
+                self.assertTrue(
+                    json.loads(protected_db.update_store.call_args.args[1])["disabled"]
+                )
+                info.assert_called_once()
+                message = info.call_args.args[0]
+                self.assertIn(package_data["title"], message)
+                self.assertEqual(bool(reason), "Synthetic failure" in message)
+
     def test_filecrypt_fail_callback_resolves_package_by_title(self):
         app = Bottle()
         setup_companion_routes(app)
