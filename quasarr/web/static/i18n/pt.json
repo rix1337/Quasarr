@@ -1426,5 +1426,12 @@
   "Searches your sites and sends the links": "Pesquisa nos seus sites e envia os links",
   "The selected downloader saves the files": "O gerenciador escolhido salva os arquivos",
   "Shared download folder": "Pasta de downloads compartilhada",
-  "Your app imports the files from here": "Seu aplicativo importa os arquivos daqui"
+  "Your app imports the files from here": "Seu aplicativo importa os arquivos daqui",
+  "Each title in the queue starts with a symbol for its status:": "Cada título na fila começa com um símbolo do seu status:",
+  "Custom formats and the source of a release": "Formatos personalizados e a fonte de um lançamento",
+  "Search results start with the two characters of their site as symbols, for example": "Os resultados da busca começam com os dois caracteres do seu site como símbolos, por exemplo",
+  "for": "para",
+  "Custom formats by release group work as usual.": "Os formatos personalizados por grupo de lançamento funcionam como sempre.",
+  "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Para pontuar lançamentos por site no Sonarr ou no Lidarr, copie os símbolos de um resultado da busca para um formato personalizado do tipo Release Title.",
+  "Radarr cannot score by site, because it ignores everything before the movie title.": "O Radarr não consegue pontuar por site, porque ignora tudo o que vem antes do título do filme."
 }

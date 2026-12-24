@@ -1426,5 +1426,12 @@
   "Searches your sites and sends the links": "搜索您的站点并发送链接",
   "The selected downloader saves the files": "所选下载器保存文件",
   "Shared download folder": "共享下载文件夹",
-  "Your app imports the files from here": "您的应用从这里导入文件"
+  "Your app imports the files from here": "您的应用从这里导入文件",
+  "Each title in the queue starts with a symbol for its status:": "队列中的每个标题都以表示其状态的符号开头：",
+  "Custom formats and the source of a release": "自定义格式与发布的来源",
+  "Search results start with the two characters of their site as symbols, for example": "搜索结果以其站点的两个字符对应的符号开头，例如",
+  "for": "表示",
+  "Custom formats by release group work as usual.": "按发布组设置的自定义格式照常工作。",
+  "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "要在 Sonarr 或 Lidarr 中按站点评分，请将搜索结果中的符号复制到类型为 Release Title 的自定义格式中。",
+  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr 无法按站点评分，因为它会忽略电影标题之前的所有内容。"
 }

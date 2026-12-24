@@ -1426,5 +1426,12 @@
   "Searches your sites and sends the links": "Шукає на ваших сайтах і надсилає посилання",
   "The selected downloader saves the files": "Вибраний завантажувач зберігає файли",
   "Shared download folder": "Спільна папка завантажень",
-  "Your app imports the files from here": "Застосунок імпортує файли звідси"
+  "Your app imports the files from here": "Застосунок імпортує файли звідси",
+  "Each title in the queue starts with a symbol for its status:": "Кожна назва в черзі починається із символу стану:",
+  "Custom formats and the source of a release": "Користувацькі формати та джерело релізу",
+  "Search results start with the two characters of their site as symbols, for example": "Результати пошуку починаються з двох знаків сайту у вигляді символів, наприклад",
+  "for": "для",
+  "Custom formats by release group work as usual.": "Користувацькі формати за реліз-групою працюють як завжди.",
+  "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Щоб оцінювати релізи за сайтом у Sonarr або Lidarr, скопіюйте символи з результату пошуку до користувацького формату типу Release Title.",
+  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr не може оцінювати за сайтом, бо ігнорує все, що стоїть перед назвою фільму."
 }

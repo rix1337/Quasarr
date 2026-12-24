@@ -28,3 +28,4 @@ Titles for Radarr, Sonarr and Lidarr start with emoji: the source key as letter 
 - A raw title starting with a bracketed group loses that group behind the emoji.
 - Magazarr gets untagged titles.
 - Custom format scoring was the reason for the change, so compare scores, not only the parsed group: the same title with and without the prefix, against the community's published formats. With the emoji only formats that demand the title's own first word at the start behave differently, in Sonarr and Lidarr; the bracket tags changed the group score of every release.
+- The Help page explains the symbols. Its status list is built from the same table as the queue, so a new status only needs its emoji and its translations.

@@ -22,6 +22,15 @@ _LETTERS = {ord("A") + n: 0x1F170 + n for n in range(26)}
 _DIGITS = {ord("1") + n: 0x2776 + n for n in range(9)}
 
 
+def status_legend():
+    """The labels of each status emoji, worded as on the package page."""
+    legend = {}
+    for phase, emoji in _PHASE_EMOJI.items():
+        label = "CAPTCHA required" if phase == "CAPTCHA not solved!" else phase
+        legend.setdefault(emoji, []).append(label)
+    return legend
+
+
 def source_emoji(key):
     """The key of a source as letter emoji, such as 🅰🅱 for "ab"."""
     return key.upper().translate(_LETTERS | _DIGITS)
