@@ -9,9 +9,8 @@ from quasarr.downloads.backends.locations import normalize_root, normalize_url
 from quasarr.i18n import LogMessage
 
 _RETRYABLE_READ = {429, 500, 502, 503, 504}
-# The first version that takes extraction options for a single package and reports the
-# status of a package as a whole.
-MIN_VERSION = (0, 1, 24)
+# The first version that keeps the category and the package ID of a package.
+MIN_VERSION = (0, 1, 27)
 
 
 class HaulReadError(Exception):
@@ -95,7 +94,7 @@ def _is_supported(version):
 def _settings_problem(settings, expected_root, require_extraction):
     root = normalize_root(settings.get("doneDir")) if isinstance(settings, dict) else ""
     if root and not _is_supported(settings.get("version")):
-        return LogMessage("Update Haul to version 0.1.24 or newer.")
+        return LogMessage("Update Haul to version 0.1.27 or newer.")
     if not root:
         return LogMessage("Haul did not report a valid completed folder.")
     if expected_root and root != normalize_root(expected_root):

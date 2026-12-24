@@ -33,7 +33,7 @@ _CONFIG = {
     "done_dir": "/completed",
 }
 _SETTINGS = {
-    "version": "0.1.24",
+    "version": "0.1.27",
     "doneDir": "/completed",
     "extractors": ["7zz"],
 }
@@ -670,8 +670,8 @@ class TestHaulBackend(unittest.TestCase):
 
     def test_older_versions_ask_for_an_update(self):
         for version, ready in (
-            ("0.1.23", False),
-            ("0.1.24", True),
+            ("0.1.26", False),
+            ("0.1.27", True),
             ("0.2.0", True),
             ("", False),
             (None, False),

@@ -64,7 +64,7 @@ def _view(http, collector):
 def owned_package(job, packages):
     """Report one exact owner. A foreign package in or below the folder blocks action.
 
-    Older Haul versions and jobs from before the update have no external ID.
+    Jobs from before Quasarr sent it have no external ID.
     """
     matches = [
         package

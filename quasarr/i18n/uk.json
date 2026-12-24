@@ -936,7 +936,7 @@
   "A required Haul link is offline.": "Необхідний Haul посилання відсутня.",
   "Awaiting Haul confirmation": "Очікування підтвердження від Haul",
   "Downloader setup required. Starting setup at: \"{external_address}\".": "Потрібне налаштування звантаження. Запуск налаштування: \" {external_address}. \".",
-  "Update Haul to version 0.1.24 or newer.": "Оновлення Haul до версії 0.1.24 або новачок.",
+  "Update Haul to version 0.1.27 or newer.": "Оновлення Haul до версії 0.1.27 або новачок.",
   "Enter a valid Haul API token.": "Введіть коректний ключ з API Haul.",
   "Enter a valid Haul base URL.": "Вступ до бази Haul URL.",
   "Haul configuration changed. Try again.": "Конфігурації Haul змінилися. Спробуйте ще раз.",

@@ -936,7 +936,7 @@
   "A required Haul link is offline.": "需要的Haul链接已下线。",
   "Awaiting Haul confirmation": "等待 Haul 确认",
   "Downloader setup required. Starting setup at: \"{external_address}\".": "需要下载器设置。启动设置 : \"{external_address}\"。",
-  "Update Haul to version 0.1.24 or newer.": "更新Haul至0.1.24版本或更新。",
+  "Update Haul to version 0.1.27 or newer.": "更新Haul至0.1.27版本或更新。",
   "Enter a valid Haul API token.": "输入有效的 Haul API 符号。",
   "Enter a valid Haul base URL.": "输入有效的 Haul 基准 URL。",
   "Haul configuration changed. Try again.": "Haul 配置已更改。重试。",

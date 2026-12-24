@@ -83,7 +83,7 @@ def haul_setup_page():
         "haul",
         """
         <p>Haul extracts the downloads from Quasarr and deletes their archives. Your other downloads in Haul keep your settings.</p>
-        <p>You need Haul 0.1.24 or newer with an archive extractor. Its Docker image includes one.</p>
+        <p>You need Haul 0.1.27 or newer with an archive extractor. Its Docker image includes one.</p>
         <form action="/api/setup/downloader" method="post" autocomplete="off" data-setup data-retry>
             <input type="hidden" name="backend" value="haul">
             <label for="haul-url">Haul base URL</label>

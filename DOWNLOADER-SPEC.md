@@ -62,7 +62,7 @@ Deleting links and starting run under the lock that removal uses. The remaining 
 ## Haul ownership
 
 - A job is claimed in the Quasarr database before it is sent: **claimed → attached → removing package → removing files → removed**. The claim holds no links or passwords. Only the winning claimant sends the request.
-- Every package carries Quasarr's package ID as `externalId` and the download category as `category`, so Haul can show automated downloads apart from others. Older Haul versions ignore both.
+- Every package carries Quasarr's package ID as `externalId` and the download category as `category`, so Haul can show automated downloads apart from others.
 - Haul has no idempotency key, and an `externalId` may occur more than once. After an ambiguous response, Quasarr adopts a package only if exactly one matches the job folder, source and instance, and has no other `externalId`. No match within two minutes counts as failed, and a package that still shows up later is adopted. Several matches block it.
 - Completion is recorded, so clearing finished packages in Haul does not lose a release. An unfinished package that is deleted in Haul fails after a minute.
 - Each job has its own folder, `Quasarr/<title>`. It gets a number, as in `Quasarr/<title>-2`, if another job or package uses the folder or files are still in it, for example after a removal that kept them. The folder of a removed job that Haul never confirmed also stays reserved, because its package may still arrive. Haul is asked before the job is claimed. Without an answer nothing is submitted. Files are deleted through Haul's API, only ever in that folder, and only after the package is gone and no extraction is running.
@@ -72,7 +72,7 @@ Deleting links and starting run under the lock that removal uses. The remaining 
 
 ## Haul requirements
 
-Haul 0.1.24 or newer. An older version is refused with a request to update.
+Haul 0.1.27 or newer. An older version is refused with a request to update.
 
 Quasarr never changes Haul's settings. Each package brings its own options: extract, delete the archives afterwards, keep the downloads in the list, and do not ask for archive passwords. The only thing a user has to provide is an extractor, which Haul's Docker image includes. A server that does not fit is refused with the reason.
 
