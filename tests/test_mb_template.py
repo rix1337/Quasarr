@@ -33,6 +33,15 @@ RELEASE = """<html><body><div class="entry_x">
 <a href="https://filecrypt.cc/Folder/XYZ.html">Folder</a>
 </div></body></html>"""
 
+# a stray closing tag ends the post early, so the links sit outside div.post
+KEEPLINKS_RELEASE = """<html><body><div class="post"><div class="entry"></div></div></div>
+<p><a href="https://source.invalid/proload/?n=Movie.A">Usenet</a>
+<a href="https://www.imdb.com/title/tt1234567/">IMDb</a>
+<a href="https://www.keeplinks.org/p40/abc123">DDownload.com </a>
+<img src="https://www.keeplinks.org/st/abc.png">
+<a href="https://www.keeplinks.org/p40/def456">Rapidgator.net</a></p>
+</body></html>"""
+
 
 HOST = "source.invalid"
 
@@ -50,7 +59,8 @@ class MBTemplateTests(unittest.TestCase):
 
         def fetch(_state, url, *args, **kwargs):
             self.urls.append(url)
-            page = RELEASE if "/release/" in url else FEED
+            pages = {"/release/": RELEASE, "/keeplinks/": KEEPLINKS_RELEASE}
+            page = next((p for path, p in pages.items() if path in url), FEED)
             return custom_source.FetchResult(page, None, 200)
 
         for target, kwargs in (
@@ -189,6 +199,21 @@ class MBTemplateTests(unittest.TestCase):
             {"links": []},
             self.source.get_download_links(self.state, url, ["katfile"], "t", ""),
         )
+
+    def test_download_collects_keeplinks_containers(self):
+        url = f"https://{HOST}/keeplinks/"
+        ddownload = ["https://www.keeplinks.org/p40/abc123", "ddownload.com"]
+        rapidgator = ["https://www.keeplinks.org/p40/def456", "rapidgator.net"]
+        for mirrors, expected in (
+            ([], [ddownload, rapidgator]),
+            (["rapidgator"], [rapidgator]),
+            (["katfile"], []),
+        ):
+            with self.subTest(mirrors=mirrors):
+                self.assertEqual(
+                    {"links": expected},
+                    self.source.get_download_links(self.state, url, mirrors, "t", ""),
+                )
 
 
 if __name__ == "__main__":
