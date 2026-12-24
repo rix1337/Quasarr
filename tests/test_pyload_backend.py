@@ -482,7 +482,7 @@ class MirrorTests(PyloadTestCase):
             self.assertEqual([], self.server.getQueueData())
             self.server.packages[0]["links"][0]["status"] = ONLINE
             self.server.paused = True
-            self.assertIn("Paused", self.poll()["filename"])
+            self.assertIn("Paused", self.poll()["phase"])
             self.assertEqual([], self.server.getQueueData())
             self.server.paused = False
             self.poll()
@@ -522,7 +522,7 @@ class ProgressTests(PyloadTestCase):
         ]
         self.assertEqual(50, self.poll()["percentage"])
         self.server.finish(PROCESSING)
-        self.assertIn("Extracting", self.poll()["filename"])
+        self.assertIn("Extracting", self.poll()["phase"])
         folder = self.server.finish()
         row = self.poll()
         self.assertEqual(
@@ -556,11 +556,11 @@ class ProgressTests(PyloadTestCase):
         self.start(*_A)
         self.server.finish()
         with patch.object(pyload_backend, "EXTRACTION_IDLE_TIME", 60):
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
         # pyLoad extracts one package after the other.
         other = self.server.addPackage("Other", [_PLAIN], 0)
         self.server.find(other)["links"][0]["status"] = PROCESSING
-        self.assertIn("Extracting", self.poll()["filename"])
+        self.assertIn("Extracting", self.poll()["phase"])
         self.server.deletePackages([other])
         self.assertEqual("Completed", self.poll()["status"])
 
@@ -649,7 +649,7 @@ class ProgressTests(PyloadTestCase):
 class RateLimitTests(PyloadTestCase):
     def test_a_grab_that_waits_is_not_reported_as_lost(self):
         def poll_while_waiting(_):
-            self.assertIn("Awaiting pyLoad confirmation", self.poll()["filename"])
+            self.assertIn("Awaiting pyLoad confirmation", self.poll()["phase"])
 
         self.sleep.side_effect = poll_while_waiting
         for function in ("addPackage", "setPackageData", "addFiles"):
@@ -676,7 +676,7 @@ class RateLimitTests(PyloadTestCase):
         self.poll()  # a good read to fall back to
         with patch.object(pyload_http.requests, "request", refuse_each_call_once):
             for _ in range(20):
-                self.assertNotIn("unavailable", self.poll()["filename"])
+                self.assertNotIn("unavailable", self.poll()["phase"])
         self.assertLessEqual({"getPackageData", "pushToQueue"}, set(refused))
         self.assertEqual(set(_B), {link["url"] for link in self.server.queued["links"]})
         self.assertEqual(1, len(self.server.packages))
@@ -696,18 +696,18 @@ class StaleReadTests(PyloadTestCase):
             patch.object(pyload_http, "time", clock),
             patch.object(pyload_backend, "EXTRACTION_IDLE_TIME", 30),
         ):
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
             # pyLoad starts to extract, but refuses to be read for a while.
             self.server.finish(PROCESSING)
             self.server.outcomes = {"getCollectorData": 429}
             for _ in range(5):
                 now[0] += 11
-                self.assertIn("Extracting", self.poll()["filename"])
+                self.assertIn("Extracting", self.poll()["phase"])
             self.server.outcomes = {}
             now[0] += 11
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
             self.server.finish()
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
             now[0] += 31
             self.assertEqual("Completed", self.poll()["status"])
 
@@ -734,7 +734,7 @@ class StaleReadTests(PyloadTestCase):
             self.poll()
             now[0] += 15
             self.server.outcomes = {}
-            self.assertNotIn("unavailable", self.poll()["filename"])
+            self.assertNotIn("unavailable", self.poll()["phase"])
             now[0] += 29
             self.assertEqual("Downloading", self.poll()["status"])
             now[0] += 2
@@ -775,15 +775,15 @@ class StaleReadTests(PyloadTestCase):
             patch.object(pyload_http, "time", clock),
             patch.object(pyload_backend, "EXTRACTION_IDLE_TIME", 30),
         ):
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
             now[0] += 20
             # Another package in the folder makes the read ambiguous for this job.
             foreign = self.server.addPackage("Foreign", [], 0)
             self.server.setPackageData(foreign, {"_folder": folder})
-            self.assertIn("unavailable", self.poll()["filename"])
+            self.assertIn("unavailable", self.poll()["phase"])
             self.server.deletePackages([foreign])
             now[0] += 20
-            self.assertIn("Extracting", self.poll()["filename"])
+            self.assertIn("Extracting", self.poll()["phase"])
             now[0] += 31
             self.assertEqual("Completed", self.poll()["status"])
 
@@ -929,7 +929,7 @@ class RemovalTests(PyloadTestCase):
         self.start(*_A)
         self.server.finish(PROCESSING)
         self.assertFalse(self.backend().remove(_ID))
-        self.assertIn("Removal pending", self.poll()["filename"])
+        self.assertIn("Removal pending", self.poll()["phase"])
         self.assertEqual(1, len(self.server.packages))
         self.server.finish()
         self.assertIsNotNone(self.poll(advance=False))
@@ -944,7 +944,7 @@ class RemovalTests(PyloadTestCase):
             pyload_http.requests, "request", side_effect=requests.ConnectionError
         ):
             self.assertFalse(self.backend().remove(_ID))
-            self.assertIn("Removal pending", self.poll()["filename"])
+            self.assertIn("Removal pending", self.poll()["phase"])
         self.assertFalse(holds_server(self.state))
         self.assertIsNone(self.poll())
         self.assertEqual([], self.server.packages)
@@ -953,7 +953,7 @@ class RemovalTests(PyloadTestCase):
         folder = self.start(_PLAIN)["folder"]
         self.server.storage = "/elsewhere"
         self.assertFalse(self.backend().remove(_ID))
-        self.assertIn("Removal pending", self.poll()["filename"])
+        self.assertIn("Removal pending", self.poll()["phase"])
         self.assertEqual(1, len(self.server.packages))
         self.assertEqual([], self.cleaned)
         self.server.storage = "/downloads"
@@ -997,7 +997,7 @@ class RemovalTests(PyloadTestCase):
                 late, self.server.packages = self.server.packages, []
                 self.assertFalse(self.backend().remove(_ID, delete_files))
                 self.assertEqual("rejected", self.submit(_PLAIN).status)
-                self.assertIn("Removal pending", self.poll()["filename"])
+                self.assertIn("Removal pending", self.poll()["phase"])
                 self.server.packages = late
                 self.assertIsNone(self.poll())
                 self.assertEqual([], self.server.packages)

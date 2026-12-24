@@ -86,7 +86,7 @@ class JobRowsTests(unittest.TestCase):
                 outage = self.rows(job)
                 outage.unavailable(job)
                 self.assertEqual([], outage.history)
-                self.assertIn("Unavailable", outage.queue[0]["filename"])
+                self.assertIn("Unavailable", outage.queue[0]["phase"])
 
 
 if __name__ == "__main__":

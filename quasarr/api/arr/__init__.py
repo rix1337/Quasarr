@@ -14,6 +14,7 @@ from bottle import request
 from quasarr.constants import SEARCH_FANOUT_DEADLINE_SECONDS
 from quasarr.downloads import download
 from quasarr.downloads.packages import delete_package, get_packages
+from quasarr.downloads.packages.presentation import source_emoji, tagged_title
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key
@@ -531,7 +532,9 @@ def setup_arr_routes(app):
                             continue
 
                         if extract_client_type(request_from) != "magazarr":
-                            title = f"[{release.get('hostname', '').upper()}] {title}"
+                            title = tagged_title(
+                                source_emoji(release.get("hostname", "")), title
+                            )
 
                         # Get publication date - sources should provide valid dates
                         pub_date = release.get("date", "").strip()
@@ -542,7 +545,13 @@ def setup_arr_routes(app):
                                 candidate=now_rfc822,
                             )
 
-                        title_xml = _xml_text(title)
+                        # The apps strip letter emoji from the raw feed text, but
+                        # not when they are written as character references.
+                        title_xml = (
+                            _xml_text(title)
+                            .encode("ascii", "xmlcharrefreplace")
+                            .decode()
+                        )
                         link_xml = _xml_text(release.get("link", ""))
                         source_xml = _xml_text(source)
                         pub_date_xml = _xml_text(pub_date)

@@ -101,7 +101,7 @@ def _package_actions(
 
 
 def _render_queue_item(item, pyload_ids=()):
-    filename = item.get("filename", "Unknown")
+    display_name = item.get("name", "Unknown")
     percentage = item.get("percentage", 0)
     if not isinstance(percentage, (int, float)):
         percentage = float(percentage)
@@ -113,15 +113,8 @@ def _render_queue_item(item, pyload_ids=()):
     nzo_id = item.get("nzo_id", "")
     storage = item.get("storage", "")
 
-    # The SAB filename carries the display phase, including translated
-    # wait states. Only consume a leading phase, never tags in the title.
-    phase, separator, title = filename.partition("] ")
-    labelled = bool(separator and phase.startswith("["))
-    is_captcha = item.get("type") == "protected" or phase == "[CAPTCHA not solved!"
-    status_text = (
-        "CAPTCHA required" if is_captcha else phase[1:] if labelled else "Downloading"
-    )
-    display_name = title if labelled else filename
+    is_captcha = item.get("type") == "protected"
+    status_text = "CAPTCHA required" if is_captcha else item.get("phase", "Downloading")
 
     archive_badge = icon("packages") if is_archive else ""
     cat_emoji = _get_category_emoji(cat)

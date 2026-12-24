@@ -1397,7 +1397,8 @@ class LegacyCompatibilityTests(unittest.TestCase):
             )
             body = b"".join(app(environ, lambda *a: None)).decode()
         self.assertIn(
-            "<title>[XX] Synthetic.Show.S01E01.German.1080p.WEB.x264-GRP</title>", body
+            "<title>&#127367;&#127367; &#8205;Synthetic.Show.S01E01.German.1080p.WEB.x264-GRP</title>",
+            body,
         )
 
     def test_sabnzbd_queue_keeps_status_prefixes(self):
@@ -1416,7 +1417,7 @@ class LegacyCompatibilityTests(unittest.TestCase):
         ):
             queue = get_packages(FakeSharedState())["queue"]
         self.assertEqual(
-            "[CAPTCHA not solved!] Synthetic.Show.S01E01.1080p.WEB-GRP",
+            "🔒 \u200dSynthetic.Show.S01E01.1080p.WEB-GRP",
             queue[0]["filename"],
         )
 

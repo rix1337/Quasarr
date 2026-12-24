@@ -133,7 +133,7 @@ class PyloadApiTests(unittest.TestCase):
         def check():
             for slot in self.sab("queue")["queue"]["slots"]:
                 self.assertRegex(slot["timeleft"], r"^\d+:\d\d:\d\d$", slot)
-                labels.add(slot["filename"])
+                labels.add(slot["phase"])
 
         labels = set()
         self.grab()
@@ -311,8 +311,8 @@ class PyloadApiTests(unittest.TestCase):
         self.app.get("/captcha/delete/<package_id>", callback=confirm_delete)
         downloads = {
             "queue": [
-                {"nzo_id": owned, "filename": "[Downloading] A", "cat": "tv"},
-                {"nzo_id": other, "filename": "[Downloading] B", "cat": "tv"},
+                {"nzo_id": owned, "phase": "Downloading", "name": "A", "cat": "tv"},
+                {"nzo_id": other, "phase": "Downloading", "name": "B", "cat": "tv"},
             ],
             "history": [
                 {"nzo_id": "foreign", "name": "C", "category": "not_quasarr"},

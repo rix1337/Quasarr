@@ -16,7 +16,7 @@ touches:
 ## Decided
 Sonarr and Radarr back off (disable) an indexer or download client after any error they record as a failure. Quasarr outages (Quasarr down, downloader disconnected, 5xx, 429, timeouts) must therefore look like "nothing new" to them, not like errors. Only a rejected API key or an unreadable answer may count as a failure.
 
-The legacy Newznab/SABnzbd API (the `api` and `download` paths) must keep its exact behavior, including the source prefix and status markers in titles and waiting for JDownloader during an outage. The owner asked for this explicitly. All outage handling applies to the DDL API at the `api/v1` path only.
+The legacy Newznab/SABnzbd API (the `api` and `download` paths) must keep its exact behavior, including waiting for JDownloader during an outage. The owner asked for this explicitly. Titles still start with source and status, since 2026-12-24 as emoji instead of tags in brackets. All outage handling applies to the DDL API at the `api/v1` path only.
 
 ## Watch out
 - With Haul or pyLoad selected, a configured JDownloader can still hold jobs. The legacy queue then does not wait for JDownloader but keeps its last known jobs, so they never look removed. With JDownloader alone it waits.

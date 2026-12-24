@@ -355,7 +355,7 @@ class TestHaulBackend(unittest.TestCase):
         self.assertEqual(self.backend.submit(self.request).status, "unknown")
         self.server.collector.clear()
         (row,) = self.backend.snapshot().queue
-        self.assertIn("Awaiting Haul confirmation", row["filename"])
+        self.assertIn("Awaiting Haul confirmation", row["phase"])
         with patch("quasarr.downloads.backends.haul.CLAIM_TIMEOUT", 0):
             (row,) = self.backend.snapshot().history
             self.assertEqual(row["status"], "Failed")
