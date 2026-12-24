@@ -84,7 +84,8 @@ class DownloaderCatalogTests(unittest.TestCase):
             self.assertEqual("The.Sample-GRP", slot["name"])
 
     def test_source_keys_become_letter_emoji(self):
-        self.assertEqual("🅰🆉", source_emoji("az"))
+        self.assertEqual("🅰\ufe0e🆉", source_emoji("az"))
+        self.assertEqual("🅱\ufe0e🅾\ufe0e🅿\ufe0e", source_emoji("bop"))
         self.assertEqual("🅲❶", source_emoji("c1"))
 
     def test_browser_texts_are_in_each_language(self):

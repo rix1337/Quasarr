@@ -18,7 +18,10 @@ _PHASE_EMOJI = {
     "pyLoad unavailable": "🔌",
     "The Haul package could not be identified": "❓",
 }
-_LETTERS = {ord("A") + n: 0x1F170 + n for n in range(26)}
+_LETTERS = {ord("A") + n: chr(0x1F170 + n) for n in range(26)}
+# These four are also colored emoji. The invisible selector asks for plain text,
+# or an iPhone shows them in red and blue next to the other letters.
+_LETTERS |= {ord(c): _LETTERS[ord(c)] + "\ufe0e" for c in "ABOP"}
 _DIGITS = {ord("1") + n: 0x2776 + n for n in range(9)}
 
 

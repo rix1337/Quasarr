@@ -3,7 +3,7 @@
 # Project by https://github.com/rix1337
 """Built-in Getting-started guide, translated through the client catalogs."""
 
-from quasarr.downloads.packages.presentation import status_legend
+from quasarr.downloads.packages.presentation import source_emoji, status_legend
 from quasarr.providers.html_templates import render_centered_html
 
 _PYLOAD_SCRIPT = """  <h4 id="pyload-delete-script" data-ui>Delete files with pyLoad</h4>
@@ -223,7 +223,9 @@ def render_help():
 
   <details>
     <summary data-ui>Custom formats and the source of a release</summary>
-    <p data-ui><span data-ui>Search results start with the two characters of their site as symbols, for example</span> <span translate="no">🅰🅱</span> <span data-ui>for</span> <code translate="no">AB</code>.</p>
+    <p data-ui><span data-ui>Search results start with the two characters of their site as symbols, for example</span> <span translate="no">"""
+        + source_emoji("ab")
+        + """</span> <span data-ui>for</span> <code translate="no">AB</code>.</p>
     <ul>
       <li data-ui>Custom formats by release group work as usual.</li>
       <li data-ui>To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.</li>
