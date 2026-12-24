@@ -547,7 +547,17 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
             shared_state.get_db("protected").update_store(
                 package_id, json.dumps(package_data)
             )
-            info(translate("Disabled package {title}", title=title))
+            if reason:
+                # The solver's own output is discarded, so this is its only log entry.
+                info(
+                    translate(
+                        "Manual CAPTCHA solution required for <y>{title}</y>: {reason}",
+                        title=title,
+                        reason=reason,
+                    )
+                )
+            else:
+                info(translate("Disabled package {title}", title=title))
 
             StatsHelper(shared_state).increment_captcha_decryptions_automatic()
 
