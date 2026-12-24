@@ -734,6 +734,10 @@ def _run_grab(release_id, reference, category, request_from):
             # The downloader is reachable, so a removal that started after the
             # check above still holds the ID.
             native_downloads.invalidate_snapshot()
+            if result.get("browser_busy"):
+                raise ApiError(
+                    503, "browser_busy", str(result["reason"]), {"id": expected_id}
+                )
             raise ApiError(
                 503,
                 "removal_failed",

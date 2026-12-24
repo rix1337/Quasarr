@@ -15,6 +15,7 @@ from requests.exceptions import RequestException, Timeout
 from quasarr.constants import SESSION_MAX_AGE_SECONDS, SESSION_REQUEST_TIMEOUT_SECONDS
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import (
+    BrowserBusyError,
     SiteUnreachableError,
     clear_hostname_issue,
     mark_hostname_issue,
@@ -351,7 +352,9 @@ def fetch_via_browser_solver(
         mark_hostname_issue(
             hostname,
             "session",
-            SiteUnreachableError(translate("Browser error: {e}", e=e)),
+            e
+            if isinstance(e, BrowserBusyError)
+            else SiteUnreachableError(translate("Browser error: {e}", e=e)),
         )
         return {
             "status_code": None,

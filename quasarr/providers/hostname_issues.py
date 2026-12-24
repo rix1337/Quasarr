@@ -14,7 +14,7 @@ from datetime import date, datetime
 import requests
 from urllib3.exceptions import NameResolutionError
 
-from quasarr.i18n import translate
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.log import debug, log_source_issue
 
 # Overloaded or rate-limiting sites, including Cloudflare's origin errors (52x).
@@ -25,6 +25,20 @@ UNREACHABLE_HTTP_STATUSES = frozenset({429, 502, 503, 504, 520, 521, 522, 523, 5
 class SiteUnreachableError(Exception):
     """The site could not be reached or served: an IP ban, a rate limit, or
     the browser not solving in time. Not something Quasarr can fix."""
+
+
+class BrowserBusyError(SiteUnreachableError, requests.RequestException, RuntimeError):
+    """The browser had no room for a request, which says nothing about the site.
+
+    A SiteUnreachableError, RequestException and RuntimeError because callers
+    already handle those as "not available right now".
+    """
+
+    def __init__(self):
+        self.reason = LogMessage(
+            "The browser is busy with other requests. Try again in a moment."
+        )
+        super().__init__(self.reason)
 
 
 # a trial run of a site's code (checking a pasted hostname) records no issues
@@ -72,7 +86,7 @@ def is_unresolved_name(error):
 
 def mark_hostname_issue(shorthand, operation, error):
     """Record a source failure; ``error`` is the exception or a description."""
-    if _quiet.get():
+    if _quiet.get() or isinstance(error, BrowserBusyError):
         return
     shorthand = shorthand.lower()
     message = str(error) or type(error).__name__

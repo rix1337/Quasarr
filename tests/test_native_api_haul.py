@@ -19,6 +19,7 @@ from quasarr.downloads.backends import contains, submit
 from quasarr.downloads.backends import haul as haul_backend
 from quasarr.downloads.backends.contract import DownloadRequest, Submission
 from quasarr.downloads.packages import delete_package, get_packages
+from quasarr.i18n import LogMessage
 from quasarr.providers import jd_cache, shared_state
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
@@ -224,6 +225,22 @@ class NativeHaulTests(unittest.TestCase):
                 self.assertEqual(expected, (status, body["error"]["code"]))
                 self.assertEqual({}, native_downloads._pending)
                 self.assertFalse(DataBase("failed").retrieve_all_titles())
+
+    def test_grab_during_a_busy_browser_can_be_repeated(self):
+        reason = LogMessage("Synthetic busy browser")
+        result = {
+            "success": False,
+            "transient": True,
+            "browser_busy": True,
+            "package_id": None,
+            "reason": reason,
+        }
+        with patch("quasarr.api.native.download", return_value=result):
+            status, _, body = self.grab()
+        self.assertEqual((503, "browser_busy"), (status, body["error"]["code"]))
+        self.assertEqual(reason, body["error"]["message"])
+        self.assertFalse(DataBase("failed").retrieve_all_titles())
+        self.assertIn(self.grab()[0], (200, 201))
 
     def test_removal_starting_during_a_real_grab_answers_503(self):
         package_id = self.grab()[2]["download"]["id"]
