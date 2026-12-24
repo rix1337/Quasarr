@@ -229,7 +229,7 @@ CLIENT_DOWNLOAD_CATEGORY_FALLBACK_MAP = {
 # HOSTERS & MIRRORS
 # ==============================================================================
 
-# As of 01.02.2026
+# As of 24.12.2026
 # Format: (Name, is_tier1)
 HOSTERS = [
     # --- TIER 1: The Standards (Required for most downloaders) ---
@@ -253,13 +253,13 @@ HOSTERS = [
         "IronFiles",
         False,
     ),  # Active. Smaller ecosystem, often specific to certain boards.
-    ("Fikper", False),  # Newer player (relative to RG), gained traction in 2024-25.
     ("Mega", False),  # Active, but functions differently (cloud drive vs. OCH).
     ("AkiraBox", False),  # Common mirror on anime-focused releases.
     ("BuzzHeavier", False),  # Common mirror on anime-focused releases.
     ("ClickNupload", False),  # Common mirror on RM releases.
     ("GoFile", False),  # Common mirror on anime-focused releases.
     ("KrakenFiles", False),  # Common mirror on anime-focused releases.
+    # Runs on a "down." subdomain; the blog on its bare domain does not mean it is dead.
     ("MdiaLoad", False),  # Common mirror on anime-focused releases.
     ("MultiUp", False),  # Common mirror on anime-focused releases.
     ("RapidRAR", False),  # Common mirror on RM releases.
