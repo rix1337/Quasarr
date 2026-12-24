@@ -28,7 +28,10 @@ TEMPLATE = {
     },
     "download": {
         "links": {
-            "selector": 'a[href*="filecrypt." i][href*="/Container/" i]',
+            "selector": (
+                'a[href*="filecrypt." i][href*="/Container/" i],'
+                ' a[href*="keeplinks." i][href*="/p" i]'
+            ),
             "mirror": "text",
         },
         "password": "hostname",

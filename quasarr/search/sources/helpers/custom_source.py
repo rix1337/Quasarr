@@ -33,6 +33,7 @@ from quasarr.constants import (
     SEARCH_CAT_XXX,
     SEARCH_CATEGORY_DEFINITIONS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
+    SESSION_REQUEST_TIMEOUT_SECONDS,
     SHARE_HOSTERS_LOWERCASE,
 )
 from quasarr.downloads.mirror_filters import is_known_mirror, mirror_allowed
@@ -40,6 +41,7 @@ from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSo
 from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import (
     UNREACHABLE_HTTP_STATUSES,
+    BrowserBusyError,
     SiteUnreachableError,
     clear_hostname_issue,
     mark_hostname_issue,
@@ -929,6 +931,11 @@ def _host_session(url):
         return _host_sessions[host]
 
 
+def _solve_timeout(timeout):
+    """A security check takes longer than a plain page, however short the budget."""
+    return max(timeout, SESSION_REQUEST_TIMEOUT_SECONDS)
+
+
 def _fetch_once(
     shared_state, url, timeout, via_browser_solver, host_session=None, data=None
 ):
@@ -942,12 +949,14 @@ def _fetch_once(
     try:
         if via_browser_solver and data is not None:
             response = browser_solver_post(
-                shared_state, url, data=data, timeout=timeout
+                shared_state, url, data=data, timeout=_solve_timeout(timeout)
             )
             status = response.status_code
             content = response.text.encode("utf-8")
         elif via_browser_solver:
-            response = browser_solver_get(shared_state, url, timeout=timeout)
+            response = browser_solver_get(
+                shared_state, url, timeout=_solve_timeout(timeout)
+            )
             status = response.status_code
             content = response.text.encode("utf-8")
         else:
@@ -1002,8 +1011,14 @@ def _refresh_clearance(shared_state, host_session, url, timeout):
 
     try:
         solved = update_session_via_browser_solver(
-            debug, shared_state, host_session.session, url, timeout=timeout
+            debug,
+            shared_state,
+            host_session.session,
+            url,
+            timeout=_solve_timeout(timeout),
         )
+    except BrowserBusyError:
+        raise
     except Exception as e:
         debug(translate("The browser could not pass the security check: {e}", e=e))
         return False
@@ -1039,7 +1054,12 @@ def fetch_markup(
         return result
 
     path = urlparse(url).path or "/"
-    if _refresh_clearance(shared_state, host_session, url, timeout):
+    try:
+        refreshed = _refresh_clearance(shared_state, host_session, url, timeout)
+    except BrowserBusyError as e:
+        # the second way below would only join the same queue again
+        return FetchResult(None, str(e), None, blocked=True, cause=e)
+    if refreshed:
         retried = _fetch_once(shared_state, url, timeout, False, host_session, data)
         if not retried.blocked:
             debug(

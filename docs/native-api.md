@@ -368,7 +368,7 @@ The `Location` header points at the download: `/api/v1/downloads/Quasarr_tv_0123
 
 A grab that immediately needs a CAPTCHA returns `201` with `state: "awaiting_interaction"`. A grab whose links cannot be resolved returns `201` with `state: "failed"` and a structured `error`. Neither is an HTTP error.
 
-Errors: `400 invalid_body`, `400 unknown_category`, `404 release_not_found`, `502 download_not_started`, `503 downloader_unavailable`, `503 removal_failed` (the previous download is still being removed). If the downloader drops during a grab, delete or retry, Quasarr answers `503 downloader_unavailable` right away instead of waiting for it to reconnect.
+Errors: `400 invalid_body`, `400 unknown_category`, `404 release_not_found`, `502 download_not_started`, `503 downloader_unavailable`, `503 removal_failed` (the previous download is still being removed), `503 browser_busy` (the browser had no room to open the release; nothing was stored, grab it again in a moment). If the downloader drops during a grab, delete or retry, Quasarr answers `503 downloader_unavailable` right away instead of waiting for it to reconnect.
 
 ### `GET /api/v1/downloads`
 
@@ -441,7 +441,7 @@ Response `202 Accepted`:
 
 Only downloads with `retryable: true` can be retried: they are `failed` and were created through the native API.
 
-Errors: `404 download_not_found`, `404 release_not_found` (the stored release ID no longer opens, see [Release IDs](#release-ids)), `409 not_retryable`, `502 download_not_started`, `503 downloader_unavailable`.
+Errors: `404 download_not_found`, `404 release_not_found` (the stored release ID no longer opens, see [Release IDs](#release-ids)), `409 not_retryable`, `502 download_not_started`, `503 browser_busy`, `503 downloader_unavailable`.
 
 ## Release IDs
 

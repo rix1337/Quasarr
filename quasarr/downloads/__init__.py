@@ -16,7 +16,11 @@ from quasarr.downloads.linkcrypters.hide import decrypt_links_if_hide
 from quasarr.downloads.mirror_filters import filter_final_download_urls, mirror_allowed
 from quasarr.downloads.sources import get_sources as get_download_sources
 from quasarr.i18n import LogMessage, translate
-from quasarr.providers.hostname_issues import clear_hostname_issue, mark_hostname_issue
+from quasarr.providers.hostname_issues import (
+    BrowserBusyError,
+    clear_hostname_issue,
+    mark_hostname_issue,
+)
 from quasarr.providers.log import error, info, warn
 from quasarr.providers.notifications import (
     send_notification,
@@ -25,6 +29,7 @@ from quasarr.providers.notifications import (
 )
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
 from quasarr.providers.shared_state import connection_lost
+from quasarr.providers.solver_transport import browser_was_busy, track_browser_busy
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.utils import (
     download_package,
@@ -232,6 +237,11 @@ def _not_submitted(title, result):
         "title": title,
         "reason": result["reason"],
     }
+
+
+def _browser_busy(title, busy):
+    """The release was never opened, so it did not fail and can be grabbed again."""
+    return {**_not_submitted(title, {"reason": busy.reason}), "browser_busy": True}
 
 
 def submit_final_download_urls(
@@ -671,6 +681,7 @@ def package_id_exists(shared_state, package_id):
     return contains(shared_state, package_id)
 
 
+@track_browser_busy()
 def download(
     shared_state,
     request_from,
@@ -703,7 +714,8 @@ def download(
 
     Returns:
         Dict with "package_id" and "success". A release that failed is stored and
-        has "failed" set. If the downloader could not take the links for now,
+        has "failed" set. If the downloader could not take the links for now, or
+        the browser was too busy to open the release,
         "transient" is set, "package_id" is None and nothing is stored.
     """
     package_id = None
@@ -852,6 +864,8 @@ def download(
             return {"success": True, "package_id": package_id, "title": title}
 
         if source_result is None:
+            if busy := browser_was_busy():
+                return _browser_busy(title, busy)
             reason = LogMessage(
                 'Could not find matching source for "{title}" - "{url}"',
                 title=title,
@@ -882,6 +896,8 @@ def download(
         return {"package_id": package_id, **result}
 
     except Exception as e:
+        if isinstance(e, BrowserBusyError):
+            return _browser_busy(title, e)
         error(
             translate('Unexpected error downloading "{title}": {e}', title=title, e=e)
         )

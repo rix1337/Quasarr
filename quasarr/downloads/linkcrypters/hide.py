@@ -17,6 +17,7 @@ from quasarr.providers.cloudflare import (
     browser_solver_destroy_session,
     browser_solver_get,
 )
+from quasarr.providers.hostname_issues import BrowserBusyError
 from quasarr.providers.log import debug, info
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.utils import is_browser_solver_available
@@ -158,7 +159,10 @@ def _native_episode_link_ids(shared_state, container_id, selection):
     })();""".replace("TOKEN", json.dumps(token)).replace(
         "CONTAINER_ID", json.dumps(container_id)
     )
-    session_id = browser_solver_create_session(shared_state)
+    try:
+        session_id = browser_solver_create_session(shared_state)
+    except BrowserBusyError as exc:
+        raise HideEpisodeBrowserUnavailable(str(exc)) from exc
     if not session_id:
         raise HideEpisodeBrowserUnavailable(
             "Could not create Hide episode selection session"

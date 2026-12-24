@@ -26,6 +26,7 @@ from quasarr.providers.log import (
     trace_enabled,
     warn,
 )
+from quasarr.providers.solver_transport import browser_was_busy, track_browser_busy
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.categories import get_search_category_sources
@@ -38,8 +39,11 @@ def _run_source_search(func, future, cache_meta):
     if not future.set_running_or_notify_cancel():
         return
     try:
-        result = func()
-        if cache_meta:
+        with track_browser_busy():
+            result = func()
+            complete = browser_was_busy() is None
+        # what a busy browser left out must be found by the next search
+        if cache_meta and complete:
             key, ttl = cache_meta
             search_cache.set(key, result, ttl=ttl)
         future.set_result(result)

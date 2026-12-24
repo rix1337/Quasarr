@@ -16,7 +16,7 @@ from quasarr.constants import (
     SESSION_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.i18n import translate
-from quasarr.providers.hostname_issues import SiteUnreachableError
+from quasarr.providers.hostname_issues import BrowserBusyError, SiteUnreachableError
 from quasarr.providers.log import debug, warn
 from quasarr.providers.solver_transport import embedded_solver_url, solver_request
 from quasarr.providers.utils import is_browser_solver_available
@@ -414,6 +414,8 @@ def update_session_via_browser_solver(
             timeout=timeout + 10,
         )
         resp.raise_for_status()
+    except BrowserBusyError:
+        raise
     except requests.exceptions.RequestException as e:
         info(translate("Could not reach the browser: {e}", e=e))
         return {
@@ -610,6 +612,8 @@ def browser_solver_get(
             timeout=timeout + 10,
         )
         resp.raise_for_status()
+    except BrowserBusyError:
+        raise
     except Exception as e:
         raise BrowserSolverError(
             translate("Could not reach the browser: {e}", e=e)
@@ -706,6 +710,8 @@ def browser_solver_post(
             timeout=timeout + 10,
         )
         resp.raise_for_status()
+    except BrowserBusyError:
+        raise
     except Exception as e:
         raise BrowserSolverError(
             translate("Could not reach the browser: {e}", e=e)
@@ -752,6 +758,9 @@ def browser_solver_create_session(shared_state, session_id=None):
         created_session_id = data.get("session")
         if data.get("status") == "ok" and created_session_id:
             return created_session_id
+    except BrowserBusyError:
+        # turned away before a browser started, so there is nothing to clean up
+        raise
     except Exception:
         _schedule_session_cleanup(browser_solver_url, session_id)
         return None

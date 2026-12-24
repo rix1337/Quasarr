@@ -1019,5 +1019,7 @@
   "pyLoad is not ready: {reason}": "pyLoad не готов: {reason}",
   "pyLoad paused <y>{title}</y>": "pyLoad остановлено <y>{title}</y>",
   "pyLoad could not enable archive cleanup. Check the API key’s Settings permission.": "pyLoad не может обеспечить очистку архива. Проверьте разрешение API ключа.",
-  "Haul did not extract the archive.": "Haul Архив не был извлечен."
+  "Haul did not extract the archive.": "Haul Архив не был извлечен.",
+  "The browser is busy with other requests. Try again in a moment.": "Браузер занят другими запросами. Повторите попытку чуть позже.",
+  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "Браузер занят, поэтому запрос к {site} пропущен. Повторите попытку чуть позже."
 }

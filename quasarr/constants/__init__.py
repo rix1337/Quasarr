@@ -133,6 +133,10 @@ BROWSER_SOLVER_REQUEST_TIMEOUT_SECONDS = int(
     TIMEOUT_SLOW_MODE_DEFINITIONS["browser_solver"]["base_seconds"]
 )
 
+# How long a request may wait for a free browser slot, on top of its own timeout.
+# Not part of slow mode, as the wait depends on other requests and not the site.
+BROWSER_SOLVER_QUEUE_SECONDS = 30
+
 # Ceiling for one *arr-facing search or feed response. Radarr and Sonarr disable
 # an indexer that outlives their own request timeout (100s by default), so the
 # fan-out stops waiting for a slow source well before that. Deliberately not part
