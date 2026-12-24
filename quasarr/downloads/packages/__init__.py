@@ -3,7 +3,6 @@
 # Project by https://github.com/rix1337
 
 import json
-import re
 
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.downloads.packages.presentation import history_slot, queue_slot
@@ -11,10 +10,6 @@ from quasarr.i18n import translate
 from quasarr.providers.log import debug, info, trace
 from quasarr.providers.statistics import StatsHelper
 from quasarr.storage.categories import get_download_category_from_package_id
-
-_PHASE = re.compile(
-    r"^\[(Downloading|Extracting|Paused|Linkgrabber|CAPTCHA not solved!)\] "
-)
 
 
 def _local_records(shared_state):
@@ -324,8 +319,7 @@ def _matching_rows(rows, package_id, title=None):
         )
     )
     for row in rows:
-        # Queue rows use 'filename' with their phase in front, history rows 'name'.
-        name = _title_key(row.get("name") or _PHASE.sub("", row.get("filename") or ""))
+        name = _title_key(row.get("name"))
         if name and (name in wanted or wanted in name):
             matches.append(row)
     return matches

@@ -87,7 +87,7 @@ class JDownloaderBackendTests(unittest.TestCase):
         self.assertEqual(
             [row["nzo_id"] for row in snapshot.queue], [PACKAGE_ID, OTHER_ID, 3]
         )
-        self.assertEqual(snapshot.queue[0]["filename"], "[Linkgrabber] Sample.Release")
+        self.assertEqual(snapshot.queue[0]["filename"], "🔗 \u200dSample.Release")
         self.device.linkgrabber.cleanup.assert_not_called()
         self.device.linkgrabber.move_to_downloadlist.assert_not_called()
         self.device.linkgrabber.query_links.assert_called_once_with()

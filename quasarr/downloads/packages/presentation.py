@@ -2,6 +2,40 @@
 
 _MIB = 1024**2
 
+_PHASE_EMOJI = {
+    "CAPTCHA not solved!": "🔒",
+    "Linkgrabber": "🔗",
+    "Downloading": "⬇️",
+    "Extracting": "📦",
+    "Paused": "⏸️",
+    "Queued": "⏳",
+    "Checking links": "🔍",
+    "Waiting to retry": "🔄",
+    "Removal pending": "🗑️",
+    "Awaiting Haul confirmation": "📨",
+    "Awaiting pyLoad confirmation": "📨",
+    "Haul unavailable": "🔌",
+    "pyLoad unavailable": "🔌",
+    "The Haul package could not be identified": "❓",
+}
+_LETTERS = {ord("A") + n: 0x1F170 + n for n in range(26)}
+_DIGITS = {ord("1") + n: 0x2776 + n for n in range(9)}
+
+
+def source_emoji(key):
+    """The key of a source as letter emoji, such as 🅰🅱 for "ab"."""
+    return key.upper().translate(_LETTERS | _DIGITS)
+
+
+def tagged_title(emoji, title):
+    """Put emoji in front of a title for Radarr, Sonarr and Lidarr.
+
+    They ignore emoji, but read a tag in brackets as the release group. Sonarr
+    also drops a "The" that follows a word boundary, so its series would not be
+    found. The invisible joiner directly before the title is no boundary.
+    """
+    return f"{emoji} \u200d{title}"
+
 
 def queue_slot(
     *,
@@ -26,7 +60,9 @@ def queue_slot(
         "index": index,
         "nzo_id": package_id or native_id,
         "priority": "Normal",
-        "filename": f"[{phase}] {title}",
+        "filename": tagged_title(_PHASE_EMOJI.get(phase, "⏳"), title),
+        "name": title,
+        "phase": phase,
         "cat": category,
         "mbleft": int(float(remaining)) if remaining else 0,
         "mb": int(float(mb)) if mb else 0,

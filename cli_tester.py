@@ -1489,7 +1489,7 @@ def show_downloads(client):
         nzo_id = item.get("nzo_id")
 
         menu = []
-        if "[CAPTCHA" in name:
+        if "CAPTCHA" in item.get("phase", ""):
             menu.append((translate("🔓 Solve CAPTCHA"), "captcha"))
         menu.append((translate("🗑️ Delete"), "delete"))
 
@@ -1910,24 +1910,14 @@ def handle_hostname_test(client, interactive=True):
             except Exception:
                 pass
 
-        # 1. Try title prefix [XX]
-        match = re.match(r"^\[([A-Za-z0-9\.\-\_]+)\]", title)
-        if match:
-            host = match.group(1).lower()
-            # If title is just prefix, try to use payload title
-            if len(title.strip()) <= len(match.group(0)) + 1:
-                if payload_info.get("title"):
-                    title = payload_info["title"]
-                    item["title"] = title
-
-        # 2. Try payload source
-        if not host and payload_info.get("source"):
+        # 1. Try payload source
+        if payload_info.get("source"):
             host = payload_info["source"].lower()
             if not title and payload_info.get("title"):
                 title = payload_info["title"]
                 item["title"] = title
 
-        # 3. Fallback to domain
+        # 2. Fallback to domain
         if not host and link:
             try:
                 host = urlparse(link).hostname

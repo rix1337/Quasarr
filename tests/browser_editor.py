@@ -575,7 +575,8 @@ class EditorBrowserTests(unittest.TestCase):
         self.pending = 1
         self.page.set_viewport_size({"width": 320, "height": 700})
         item = dict(
-            filename="[CAPTCHA not solved!] Sample",
+            type="protected",
+            name="Sample",
             cat="movies",
             nzo_id="sample & test",
             percentage=0,
@@ -883,12 +884,13 @@ class EditorBrowserTests(unittest.TestCase):
                 {
                     "queue": [
                         dict(
-                            filename="[CAPTCHA not solved!] Example",
+                            type="protected",
+                            name="Example",
                             cat="movies",
                             nzo_id="one",
                         ),
                         dict(
-                            filename="Example download",
+                            name="Example download",
                             cat="movies",
                             nzo_id="two",
                             percentage=20,
@@ -914,8 +916,8 @@ class EditorBrowserTests(unittest.TestCase):
     def test_delete_modal_mentions_the_script_only_for_pyload_packages(self):
         self.pending = 1
         rows = [
-            dict(filename="[CAPTCHA not solved!] A", cat="movies", nzo_id="one"),
-            dict(filename="B", cat="movies", nzo_id="two"),
+            dict(type="protected", name="A", cat="movies", nzo_id="one"),
+            dict(name="B", cat="movies", nzo_id="two"),
         ]
         for pyload_ids in ((), ("one", "two")):
             self.render_fixture(
@@ -933,7 +935,7 @@ class EditorBrowserTests(unittest.TestCase):
     def test_package_modal_and_live_badge_preserve_user_data(self):
         title = 'Example "A" & <b>sample</b>'
         card = _render_queue_item(
-            dict(filename=title, cat="movies", nzo_id="example", percentage=20)
+            dict(name=title, cat="movies", nzo_id="example", percentage=20)
         )
         self.pending = 2
         with (

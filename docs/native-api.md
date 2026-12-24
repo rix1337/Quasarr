@@ -34,7 +34,7 @@ The native API lives at `/api/v1` on the same port as the Quasarr web UI. It is 
 - The Newznab-compatible indexer API and the SABnzbd-compatible download client API at `/api` are unchanged. Existing Radarr, Sonarr, Lidarr and Magazarr setups keep working.
 - The legacy paths stay exactly as they are: `/api` (GET and POST) and `/download/`. Once Sonarr and Radarr ship DDL API support, the legacy API can be retired; until then it is not changed.
 - Both APIs share the same search, download and package logic. A download created through one API appears in the other.
-- Legacy titles keep their source prefix (for example `[XX] Synthetic.Show.S01E01.1080p.WEB-GRP`), and the legacy queue keeps its status prefixes (for example `[CAPTCHA not solved!] …`). The native API returns the plain title and moves this information into typed fields.
+- Legacy titles start with their source as letter emoji (for example `🆇🆇 Synthetic.Show.S01E01.1080p.WEB-GRP`), and titles in the legacy queue start with a status emoji (for example `🔒 …`). The native API returns the plain title and moves this information into typed fields.
 
 Goals:
 
@@ -710,8 +710,8 @@ What changes for you:
 
 | Legacy | Native |
 | --- | --- |
-| Title prefix `[XX] …` | `source.key` field, plain `title` |
-| Queue prefix `[CAPTCHA not solved!] …` | `state: awaiting_interaction` and `interaction` |
+| Title prefix `🆇🆇 …` | `source.key` field, plain `title` |
+| Queue prefix `🔒 …` | `state: awaiting_interaction` and `interaction` |
 | NZB download and upload per grab | One `POST /api/v1/downloads` |
 | Guessed size and date | Size `null` when unknown; date estimated and flagged with `published_at_estimated` |
 | Failed download | `failed` with `error.code`; `POST /retry` when `retryable` |

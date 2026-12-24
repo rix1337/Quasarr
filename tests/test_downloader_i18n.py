@@ -8,7 +8,12 @@ from pathlib import Path
 from string import Formatter
 from unittest.mock import patch
 
-from quasarr.downloads.packages.presentation import history_slot, queue_slot
+from quasarr.downloads.packages.presentation import (
+    _PHASE_EMOJI,
+    history_slot,
+    queue_slot,
+    source_emoji,
+)
 from quasarr.i18n import LANGUAGES, LogMessage
 from quasarr.web.packages import render_packages
 
@@ -66,6 +71,22 @@ def browser_texts():
 
 
 class DownloaderCatalogTests(unittest.TestCase):
+    def test_every_status_emoji_belongs_to_a_label_in_use(self):
+        labels = browser_texts() | {"CAPTCHA not solved!"}
+        self.assertEqual(set(), set(_PHASE_EMOJI) - labels)
+
+    def test_queue_titles_start_with_the_status_emoji(self):
+        for phase, emoji in {**_PHASE_EMOJI, "Something new": "⏳"}.items():
+            slot = queue_slot(
+                package_id="1", title="The.Sample-GRP", phase=phase, category="tv"
+            )
+            self.assertEqual(f"{emoji} \u200dThe.Sample-GRP", slot["filename"])
+            self.assertEqual("The.Sample-GRP", slot["name"])
+
+    def test_source_keys_become_letter_emoji(self):
+        self.assertEqual("🅰🆉", source_emoji("az"))
+        self.assertEqual("🅲❶", source_emoji("c1"))
+
     def test_browser_texts_are_in_each_language(self):
         texts = browser_texts()
         self.assertIn("Checking links", texts)
