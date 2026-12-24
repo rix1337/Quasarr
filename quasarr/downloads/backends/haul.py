@@ -21,12 +21,13 @@ from quasarr.downloads.backends.job_rows import JobRows
 from quasarr.downloads.backends.job_store import MISSING_TIMEOUT, JobStore, Observations
 from quasarr.downloads.backends.links import choose_mirror, links_resolved, valid_urls
 from quasarr.downloads.backends.locations import (
-    is_job_folder,
-    new_job_folder,
+    is_release_folder,
     normalize_root,
+    release_folder,
 )
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.log import info, warn
+from quasarr.storage.categories import get_download_category_from_package_id
 
 __all__ = [
     "HaulBackend",
@@ -109,7 +110,7 @@ class HaulBackend:
     def _owns_instance(self, job):
         return self.instance == tuple(
             job[name] for name in haul_store.instance
-        ) and is_job_folder(job["target_dir"])
+        ) and is_release_folder(job["target_dir"])
 
     def _job(self, package_id, include_removed=False):
         if not package_id:
@@ -174,7 +175,12 @@ class HaulBackend:
                 "rejected",
                 LogMessage("The release contains no valid download links."),
             )
-        preflight = self._preflight()
+        preflight, taken = self._preflight(), set()
+        if preflight is None:
+            try:
+                taken = self._folders_in_use()
+            except HaulReadError:
+                preflight = Submission("unavailable", LogMessage("Haul unavailable"))
         # Settings and claims share this lock. Recheck after network reads so
         # switching instances or submitting in another worker cannot race us.
         with haul_store.selection_lock:
@@ -203,15 +209,22 @@ class HaulBackend:
                     )
             if preflight is not None:
                 return preflight
+            taken.update(
+                job["target_dir"]
+                for job in haul_store.jobs(self.shared_state, include_removed=True)
+                # A removed job that Haul never confirmed may still arrive.
+                if job["state"] != "removed" or job["native_id"] is None
+            )
             claim = haul_store.claim(
                 self.shared_state,
                 request.package_id,
                 request.title,
                 self.instance,
-                new_job_folder("Quasarr/", request.title),
+                release_folder(request.title, taken),
             )
             if claim is None:
                 return _unknown()
+        category = get_download_category_from_package_id(request.package_id)
         response = self.http.send(
             "POST",
             "links",
@@ -222,6 +235,8 @@ class HaulBackend:
                 # Haul checks the links first. A later poll starts one mirror.
                 "start": False,
                 "source": SOURCE,
+                "category": None if category == "not_quasarr" else category,
+                "externalId": request.package_id,
                 "passwords": request.archive_password,
                 "downloadPassword": request.download_password,
                 **_EXTRACTION,
@@ -272,6 +287,13 @@ class HaulBackend:
                 health["reason"] or LogMessage("Haul setup is incomplete."),
             )
         return None
+
+    def _folders_in_use(self):
+        """Folders with files, also kept or foreign ones, and those of listed packages."""
+        used = set(JobFiles(self.http, self.instance[1]).children("Quasarr"))
+        for package in self._packages():
+            used.add("/".join(package["targetDir"].split("/")[:2]))
+        return used
 
     def snapshot(self, advance=True):
         jobs = haul_store.jobs(self.shared_state)

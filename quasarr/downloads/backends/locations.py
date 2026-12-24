@@ -69,15 +69,28 @@ def map_path(root, relative):
     return str(path_type(root).joinpath(*relative.split("/")))
 
 
-_JOB_FOLDER = re.compile(r"Quasarr[/-][a-zA-Z0-9_-]+--[0-9a-f]{32}")
-
-
 def new_job_folder(prefix, title):
     """A folder no other job ever had, as a removal may have kept the files."""
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", title)[:72].strip("-_") or "release"
     return f"{prefix}{slug}--{uuid4().hex}"
 
 
-def is_job_folder(path):
-    """Whether `new_job_folder` made this path. Nothing else is ever deleted."""
-    return _JOB_FOLDER.fullmatch(path) is not None
+def release_folder(title, taken):
+    """`Quasarr/<title>`, with a number while something else uses that folder."""
+    name = re.sub(r"[^a-zA-Z0-9._ ()\[\]-]+", "-", title)[:200].strip(" .-_")
+    folder = f"Quasarr/{name or 'release'}"
+    taken = {path.casefold() for path in taken}
+    candidate, number = folder, 2
+    while candidate.casefold() in taken:
+        candidate, number = f"{folder}-{number}", number + 1
+    return candidate
+
+
+def is_release_folder(path):
+    """Whether this is a folder directly in `Quasarr`. Nothing else is ever deleted."""
+    parent, _, name = path.partition("/")
+    return (
+        parent == "Quasarr"
+        and re.fullmatch(r"[a-zA-Z0-9._ ()\[\]-]+", name) is not None
+        and name == name.strip(" .")
+    )

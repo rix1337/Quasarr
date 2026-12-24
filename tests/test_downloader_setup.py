@@ -298,7 +298,7 @@ class DownloaderSetupTests(unittest.TestCase):
                 package_id,
                 package_id,
                 (config["url"], config["done_dir"]),
-                haul.new_job_folder("Quasarr/", package_id),
+                haul.release_folder(package_id, ()),
             )
         moved = dict(self.candidate, url="https://another.invalid")
         with (

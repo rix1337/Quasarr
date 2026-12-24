@@ -5,6 +5,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,6 +23,7 @@ from quasarr.downloads.backends.haul import (
 )
 from quasarr.downloads.backends.haul_http import HaulReadError
 from quasarr.downloads.backends.haul_packages import archive_name
+from quasarr.downloads.backends.locations import is_release_folder, release_folder
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.providers import shared_state as runtime_state
 
@@ -31,7 +33,7 @@ _CONFIG = {
     "done_dir": "/completed",
 }
 _SETTINGS = {
-    "version": "0.1.24",
+    "version": "0.1.27",
     "doneDir": "/completed",
     "extractors": ["7zz"],
 }
@@ -88,6 +90,8 @@ class _Haul:
                     "id": native_id,
                     "targetDir": payload["targetDir"],
                     "source": payload["source"],
+                    "category": payload["category"],
+                    "externalId": payload["externalId"],
                     "extract": None,
                     "downloads": [],
                 }
@@ -255,9 +259,11 @@ class TestHaulBackend(unittest.TestCase):
             {
                 "links": _LINK,
                 "packageName": _TITLE,
-                "targetDir": self.server.target,
+                "targetDir": "Quasarr/Example Release",
                 "start": False,
                 "source": "quasarr",
+                "category": None,
+                "externalId": _ID,
                 "downloadPassword": "synthetic-download",
                 "passwords": "synthetic-archive",
                 "autoExtract": True,
@@ -664,8 +670,8 @@ class TestHaulBackend(unittest.TestCase):
 
     def test_older_versions_ask_for_an_update(self):
         for version, ready in (
-            ("0.1.23", False),
-            ("0.1.24", True),
+            ("0.1.26", False),
+            ("0.1.27", True),
             ("0.2.0", True),
             ("", False),
             (None, False),
@@ -865,12 +871,102 @@ class TestHaulBackend(unittest.TestCase):
     def test_release_can_be_grabbed_again_after_keeping_its_files(self):
         self.assertTrue(self.backend.submit(self.request))
         self.server.download()
-        first = self.server.target
+        self.assertEqual(self.server.target, "Quasarr/Example Release")
         self.assertTrue(self.backend.remove(_ID, delete_files=False))
         self.assertTrue(self.server.folder)
         self.assertEqual(self.backend.submit(self.request).status, "accepted")
-        self.assertRegex(self.server.target, r"^Quasarr/Example-Release--[0-9a-f]{32}$")
-        self.assertNotEqual(first, self.server.target)
+        self.assertEqual(self.server.target, "Quasarr/Example Release-2")
+
+    def submit_as(self, package_id):
+        request = replace(self.request, package_id=package_id)
+        self.assertEqual(self.backend.submit(request).status, "accepted")
+        return self.server.target
+
+    def test_category_and_package_id_reach_haul(self):
+        package_id = f"Quasarr_movies_{'a' * 32}"
+        self.submit_as(package_id)
+        (package,) = self.server.collector
+        self.assertEqual(package["category"], "movies")
+        self.assertEqual(package["externalId"], package_id)
+
+    def test_folder_is_the_title_until_something_else_uses_it(self):
+        self.assertEqual(self.submit_as(_ID), "Quasarr/Example Release")
+        # Known from the store alone, as Haul may not list the package yet.
+        self.server.collector.clear()
+        self.assertEqual(self.submit_as("Quasarr_b"), "Quasarr/Example Release-2")
+        self.assertTrue(self.backend.remove("Quasarr_b"))
+        self.assertEqual(self.submit_as("Quasarr_c"), "Quasarr/Example Release-2")
+
+    def test_folder_of_a_package_added_by_hand_is_not_shared(self):
+        self.server.collector.append(
+            {
+                "id": 99,
+                "targetDir": "Quasarr/example release/Extras",
+                "source": "manual",
+                "extract": None,
+                "downloads": [],
+            }
+        )
+        self.assertEqual(self.submit_as(_ID), "Quasarr/Example Release-2")
+
+    def test_unreadable_folders_submit_nothing(self):
+        self.server.files_readable = False
+        self.assertEqual(self.backend.submit(self.request).status, "unavailable")
+        self.assertFalse(has_jobs(self.state))
+        self.assertFalse(self.server.collector)
+
+    def test_folder_of_an_unconfirmed_removed_job_stays_reserved(self):
+        self.server.link_outcome = "timeout"
+        self.assertEqual(self.backend.submit(self.request).status, "unknown")
+        late = self.server.collector[:]
+        self.server.collector.clear()
+        with patch("quasarr.downloads.backends.haul.CLAIM_TIMEOUT", 0):
+            self.assertTrue(self.backend.remove(_ID))
+        self.server.link_outcome = 200
+        self.assertEqual(self.submit_as(_ID), "Quasarr/Example Release-2")
+        self.server.collector += late
+        self.assertEqual(len(self.backend.snapshot().queue), 1)
+        self.assertTrue(self.backend.remove(_ID))
+        self.assertEqual(self.server.collector, late)
+
+    def test_package_with_another_external_id_is_not_ours(self):
+        self.submit_as(_ID)
+        self.server.download()
+        self.server.packages[0]["externalId"] = "Quasarr_other"
+        self.assertFalse(self.backend.snapshot().history)
+        self.assertFalse(self.backend.remove(_ID))
+        self.assertEqual(len(self.server.packages), 1)
+
+    def test_job_from_before_the_update_is_kept_and_removed(self):
+        self.submit_as(_ID)
+        folder = f"Quasarr/Example-Release--{'a' * 32}"
+        self.server.calls[-1:] = [
+            ("POST", "links", {"json": {"targetDir": folder}}),
+        ]
+        with sqlite3.connect(self.state.values["dbfile"]) as database:
+            database.execute("UPDATE haul_downloads SET target_dir = ?", (folder,))
+        package = self.server.collector[0]
+        package["targetDir"] = folder
+        del package["externalId"], package["category"]
+        self.server.download()
+        self.assertEqual(self.backend.snapshot().history[0]["status"], "Completed")
+        self.assertTrue(self.backend.remove(_ID))
+        self.assertFalse(self.server.packages or self.server.folder)
+
+    def test_folder_names_stay_directly_in_quasarr(self):
+        for title, name in (
+            ("Example.Release.2026-GROUP", "Example.Release.2026-GROUP"),
+            ("../../Example: Release", "Example- Release"),
+            ("...", "release"),
+            ("x" * 300, "x" * 200),
+        ):
+            with self.subTest(title):
+                folder = release_folder(title, ())
+                self.assertEqual(folder, f"Quasarr/{name}")
+                self.assertTrue(is_release_folder(folder))
+        for path in ("", "Quasarr", "Quasarr/", "Quasarr/..", "Quasarr/a/b", "Other/a"):
+            with self.subTest(path):
+                self.assertFalse(is_release_folder(path))
 
     def grab_again(self):
         """Replace the job by a later grab of the same release, already loaded."""
