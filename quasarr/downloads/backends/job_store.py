@@ -166,6 +166,12 @@ CREATE TABLE IF NOT EXISTS {table} (
                 f"DELETE FROM {self.table} WHERE package_id = ? AND state = 'removed'",
                 (package_id,),
             )
+            # The receipt of another removed job no longer needs its folder.
+            conn.execute(
+                f"""UPDATE {self.table} SET target_dir = nonce
+                    WHERE target_dir = ? AND state = 'removed'""",
+                (target_dir,),
+            )
             return conn.execute(
                 f"""INSERT INTO {self.table} ({", ".join(values)})
                     VALUES ({", ".join("?" * len(values))})

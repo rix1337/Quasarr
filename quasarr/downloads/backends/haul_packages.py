@@ -62,12 +62,16 @@ def _view(http, collector):
 
 
 def owned_package(job, packages):
-    """Report one exact owner. A foreign package in or below the folder blocks action."""
+    """Report one exact owner. A foreign package in or below the folder blocks action.
+
+    Older Haul versions and jobs from before the update have no external ID.
+    """
     matches = [
         package
         for package in packages
         if package["targetDir"] == job["target_dir"]
         and package["source"] == SOURCE
+        and package.get("externalId") in (None, job["package_id"])
         and (job["native_id"] is None or package["id"] == job["native_id"])
     ]
     folder = normalize_root(f"{job['done_dir']}/{job['target_dir']}")
@@ -125,6 +129,12 @@ class JobFiles:
         result = (entries, data["extracting"] is not None)
         self._listings[relative] = result
         return result
+
+    def children(self, name):
+        """Paths in a folder of the root, or nothing while that folder is missing."""
+        if name not in self.folder("")[0]:
+            return []
+        return [entry["path"] for entry in self.folder(name)[0].values()]
 
     def job_folder(self, target, native_id=None):
         """Return None only after a successful ancestor listing proves absence."""
