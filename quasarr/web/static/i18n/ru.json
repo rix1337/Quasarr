@@ -1433,5 +1433,7 @@
   "for": "для",
   "Custom formats by release group work as usual.": "Пользовательские форматы по релиз-группе работают как обычно.",
   "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Чтобы оценивать релизы по сайту в Sonarr или Lidarr, скопируйте символы из результата поиска в пользовательский формат типа Release Title.",
-  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr не может оценивать по сайту, потому что игнорирует всё, что стоит перед названием фильма."
+  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr не может оценивать по сайту, потому что игнорирует всё, что стоит перед названием фильма.",
+  "In Sonarr, enable": "В Sonarr включите",
+  "on the Quasarr indexer so anime series also search for season packs.": "в индексаторе Quasarr, чтобы для аниме-сериалов также искались пакеты сезонов."
 }

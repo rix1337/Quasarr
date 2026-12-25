@@ -210,6 +210,7 @@ def render_help():
   <h3 id="radarr--sonarr--lidarr" data-ui>Radarr / Sonarr / Lidarr</h3>
   <p data-ui><span data-ui>Add Quasarr as both a</span> <strong data-ui>Newznab Indexer</strong> <span data-ui>and a</span> <strong data-ui>SABnzbd Download Client</strong> <span data-ui>with your Quasarr URL and API key.</span></p>
   <p data-ui><span data-ui>Set a category in the</span> <strong data-ui>SABnzbd Download Client</strong> (<span data-ui>default:</span> <code translate="no">movies</code> <span data-ui>for Radarr,</span> <code translate="no">tv</code> <span data-ui>for Sonarr and</span> <code translate="no">music</code> <span data-ui>for Lidarr</span>).</p>
+  <p data-ui><span data-ui>In Sonarr, enable</span> <code translate="no">Anime Standard Format Search</code> <span data-ui>on the Quasarr indexer so anime series also search for season packs.</span></p>
 
   <details>
     <summary data-ui>Show download status in Radarr/Sonarr/Lidarr</summary>

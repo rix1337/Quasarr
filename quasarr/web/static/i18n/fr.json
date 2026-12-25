@@ -1433,5 +1433,7 @@
   "for": "pour",
   "Custom formats by release group work as usual.": "Les formats personnalisés par groupe de release fonctionnent comme d’habitude.",
   "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Pour noter les releases par site dans Sonarr ou Lidarr, copiez les symboles d’un résultat de recherche dans un format personnalisé de type Release Title.",
-  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr ne peut pas noter par site, car il ignore tout ce qui précède le titre du film."
+  "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr ne peut pas noter par site, car il ignore tout ce qui précède le titre du film.",
+  "In Sonarr, enable": "Dans Sonarr, activez",
+  "on the Quasarr indexer so anime series also search for season packs.": "sur l’indexeur Quasarr afin que les séries anime recherchent aussi des packs de saison."
 }
