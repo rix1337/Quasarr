@@ -48,6 +48,8 @@ def update(key, value):
 
 
 def set_connection_info(internal_address, external_address, port):
+    internal_address = internal_address.strip().rstrip("/")
+    external_address = external_address.strip().rstrip("/")
     if internal_address.count(":") < 2:
         internal_address = f"{internal_address}:{port}"
     update("internal_address", internal_address)

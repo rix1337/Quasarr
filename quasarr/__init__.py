@@ -127,8 +127,12 @@ def run():
         helper_ready = start_helper_listener()
 
         port = int(os.environ.get("PORT", "8080"))
-        internal_address_env = os.environ.get("INTERNAL_ADDRESS")
-        external_address_env = os.environ.get("EXTERNAL_ADDRESS")
+        internal_address_env = (
+            (os.environ.get("INTERNAL_ADDRESS") or "").strip().rstrip("/")
+        )
+        external_address_env = (
+            (os.environ.get("EXTERNAL_ADDRESS") or "").strip().rstrip("/")
+        )
 
         config_path = "/config" if os.environ.get("DOCKER") else ""
         internal_address = internal_address_env or f"http://{check_ip()}:{port}"
