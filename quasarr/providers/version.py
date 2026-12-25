@@ -4,8 +4,14 @@
 
 import re
 import sys
+from urllib.parse import urlsplit
 
 __version__ = "9.1.9"
+
+_LATEST_RELEASE_API_URL = "https://api.github.com/repos/rix1337/Quasarr/releases/latest"
+_LATEST_RELEASE_WEB_URL = "https://github.com/rix1337/Quasarr/releases/latest"
+_latest_etag = None
+_latest_tag = None
 
 
 def get_version():
@@ -17,12 +23,44 @@ def get_client_user_agent():
     return f"Quasarr/{get_version()}"
 
 
+def _get_latest_version_from_redirect(requests_module, timeout):
+    """Fallback to GitHub's web redirect when the REST API is rate-limited."""
+    try:
+        resp = requests_module.get(
+            _LATEST_RELEASE_WEB_URL,
+            headers={"User-Agent": get_client_user_agent()},
+            timeout=timeout,
+            allow_redirects=False,
+        )
+    except Exception:
+        return None
+
+    if resp.status_code not in (301, 302, 303, 307, 308):
+        return None
+
+    resp_headers = getattr(resp, "headers", None) or {}
+    location = resp_headers.get("Location") or resp_headers.get("location") or ""
+    path = urlsplit(location).path.rstrip("/")
+    marker = "/releases/tag/"
+    if marker not in path:
+        return None
+
+    tag = path.split(marker, 1)[1].strip()
+    if not tag or "/" in tag:
+        return None
+    return tag
+
+
 def get_latest_version():
     """
     Query GitHub API for the latest release of the Quasarr repository.
     Returns the tag name string (e.g. "1.5.0" or "1.4.2a1").
+    Uses ETag conditional requests to avoid consuming rate limit and falls
+    back to GitHub's latest release redirect on HTTP 403/429 rate limits.
     Raises RuntimeError on HTTP errors.
     """
+    global _latest_etag, _latest_tag
+
     try:
         import requests
     except ImportError:
@@ -30,21 +68,41 @@ def get_latest_version():
 
     from quasarr.constants import SESSION_REQUEST_TIMEOUT_SECONDS
 
-    api_url = "https://api.github.com/repos/rix1337/Quasarr/releases/latest"
+    headers = {
+        "Accept": "application/vnd.github.v3+json",
+        "User-Agent": get_client_user_agent(),
+    }
+    if _latest_etag and _latest_tag:
+        headers["If-None-Match"] = _latest_etag
+
     resp = requests.get(
-        api_url,
-        headers={
-            "Accept": "application/vnd.github.v3+json",
-            "User-Agent": get_client_user_agent(),
-        },
+        _LATEST_RELEASE_API_URL,
+        headers=headers,
         timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
     )
+    if resp.status_code == 304 and _latest_tag:
+        return _latest_tag
+
+    if resp.status_code in (403, 429):
+        fallback_tag = _get_latest_version_from_redirect(
+            requests, SESSION_REQUEST_TIMEOUT_SECONDS
+        )
+        if fallback_tag:
+            _latest_tag = fallback_tag
+            return fallback_tag
+
     if resp.status_code != 200:
         raise RuntimeError(f"GitHub API error: {resp.status_code} {resp.text}")
     data = resp.json()
     tag = data.get("tag_name") or data.get("name")
     if not tag:
         raise RuntimeError("Could not find tag_name in GitHub response")
+
+    _latest_tag = tag
+    resp_headers = getattr(resp, "headers", None) or {}
+    etag = resp_headers.get("ETag") or resp_headers.get("etag")
+    if etag:
+        _latest_etag = etag
     return tag
 
 
