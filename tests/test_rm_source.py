@@ -434,6 +434,7 @@ class SecurityCheckTests(unittest.TestCase):
         self.assertEqual({"links": [], "imdb_id": None}, result)
         mark.assert_not_called()
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_missing_browser_solver_names_the_security_check(self):
         with (
             patch.object(rm_downloads._SESSION, "get", side_effect=self.plain_get),
