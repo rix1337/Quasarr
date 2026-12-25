@@ -1328,6 +1328,7 @@
   "Queued": "In Warteschlange",
   "Linkgrabber": "Linksammler",
   "File error in package": "Dateifehler im Paket",
+  "Archive downloaded but not extracted for 30 minutes": "Archiv heruntergeladen, aber seit 30 Minuten nicht entpackt",
   "Links offline for all mirrors": "Die Links aller Mirrors sind offline",
   "Links not downloadable for all mirrors": "Die Links aller Mirrors lassen sich nicht herunterladen",
   "Extracted": "Entpackt",

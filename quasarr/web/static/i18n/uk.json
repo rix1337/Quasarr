@@ -1328,6 +1328,7 @@
   "Queued": "У черзі",
   "Linkgrabber": "Збирач посилань",
   "File error in package": "Помилка файла у пакунку",
+  "Archive downloaded but not extracted for 30 minutes": "Архів завантажено, але не розпаковано протягом 30 хвилин",
   "Links offline for all mirrors": "Посилання поза мережею для всіх дзеркал",
   "Links not downloadable for all mirrors": "Посилання для всіх дзеркал недоступні",
   "Extracted": "Розпаковано",

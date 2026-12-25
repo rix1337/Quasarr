@@ -1328,6 +1328,7 @@
   "Queued": "排队中",
   "Linkgrabber": "链接抓取器",
   "File error in package": "下载包中的文件错误",
+  "Archive downloaded but not extracted for 30 minutes": "压缩包已下载，但 30 分钟内未解压",
   "Links offline for all mirrors": "所有镜像的离线链接",
   "Links not downloadable for all mirrors": "所有镜像都无法下载链接",
   "Extracted": "已解压",
