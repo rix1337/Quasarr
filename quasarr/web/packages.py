@@ -316,10 +316,13 @@ def render_packages_content(downloads, pyload_ids=(), *, backend=None):
             </div>
         '''
 
+    # JDownloader is read whenever it is configured. Haul and pyLoad are only read
+    # while selected or still holding jobs, so their outages always matter.
     unavailable = [
         name
         for name in downloads.get("unavailable_backends", [])
-        if name in BACKENDS and (backend is None or name == backend)
+        if name in BACKENDS
+        and not (name == "jdownloader" and backend not in (None, "jdownloader"))
     ]
     warnings = "".join(
         f'<p class="status-line error">{escape(BACKENDS[name])} unavailable</p>'
