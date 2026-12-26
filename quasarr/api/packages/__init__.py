@@ -54,7 +54,9 @@ def setup_packages_routes(app):
     def packages_content_api():
         """AJAX endpoint - returns just the packages content HTML for background refresh."""
         downloads = _downloads()
-        return render_packages_content(downloads, _pyload_ids(downloads))
+        return render_packages_content(
+            downloads, _pyload_ids(downloads), backend=selected_backend(shared_state)
+        )
 
     @app.get("/api/packages/status")
     @require_api_key
@@ -85,5 +87,8 @@ def setup_packages_routes(app):
     def packages_status():
         downloads = _downloads()
         return render_packages(
-            downloads, request.query.get("deleted"), _pyload_ids(downloads)
+            downloads,
+            request.query.get("deleted"),
+            _pyload_ids(downloads),
+            backend=selected_backend(shared_state),
         )
