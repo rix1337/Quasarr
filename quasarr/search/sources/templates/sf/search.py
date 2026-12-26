@@ -15,6 +15,7 @@ from quasarr.constants import (
     FEED_REQUEST_TIMEOUT_SECONDS,
     SEARCH_CAT_SHOWS,
     SEARCH_CAT_SHOWS_ANIME,
+    SEARCH_FANOUT_DEADLINE_SECONDS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.i18n import translate
@@ -230,6 +231,13 @@ class Source(AbstractSearchSource):
 
         results = feed.get("result", [])
         for result in results:
+            remaining_timeout = _remaining_search_timeout(start_time)
+            if remaining_timeout is None:
+                trace(
+                    f"Search budget of {SEARCH_FANOUT_DEADLINE_SECONDS}s spent, skipping remaining results"
+                )
+                break
+
             sanitized_search_string = sanitize_string(search_string)
             sanitized_title = sanitize_string(result.get("title", ""))
             if not re.search(
@@ -282,7 +290,7 @@ class Source(AbstractSearchSource):
                     r = cf_session.get(
                         series_url,
                         headers,
-                        SEARCH_REQUEST_TIMEOUT_SECONDS,
+                        remaining_timeout,
                         request_get=requests.get,
                     )
                     r.raise_for_status()
@@ -306,6 +314,13 @@ class Source(AbstractSearchSource):
                     mark_hostname_issue(self.initials, "search", e)
                     continue
 
+                remaining_timeout = _remaining_search_timeout(start_time)
+                if remaining_timeout is None:
+                    trace(
+                        f"Search budget of {SEARCH_FANOUT_DEADLINE_SECONDS}s spent, skipping remaining results"
+                    )
+                    break
+
                 # fetch API HTML
                 epoch = str(datetime.now().timestamp()).replace(".", "")[:-3]
                 api_url = site_url(
@@ -321,7 +336,7 @@ class Source(AbstractSearchSource):
                     r = cf_session.get(
                         api_url,
                         headers,
-                        SEARCH_REQUEST_TIMEOUT_SECONDS,
+                        remaining_timeout,
                         request_get=requests.get,
                     )
                     r.raise_for_status()
@@ -605,6 +620,16 @@ def _extract_size(text):
         return {"size": size, "sizeunit": unit}
     else:
         raise ValueError(f"Invalid size format: {text}")
+
+
+def _remaining_search_timeout(start_time):
+    """Seconds left of the search fan-out budget, or None once it is spent."""
+    if not start_time:
+        return SEARCH_REQUEST_TIMEOUT_SECONDS
+    remaining = SEARCH_FANOUT_DEADLINE_SECONDS - (time.time() - start_time)
+    if remaining <= 0:
+        return None
+    return min(SEARCH_REQUEST_TIMEOUT_SECONDS, max(0.1, remaining))
 
 
 def _parse_feed_date(formatted_date, item):

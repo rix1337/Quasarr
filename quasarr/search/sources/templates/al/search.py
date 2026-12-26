@@ -13,6 +13,7 @@ from quasarr.constants import (
     SEARCH_CAT_MOVIES,
     SEARCH_CAT_SHOWS,
     SEARCH_CAT_SHOWS_ANIME,
+    SEARCH_FANOUT_DEADLINE_SECONDS,
     SEARCH_REQUEST_TIMEOUT_SECONDS,
 )
 from quasarr.i18n import translate
@@ -251,6 +252,13 @@ class Source(AbstractSearchSource):
             if variant is None:
                 continue
 
+            remaining_timeout = _remaining_search_timeout(start_time)
+            if remaining_timeout is None:
+                trace(
+                    f"Search budget of {SEARCH_FANOUT_DEADLINE_SECONDS}s spent, skipping remaining variants"
+                )
+                break
+
             encoded_search_string = quote_plus(variant)
             year = None
             if imdb_id is not None and variant == search_string:
@@ -264,7 +272,7 @@ class Source(AbstractSearchSource):
                     shared_state,
                     method="GET",
                     target_url=url,
-                    timeout=SEARCH_REQUEST_TIMEOUT_SECONDS,
+                    timeout=remaining_timeout,
                     year=year,
                 )
                 r.raise_for_status()
@@ -350,6 +358,13 @@ class Source(AbstractSearchSource):
                 results.append({"url": url, "title": name})
 
         for result in results:
+            remaining_timeout = _remaining_search_timeout(start_time)
+            if remaining_timeout is None:
+                trace(
+                    f"Search budget of {SEARCH_FANOUT_DEADLINE_SECONDS}s spent, skipping remaining results"
+                )
+                break
+
             try:
                 url = result["url"]
                 title = result.get("title") or ""
@@ -376,12 +391,11 @@ class Source(AbstractSearchSource):
                         shared_state,
                         method="GET",
                         target_url=url,
-                        timeout=SEARCH_REQUEST_TIMEOUT_SECONDS,
+                        timeout=remaining_timeout,
                     ).text
-
-                entry["html"] = data_html
-                recently_searched[url] = entry
-                shared_state.update(context, recently_searched)
+                    entry["html"] = data_html
+                    recently_searched[url] = entry
+                    shared_state.update(context, recently_searched)
 
                 content = BeautifulSoup(data_html, "html.parser")
 
@@ -612,6 +626,16 @@ def _extract_size(text):
         return {"size": size, "sizeunit": unit}
     else:
         raise ValueError(f"Invalid size format: {text}")
+
+
+def _remaining_search_timeout(start_time):
+    """Seconds left of the search fan-out budget, or None once it is spent."""
+    if not start_time:
+        return SEARCH_REQUEST_TIMEOUT_SECONDS
+    remaining = SEARCH_FANOUT_DEADLINE_SECONDS - (time.time() - start_time)
+    if remaining <= 0:
+        return None
+    return min(SEARCH_REQUEST_TIMEOUT_SECONDS, max(0.1, remaining))
 
 
 def _get_release_id(tag):

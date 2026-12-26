@@ -1676,6 +1676,8 @@ def get_recently_searched(shared_state, context, timeout_seconds):
             )
         )
         del recently_searched[key]
+    if keys_to_remove:
+        shared_state.update(context, recently_searched)
     return recently_searched
 
 
