@@ -8,6 +8,7 @@ from unittest.mock import patch
 from test_sites_i18n import catalogs
 
 from quasarr.web import help as help_page
+from quasarr.web.userscript import SCRIPTS
 
 # Elements whose text the browser never translates.
 SKIPPED = {"script", "style", "pre", "code"}
@@ -38,11 +39,11 @@ class _Texts(HTMLParser):
             self.texts.add(text)
 
 
-def help_html():
+def help_html(hostnames=None):
     with patch.object(
         help_page, "render_centered_html", side_effect=lambda html, *a, **k: html
     ):
-        return help_page.render_help()
+        return help_page.render_help(hostnames or {})
 
 
 def texts_of(html):
@@ -62,6 +63,20 @@ class HelpTranslationTests(unittest.TestCase):
         for language, catalog in catalogs().items():
             missing = sorted(text for text in texts if text not in catalog)
             self.assertEqual([], missing, f"missing in {language}.json")
+
+    def test_userscripts_that_need_a_site_are_listed_once_it_is_set_up(self):
+        always = {"filecrypt", "hide", "keeplinks", "tolink"}
+        for sites, extra in (
+            ((), set()),
+            (("al",), {"al"}),
+            (("dj",), {"junkies"}),
+            (("al", "he", "sj", "dj"), {"al", "he", "junkies"}),
+        ):
+            with self.subTest(sites=sites):
+                html = help_html({site: f"{site}.invalid" for site in sites})
+                links = re.findall(r'href="/captcha/(\w+)\.user\.js"', html)
+                self.assertCountEqual(always | extra, links)
+        self.assertCountEqual(SCRIPTS, links)
 
     def test_the_pyload_script_is_visible_and_can_be_copied(self):
         html = help_html()
