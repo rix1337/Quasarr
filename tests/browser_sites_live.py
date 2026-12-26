@@ -11,13 +11,13 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-import requests
 from playwright.sync_api import expect, sync_playwright
 from test_custom_source import make_definition
 
@@ -111,10 +111,8 @@ class SitesLiveTests(unittest.TestCase):
         self.enterContext(
             patch.object(
                 hostnames_setup,
-                "requests",
-                SimpleNamespace(
-                    get=self.download, RequestException=requests.RequestException
-                ),
+                "public_http_session",
+                lambda: nullcontext(SimpleNamespace(get=self.download)),
             )
         )
         self.enterContext(
@@ -145,16 +143,24 @@ class SitesLiveTests(unittest.TestCase):
         self.addCleanup(self.assert_clean)
 
     # --- the outside world, replaced -------------------------------------------------
-    def fetch(self, _state, url, _timeout, _browser_solver, data=None):
+    def fetch(
+        self, _state, url, _timeout, _browser_solver, data=None, *, allow_browser=True
+    ):
         self.fetched.append(url)
         return PAGE
 
     def detect(self, _state, _markup, _url, hostname, fetch=None):
         return [m for host, m in self.detected if host == hostname]
 
-    def download(self, url, timeout=None):
+    def download(self, url, **_options):
         self.fed.append(url)
-        return SimpleNamespace(text=self.list_text, raise_for_status=lambda: None)
+        return nullcontext(
+            SimpleNamespace(
+                encoding="utf-8",
+                iter_content=lambda _size: [self.list_text.encode()],
+                raise_for_status=lambda: None,
+            )
+        )
 
     def failed(self, request):
         # the navigation bar's own pollers are cut off when a click leaves the page
