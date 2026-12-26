@@ -7,7 +7,6 @@ touches:
   - quasarr/downloads/backends/pyload_http.py
   - quasarr/downloads/backends/haul.py
   - quasarr/web/help.py
-  - DOWNLOADER-SPEC.md
 ---
 
 ## Decided
