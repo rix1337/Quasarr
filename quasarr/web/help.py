@@ -93,7 +93,7 @@ def render_help(hostnames):
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: your downloader, then at least one site.</li>
-    <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr, Sonarr and Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
+    <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr / Sonarr / Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
   </ol>
 
   <blockquote>
