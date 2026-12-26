@@ -592,6 +592,66 @@ class CloudflareSessionCleanupTests(unittest.TestCase):
             calls,
         )
 
+    def test_failed_destroy_is_retried_until_the_session_is_gone(self):
+        for failure in (
+            TimeoutError(),
+            _Response(status_code=500),
+            _Response(status="error"),
+            cloudflare.requests.ConnectionError(),
+        ):
+            calls = []
+
+            def post(url, failure=failure, calls=calls, **kwargs):
+                calls.append(kwargs["json"]["cmd"])
+                if len(calls) == 1:
+                    if isinstance(failure, Exception):
+                        raise failure
+                    return failure
+                return _Response(sessions=["open-id"])
+
+            with (
+                patch.object(cloudflare.threading.Thread, "start"),
+                patch.object(cloudflare, "solver_request", side_effect=post),
+                patch.object(
+                    cloudflare, "is_browser_solver_available", return_value=True
+                ),
+                patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
+            ):
+                cloudflare.browser_solver_destroy_session(self._state(), "open-id")
+                cloudflare._session_cleanup_worker()
+
+            self.assertEqual(
+                ["sessions.destroy", "sessions.list", "sessions.destroy"], calls
+            )
+
+    def test_destroy_that_already_worked_is_not_repeated(self):
+        # only the answer was lost, so the first listing settles it
+        with (
+            patch.object(cloudflare.threading.Thread, "start"),
+            patch.object(
+                cloudflare,
+                "solver_request",
+                side_effect=[TimeoutError(), _Response(sessions=[])],
+            ) as post,
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
+            patch.object(cloudflare, "_SESSION_CLEANUP_INITIAL_DELAY_SECONDS", 0),
+        ):
+            cloudflare.browser_solver_destroy_session(self._state(), "gone-id")
+            cloudflare._session_cleanup_worker()
+        self.assertEqual(2, post.call_count)
+
+    def test_confirmed_destroy_queues_nothing(self):
+        with (
+            patch.object(cloudflare, "is_browser_solver_available", return_value=True),
+            patch.object(
+                cloudflare, "solver_request", return_value=_Response()
+            ) as post,
+            patch.object(cloudflare, "_schedule_session_cleanup") as schedule,
+        ):
+            cloudflare.browser_solver_destroy_session(self._state(), "closed-id")
+        post.assert_called_once()
+        schedule.assert_not_called()
+
     def test_cleanup_worker_is_shared_by_multiple_ids(self):
         list_entered = threading.Event()
         release_list = threading.Event()

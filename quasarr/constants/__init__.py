@@ -143,6 +143,11 @@ BROWSER_SOLVER_QUEUE_SECONDS = 30
 # of slow mode: the *arr timeout does not grow with it.
 SEARCH_FANOUT_DEADLINE_SECONDS = 60
 
+# How long a search may keep using the browser once its response was sent. Its late
+# result still fills the cache for the next search, but with many results it would
+# otherwise hold a browser for minutes, and frequent searches would pile them up.
+SEARCH_BROWSER_GRACE_SECONDS = 60
+
 # Notification providers exposed in config/UI.
 NOTIFICATION_PROVIDERS = ("discord", "telegram", "pushover")
 

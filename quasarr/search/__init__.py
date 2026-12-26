@@ -10,6 +10,7 @@ from email.utils import parsedate_to_datetime
 from threading import Lock
 
 from quasarr.constants import (
+    SEARCH_BROWSER_GRACE_SECONDS,
     SEARCH_CAT_BOOKS,
     SEARCH_CAT_MOVIES,
     SEARCH_CAT_MUSIC,
@@ -35,11 +36,11 @@ from quasarr.storage.categories import get_search_category_sources
 _search_pool = ThreadPoolExecutor(max_workers=64)
 
 
-def _run_source_search(func, future, cache_meta):
+def _run_source_search(func, future, cache_meta, deadline):
     if not future.set_running_or_notify_cancel():
         return
     try:
-        with track_browser_busy():
+        with track_browser_busy(until=deadline + SEARCH_BROWSER_GRACE_SECONDS):
             result = func()
             complete = browser_was_busy() is None
         # what a busy browser left out must be found by the next search
@@ -515,7 +516,9 @@ class SearchExecutor:
                 future = Future()
                 cache_meta = (key, ttl) if use_cache else None
                 try:
-                    _search_pool.submit(_run_source_search, func, future, cache_meta)
+                    _search_pool.submit(
+                        _run_source_search, func, future, cache_meta, deadline
+                    )
                 except RuntimeError as error:
                     # submit can enqueue the callable before starting a worker.
                     if future.cancel():
