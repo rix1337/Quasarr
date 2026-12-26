@@ -2,6 +2,7 @@
 
 import os
 import threading
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from urllib.parse import quote, urlsplit
@@ -9,7 +10,7 @@ from urllib.parse import quote, urlsplit
 from quasarr.constants import BROWSER_SOLVER_QUEUE_SECONDS
 from quasarr.i18n import translate
 from quasarr.providers.hostname_issues import BrowserBusyError
-from quasarr.providers.log import warn
+from quasarr.providers.log import debug, warn
 
 # Commands that launch or drive a browser and so wait for one of its slots.
 _QUEUED_COMMANDS = frozenset({"request.get", "request.post", "sessions.create"})
@@ -20,21 +21,34 @@ _browser_hostnames_pushed = None
 # Sources answer a failed request with an empty result. This keeps what they
 # leave out: that a release or search was not tried rather than not found.
 _busy_errors = ContextVar("browser_busy_errors", default=None)
+_browser_until = ContextVar("browser_until", default=None)
 
 
 @contextmanager
-def track_browser_busy():
-    """Remember for one operation whether the browser turned a request away."""
-    token = _busy_errors.set([])
+def track_browser_busy(until=None):
+    """Remember for one operation whether the browser turned a request away.
+
+    After the time `until` the operation starts no further browser commands.
+    """
+    errors_token = _busy_errors.set([])
+    until_token = _browser_until.set(until)
     try:
         yield
     finally:
-        _busy_errors.reset(token)
+        _browser_until.reset(until_token)
+        _busy_errors.reset(errors_token)
 
 
 def browser_was_busy():
     """The tracked operation's BrowserBusyError, or None."""
     return next(iter(_busy_errors.get() or ()), None)
+
+
+def _refuse():
+    error = BrowserBusyError()
+    if (errors := _busy_errors.get()) is not None:
+        errors.append(error)
+    raise error
 
 
 def _raise_browser_busy(payload):
@@ -58,10 +72,7 @@ def _raise_browser_busy(payload):
         warn(
             translate("The browser is busy with other requests. Try again in a moment.")
         )
-    error = BrowserBusyError()
-    if (errors := _busy_errors.get()) is not None:
-        errors.append(error)
-    raise error
+    _refuse()
 
 
 def embedded_solver_url():
@@ -116,9 +127,15 @@ def solver_request(url, *, method="post", **kwargs):
 
     from quasarr_local_ipc import request
 
-    _push_hostname_shorthands()
     payload = kwargs.get("json") or {}
-    if payload.get("cmd") in _QUEUED_COMMANDS:
+    queued = payload.get("cmd") in _QUEUED_COMMANDS
+    until = _browser_until.get()
+    if queued and until is not None and time.time() >= until:
+        debug(translate("Browser request skipped: nobody waits for it anymore"))
+        _refuse()
+
+    _push_hostname_shorthands()
+    if queued:
         # The browser starts the command's own timeout once a slot is free, and
         # drops it unsolved when none was free by the time we stop waiting.
         kwargs["json"] = {

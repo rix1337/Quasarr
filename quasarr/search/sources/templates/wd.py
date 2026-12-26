@@ -149,7 +149,7 @@ def download(site, shared_state, url, mirrors, title, password):
                     return {"links": [], "imdb_id": None}
                 text = r.text
                 status_code = r.status_code
-            except RuntimeError as fs_err:
+            except Exception as fs_err:
                 info(
                     translate("Access failed via the browser: {fs_err}", fs_err=fs_err)
                 )

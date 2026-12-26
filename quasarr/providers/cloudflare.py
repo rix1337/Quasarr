@@ -48,8 +48,8 @@ class BrowserSolverError(SiteUnreachableError, requests.RequestException, Runtim
     """
 
 
-def _schedule_session_cleanup(browser_solver_url, session_id):
-    """Queue an uncertain session create for bounded asynchronous cleanup."""
+def _schedule_session_cleanup(browser_solver_url, session_id, *, observed=False):
+    """Queue a session for bounded asynchronous cleanup."""
     if not browser_solver_url or not session_id:
         return
 
@@ -63,7 +63,7 @@ def _schedule_session_cleanup(browser_solver_url, session_id):
                 "next_attempt": now + _SESSION_CLEANUP_INITIAL_DELAY_SECONDS,
                 "deadline": now + _SESSION_CLEANUP_MAX_SECONDS,
                 "delay": _SESSION_CLEANUP_INITIAL_DELAY_SECONDS,
-                "observed": False,
+                "observed": observed,
                 "needs_list": True,
             },
         )
@@ -776,11 +776,16 @@ def browser_solver_destroy_session(shared_state, session_id):
     payload = {"cmd": "sessions.destroy", "session": session_id}
 
     try:
-        solver_request(
+        response = solver_request(
             browser_solver_url,
             json=payload,
             headers=_browser_solver_headers(),
             timeout=SESSION_REQUEST_TIMEOUT_SECONDS,
         )
+        response.raise_for_status()
+        if response.json().get("status") == "ok":
+            return
     except Exception:
+        # callers close their session on the way out, often while handling an error
         pass
+    _schedule_session_cleanup(browser_solver_url, session_id, observed=True)

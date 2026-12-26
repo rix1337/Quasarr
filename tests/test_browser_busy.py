@@ -1,6 +1,7 @@
 """A busy browser means "not now": nothing failed and no site is at fault."""
 
 import sys
+import time
 import types
 import unittest
 from concurrent.futures import Future
@@ -144,9 +145,43 @@ class BrowserBusyTests(unittest.TestCase):
         for run, cached in ((busy, False), (list, True)):
             with patch.object(search.search_cache, "set") as cache:
                 future = Future()
-                search._run_source_search(run, future, ("key", 300))
+                search._run_source_search(run, future, ("key", 300), time.time())
             self.assertEqual([], future.result())
             self.assertEqual(cached, cache.called)
+
+    def test_a_search_nobody_waits_for_stops_using_the_browser(self):
+        def run():
+            session = cloudflare.LazyBrowserSolverSession(self.state)
+            session.session_id = "open"
+            try:
+                cloudflare.browser_solver_get(self.state, PAGE)
+            except RuntimeError:
+                return []
+            finally:
+                session.close()
+
+        grace = search.SEARCH_BROWSER_GRACE_SECONDS
+        for deadline, commands in (
+            # a late result still fills the cache for the next search
+            (time.time() - grace / 2, ["request.get", "sessions.destroy"]),
+            (time.time() - grace - 1, ["sessions.destroy"]),
+        ):
+            self.commands.clear()
+            future = Future()
+            with (
+                patch.object(search.search_cache, "set") as cache,
+                patch.object(cloudflare, "_schedule_session_cleanup"),
+            ):
+                search._run_source_search(run, future, ("key", 300), deadline)
+            self.assertEqual([], future.result())
+            self.assertEqual(commands, self.commands)
+            cache.assert_not_called()
+
+        # the limit ends with the search
+        self.commands.clear()
+        with self.assertRaises(BrowserBusyError):
+            cloudflare.browser_solver_get(self.state, PAGE)
+        self.assertEqual(["request.get"], self.commands)
 
 
 if __name__ == "__main__":

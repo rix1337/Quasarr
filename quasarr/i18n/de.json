@@ -1020,6 +1020,7 @@
   "pyLoad paused <y>{title}</y>": "pyLoad hat <y>{title}</y> pausiert",
   "pyLoad could not enable archive cleanup. Check the API key’s Settings permission.": "pyLoad konnte die Archivbereinigung nicht aktivieren. Prüfe, ob der API-Schlüssel die Berechtigung „Settings“ hat.",
   "Haul did not extract the archive.": "Haul hat das Archiv nicht entpackt.",
+  "Browser request skipped: nobody waits for it anymore": "Browser-Anfrage übersprungen: Niemand wartet mehr darauf",
   "The browser is busy with other requests. Try again in a moment.": "Der Browser ist mit anderen Anfragen ausgelastet. Versuche es gleich noch einmal.",
   "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "Der Browser ist ausgelastet, daher wurde eine Anfrage an {site} übersprungen. Versuche es gleich noch einmal."
 }
