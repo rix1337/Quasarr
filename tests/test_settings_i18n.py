@@ -1,5 +1,6 @@
 """Every text of the overview and the settings pages has a catalog entry in each language."""
 
+import json
 import re
 import unittest
 
@@ -154,6 +155,29 @@ class SettingsCatalogTests(unittest.TestCase):
                     sorted(re.findall(r"\{\w+\}", catalog[key])),
                     (language, key),
                 )
+
+    def test_translations_keep_placeholders_and_names(self):
+        """Machine translation used to drop fields and misspell names such as CAPTCHA."""
+        folders = (ROOT / "i18n", ROOT / "web" / "static" / "i18n")
+        for folder in folders:
+            for path in sorted(folder.glob("*.json")):
+                catalog = json.loads(path.read_text(encoding="utf-8"))
+                for key, text in catalog.items():
+                    with self.subTest(file=str(path.relative_to(ROOT)), key=key):
+                        self.assertEqual(
+                            sorted(re.findall(r"\{\w+\}", key)),
+                            sorted(re.findall(r"\{\w+\}", text)),
+                        )
+                        if path.stem not in ("ru", "uk", "zh"):
+                            continue
+                        # Latin words in these languages are names from the source text.
+                        words = re.findall(
+                            r"[A-Za-z]{3,}", re.sub(r"\{\w+\}", "", text)
+                        )
+                        source = f"{key} captcha".lower()
+                        self.assertEqual(
+                            [], [word for word in words if word.lower() not in source]
+                        )
 
     def test_the_page_offers_every_shipped_language(self):
         from quasarr.web import header

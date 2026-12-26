@@ -68,7 +68,10 @@ def setup_config(app, shared_state):
     def sites_ui():
         return sites_page(shared_state)
 
-    app.get("/help", callback=lambda: render_help())
+    app.get(
+        "/help",
+        callback=lambda: render_help(shared_state.values["config"]("Hostnames")),
+    )
     app.get("/settings", callback=settings_ui)
     setup_sponsors_settings(app)
     app.get("/settings/<slug>", callback=settings_section)

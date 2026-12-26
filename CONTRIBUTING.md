@@ -1,5 +1,17 @@
 # Contributing to Quasarr
 
+> [!IMPORTANT]
+> **Ask before you write code.** Quasarr's feature set is deliberately limited, and we don't merge small or low-effort PRs.
+>
+> Before you start, you must ask in the [SimpleX group](https://smp14.simplex.im/c#huQ65mF5BdP6HJ7wCfByVkwy6w2zghW3WF-YLK8O5wc) whether your PR is wanted, so you don't waste your time on something we won't merge.
+>
+> You can skip this step only for:
+>
+> - support for a new site
+> - a fix for an important bug
+>
+> PRs with minor fixes will probably be declined.
+
 Run these commands from the repository root. For a searchable code map, install Trail with `npm install -g @trailhq/trail-code`, then run `trail build` and `trail map`.
 
 ## Quick development without Docker

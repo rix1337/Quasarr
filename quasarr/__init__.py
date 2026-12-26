@@ -158,7 +158,7 @@ def run():
         except Exception as e:
             error(
                 translate(
-                    'Could not access "{config_path}": {e}"Stopping Quasarr...',
+                    'Could not access "{config_path}": {e}. Stopping Quasarr...',
                     config_path=config_path,
                     e=e,
                 )

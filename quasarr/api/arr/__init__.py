@@ -269,11 +269,13 @@ def setup_arr_routes(app):
                         failed = downloaded.get("failed", False)
 
                         if success and not failed:
-                            info(translate('"{title} added successfully!', title=title))
+                            info(
+                                translate('"{title}" added successfully!', title=title)
+                            )
                         else:
                             warn(
                                 translate(
-                                    '"{title} added as failed package! See log for details.',
+                                    '"{title}" added as failed package! See log for details.',
                                     title=title,
                                 )
                             )
