@@ -457,6 +457,7 @@ class NativeHaulTests(unittest.TestCase):
             [row["nzo_id"] for row in get_packages(shared_state)["queue"]],
         )
 
+    @patch("quasarr.i18n._catalog", lambda: {})
     def test_console_reports_each_haul_step_once(self):
         with (
             patch("quasarr.downloads.backends.haul.info") as info,
