@@ -5,7 +5,7 @@
 import re
 import sys
 
-__version__ = "9.1.13"
+__version__ = "9.1.14"
 
 
 def get_version():

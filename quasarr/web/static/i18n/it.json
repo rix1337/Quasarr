@@ -1328,6 +1328,7 @@
   "Queued": "In coda",
   "Linkgrabber": "Cattura link",
   "File error in package": "Errore del file nel pacchetto",
+  "Archive downloaded but not extracted for 30 minutes": "Archivio scaricato, ma non estratto da 30 minuti",
   "Links offline for all mirrors": "Link offline per tutti i mirror",
   "Links not downloadable for all mirrors": "Link non scaricabili per tutti i mirror",
   "Extracted": "Estratto",

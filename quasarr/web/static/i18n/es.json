@@ -1328,6 +1328,7 @@
   "Queued": "En cola",
   "Linkgrabber": "Capturador de enlaces",
   "File error in package": "Error de archivo en el paquete",
+  "Archive downloaded but not extracted for 30 minutes": "Archivo descargado, pero sin extraer desde hace 30 minutos",
   "Links offline for all mirrors": "Los enlaces de todos los servidores alternativos están caídos",
   "Links not downloadable for all mirrors": "No se pueden descargar los enlaces de ningún servidor alternativo",
   "Extracted": "Extraído",

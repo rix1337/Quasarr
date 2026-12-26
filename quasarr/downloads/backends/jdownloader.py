@@ -20,12 +20,16 @@ from quasarr.downloads.packages.jd_status import (
     get_links_status,
     is_quasarr_package,
 )
+from quasarr.downloads.packages.unextracted import (
+    UNEXTRACTED_ERROR,
+    find_unextracted_archives,
+)
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.jd_cache import JDPackageCache
 from quasarr.providers.log import debug, info, trace, trace_enabled
 
 
-def _snapshot(device, cache, advance):
+def _snapshot(shared_state, device, cache, advance):
     packages = []
 
     # === LINKGRABBER PACKAGES ===
@@ -146,6 +150,17 @@ def _snapshot(device, cache, advance):
                 count=len(archive_package_uuids),
             )
         )
+        unextracted = set()
+        if advance and not cache.stale:
+            unextracted = find_unextracted_archives(
+                shared_state,
+                [
+                    (package, download_groups.get(package.get("uuid"), ()))
+                    for package in downloader_packages
+                    if package.get("uuid") in archive_package_uuids
+                ],
+                downloader_links,
+            )
 
         for package in downloader_packages:
             package_name = package.get("name", "unknown")
@@ -229,6 +244,9 @@ def _snapshot(device, cache, advance):
                                 package_name=package_name,
                             )
                         )
+
+            if package_uuid in unextracted and not finished and not error:
+                error = UNEXTRACTED_ERROR
 
             if not finished and link_details["eta"]:
                 package["eta"] = link_details["eta"]
@@ -525,10 +543,15 @@ class JDownloaderBackend:
         if last_known:
             device = self.shared_state.values.get("device") or None
             cache = JDPackageCache(device, last_known=True)
-            snapshot = _snapshot(device, cache, advance)
+            snapshot = _snapshot(self.shared_state, device, cache, advance)
             if cache.stale:
                 # Never mix a partial read with the last complete one.
-                return _snapshot(None, JDPackageCache(None, last_known=True), False)
+                return _snapshot(
+                    self.shared_state,
+                    None,
+                    JDPackageCache(None, last_known=True),
+                    False,
+                )
             cache.remember()
             return snapshot
         if cache is None:
@@ -536,7 +559,7 @@ class JDownloaderBackend:
             if not device:
                 return Snapshot([], [], available=False)
             cache = JDPackageCache(device)
-        return _snapshot(cache.device, cache, advance)
+        return _snapshot(self.shared_state, cache.device, cache, advance)
 
     def contains(self, package_id):
         from quasarr.downloads.backends import mixed_mode

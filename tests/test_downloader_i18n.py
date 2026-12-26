@@ -14,6 +14,7 @@ from quasarr.downloads.packages.presentation import (
     queue_slot,
     source_emoji,
 )
+from quasarr.downloads.packages.unextracted import UNEXTRACTED_ERROR
 from quasarr.i18n import LANGUAGES, LogMessage
 from quasarr.web.packages import render_packages
 
@@ -26,6 +27,7 @@ JD_TEXTS = {
     "Linkgrabber",
     "Paused",
     "File error in package",
+    UNEXTRACTED_ERROR,
     "Links offline for all mirrors",
     "Links not downloadable for all mirrors",
 }
