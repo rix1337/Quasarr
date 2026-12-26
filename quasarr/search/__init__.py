@@ -578,6 +578,9 @@ class SearchExecutor:
                         collect(future)
                         continue
 
+                    # Only stops work still queued. Left in the pool, it would
+                    # run for nobody and hold up the searches behind it.
+                    future.cancel()
                     index, source_name = future_to_meta[future]
                     results_badges[index] = (
                         f"<bg yellow><black>{source_name.upper()}</black></bg yellow>"
