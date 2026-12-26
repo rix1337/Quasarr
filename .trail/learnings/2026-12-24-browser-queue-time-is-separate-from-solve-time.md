@@ -18,9 +18,11 @@ The browser runs two commands at once and queues the rest. Every command that la
 
 Why: overlapping searches used to spend their timeout in the queue. The caller gave up, the browser still solved the page for nobody, and that kept the queue full for the next request.
 
-A solve gets at least the session timeout even when the search budget is shorter. A search that outlives the response deadline still fills the cache for the next one.
+A solve gets at least the session timeout even when the search budget is shorter. A search that outlives the response deadline still fills the cache for the next one. It may start browser commands for one more minute after the deadline and none after that.
 
-At most 15 commands wait. The browser answers any more, and those that waited too long, with status 429. Quasarr keeps that status to itself: a grab is reported as not submitted and nothing is stored, the site gets no issue, and the incomplete search result is not cached.
+Why: a search with many results kept its browser session open for minutes after its response was sent. The limit of two commands does not cover open sessions, so frequent searches piled up browsers.
+
+At most five commands wait. The browser answers any more, and those that waited too long, with status 429. Quasarr keeps that status to itself: a grab is reported as not submitted and nothing is stored, the site gets no issue, and the incomplete search result is not cached.
 
 Why: sources answer a failed request with an empty result, so a busy browser looked like a release without links. It was stored as failed, and Radarr or Sonarr could blocklist a working release.
 
