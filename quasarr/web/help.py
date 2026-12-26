@@ -5,6 +5,8 @@
 
 from quasarr.downloads.packages.presentation import source_emoji, status_legend
 from quasarr.providers.html_templates import render_centered_html
+from quasarr.web.captcha import PROVIDERS
+from quasarr.web.userscript import SCRIPTS
 
 _PYLOAD_SCRIPT = """  <h4 id="pyload-delete-script" data-ui>Delete files with pyLoad</h4>
   <p data-ui><span data-ui>Save this script in pyLoad's settings folder as</span> <code translate="no">scripts/package_deleted/quasarr.sh</code> <span data-ui>and make it executable. pyLoad then deletes the files of a download when you or your apps delete it with its files, as JDownloader and Haul do.</span></p>
@@ -53,7 +55,21 @@ def _status_symbols():
     )
 
 
-def render_help():
+def _userscript_links(hostnames):
+    """Link the userscripts that work now: some contain the address of a site."""
+    names = [
+        name
+        for name, sites in SCRIPTS.items()
+        if not sites or any(hostnames.get(site) for site in sites)
+    ]
+    return "".join(
+        f'    <li><a href="/captcha/{name}.user.js" target="_blank" '
+        f'rel="noopener noreferrer" translate="no">{PROVIDERS[name]}</a></li>\n'
+        for name in names
+    )
+
+
+def render_help(hostnames):
     return render_centered_html(
         """
 <link rel="stylesheet" href="/static/dashboard.css">
@@ -149,6 +165,11 @@ def render_help():
   <h4 data-ui>Manual CAPTCHA solving with Tampermonkey</h4>
   <p data-ui><span data-ui>Solve waiting CAPTCHAs in your browser from</span> <a href="/captcha"><strong data-ui>CAPTCHAs</strong></a><span data-ui>, or from the CAPTCHA link in the console or a notification.</span></p>
   <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>and the matching Quasarr userscript. The CAPTCHA page guides you through installing both once. You solve the CAPTCHA on the crypter's own page, and the userscript sends the links back to Quasarr. The shipped userscripts are obfuscated, which makes it harder for crypters to detect and block them.</span></p>
+  <p id="userscripts" data-ui>You can also install the userscripts here, for example in a new browser:</p>
+  <ul>
+"""
+        + _userscript_links(hostnames)
+        + """  </ul>
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <a href="/settings/crypters"><strong data-ui>Settings → Link protection services</strong></a>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
   <h3 id="downloader" data-ui>Downloader</h3>
