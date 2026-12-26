@@ -1020,6 +1020,7 @@
   "pyLoad paused <y>{title}</y>": "pyLoad 暂停 <y>{title}</y>",
   "pyLoad could not enable archive cleanup. Check the API key’s Settings permission.": "pyLoad 无法启用归档清理。请检查 API 密钥设置权限。",
   "Haul did not extract the archive.": "Haul没有提取档案。",
+  "Browser request skipped: nobody waits for it anymore": "已跳过浏览器请求：不再有人等待其结果",
   "The browser is busy with other requests. Try again in a moment.": "浏览器正忙于处理其他请求。请稍后重试。",
   "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "浏览器正忙，已跳过对 {site} 的请求。请稍后重试。"
 }

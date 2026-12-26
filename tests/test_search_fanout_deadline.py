@@ -90,6 +90,28 @@ class SearchFanoutDeadlineTests(unittest.TestCase):
 
         self.assertEqual([{"details": {"title": "Queued.Release"}}], results)
 
+    def test_search_still_queued_at_the_deadline_never_runs(self):
+        release_worker = Event()
+        self.addCleanup(release_worker.set)
+        started = []
+
+        def search():
+            started.append(True)
+            return [{"details": {"title": "Too.Late"}}]
+
+        executor = SearchExecutor(deadline=time.time() + 0.2)
+        executor.add(FakeSource("qu", search), (None, 0.0, 2000), {})
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(release_worker.wait, 10)
+            with patch("quasarr.search._search_pool", pool):
+                results, bar, _, _ = executor.run_all()
+            release_worker.set()
+
+        self.assertEqual([], results)
+        self.assertIn("<bg yellow><black>QU", bar)
+        self.assertEqual([], started)
+
     def test_thread_start_failure_preserves_other_sources(self):
         def release():
             return [{"details": {"title": "Fast.Release"}}]
