@@ -4,6 +4,7 @@
 
 import json
 import time
+from collections import defaultdict
 
 from quasarr.downloads.backends import jd_submissions
 from quasarr.downloads.backends.contract import Snapshot, Submission
@@ -25,7 +26,62 @@ from quasarr.providers.jd_cache import JDPackageCache
 from quasarr.providers.log import debug, info, trace, trace_enabled
 
 
-def _snapshot(device, cache, advance):
+def _package_id(package, package_links):
+    """The Quasarr ID in the comment of a package or its links, if any."""
+    comment = package.get("comment")
+    if not is_quasarr_package(comment):
+        comment = get_links_comment(package, package_links)
+    return comment if is_quasarr_package(comment) else None
+
+
+def _join_split_packages(records):
+    """One record per Quasarr ID.
+
+    JDownloader puts a link it recognizes late into a package of its own. The
+    download is only complete once all of its packages are.
+    """
+    jobs = defaultdict(dict)
+    for index, record in enumerate(records):
+        # A package can be in both lists while it moves to the downloads. The
+        # download list comes last and knows more.
+        native_id = record["uuid"] or f"unknown-{index}"
+        jobs[record["comment"] or f"unowned-{index}"][native_id] = record
+    return [_join_records(list(parts.values())) for parts in jobs.values()]
+
+
+def _join_records(parts):
+    if len(parts) == 1:
+        return parts[0]
+
+    def size(record, key="bytesTotal"):
+        return int(record["details"].get(key) or 0)
+
+    failed = [record for record in parts if record["error"]]
+    active = [record for record in parts if record["location"] == "queue"]
+    main = max(
+        failed or active or parts,
+        key=lambda record: (record["type"] == "downloader", size(record)),
+    )
+    etas = [
+        record["details"]["eta"]
+        for record in active
+        if record["details"].get("eta") is not None
+    ]
+    is_archive = any(record.get("is_archive") for record in parts)
+    return {
+        **main,
+        "details": {
+            **main["details"],
+            "bytesTotal": sum(size(record) for record in parts),
+            "bytesLoaded": sum(size(record, "bytesLoaded") for record in parts),
+            "eta": max(etas, default=None),
+        },
+        "is_archive": is_archive,
+        "extraction_ok": is_archive and not failed and not active,
+    }
+
+
+def _snapshot(device, cache, advance, join=True):
     packages = []
 
     # === LINKGRABBER PACKAGES ===
@@ -40,20 +96,36 @@ def _snapshot(device, cache, advance):
     )
 
     grabber_groups = _group_links(linkgrabber_links) if linkgrabber_packages else {}
+
+    downloader_packages = cache.downloader_packages
+    downloader_links = cache.downloader_links
+    download_groups = _group_links(downloader_links) if downloader_packages else {}
+
+    # Mirrors are judged for the whole download, also when it is split
+    job_links = defaultdict(list)
+    for native_packages, groups in (
+        (linkgrabber_packages, grabber_groups),
+        (downloader_packages, download_groups),
+    ):
+        for package in native_packages:
+            package_links = groups.get(package.get("uuid"), ())
+            job_links[_package_id(package, package_links)].extend(package_links)
+    job_links.pop(None, None)
+
     if linkgrabber_packages:
         for package in linkgrabber_packages:
             package_name = package.get("name", "unknown")
             package_uuid = package.get("uuid")
 
             package_links = grabber_groups.get(package_uuid, ())
-            comment = package.get("comment")
-            if not is_quasarr_package(comment):
-                comment = get_links_comment(package, package_links)
-            # Validate comment is a real ID - if not, ignore it
-            if not is_quasarr_package(comment):
-                comment = None
+            comment = _package_id(package, package_links)
 
-            link_details = get_links_status(package, package_links, is_archive=False)
+            link_details = get_links_status(
+                package,
+                package_links,
+                is_archive=False,
+                job_links=job_links.get(comment),
+            )
 
             error = link_details["error"]
             offline_mirror_linkids = link_details["offline_mirror_linkids"]
@@ -123,9 +195,6 @@ def _snapshot(device, cache, advance):
             )
 
     # === DOWNLOADER PACKAGES ===
-    downloader_packages = cache.downloader_packages
-    downloader_links = cache.downloader_links
-
     debug(
         translate(
             "Processing <g>{count}</g> downloader packages with <g>{count_2}</g> links",
@@ -135,7 +204,6 @@ def _snapshot(device, cache, advance):
     )
 
     if downloader_packages and (downloader_links or not advance):
-        download_groups = _group_links(downloader_links)
         # ONE bulk API call for all archive detection, with safety fallbacks
         archive_package_uuids = cache.detect_all_archives(
             downloader_packages, downloader_links, grouped_links=download_groups
@@ -152,12 +220,7 @@ def _snapshot(device, cache, advance):
             package_uuid = package.get("uuid")
 
             package_links = download_groups.get(package_uuid, ())
-            comment = package.get("comment")
-            if not is_quasarr_package(comment):
-                comment = get_links_comment(package, package_links)
-            # Validate comment is a real ID - if not, ignore it
-            if not is_quasarr_package(comment):
-                comment = None
+            comment = _package_id(package, package_links)
 
             # Lookup from cache (populated by detect_all_archives above)
             is_archive = (
@@ -171,7 +234,9 @@ def _snapshot(device, cache, advance):
                 )
             )
 
-            link_details = get_links_status(package, package_links, is_archive)
+            link_details = get_links_status(
+                package, package_links, is_archive, job_links=job_links.get(comment)
+            )
 
             error = link_details["error"]
             finished = bool(downloader_links) and link_details["all_finished"]
@@ -259,6 +324,8 @@ def _snapshot(device, cache, advance):
                 }
             )
 
+    if join:
+        packages = _join_split_packages(packages)
     downloads = _format_rows(packages)
     linkgrabber = None
     linkgrabber_collecting = False
@@ -568,7 +635,8 @@ class JDownloaderBackend:
             return False
         # A failed read must not look like an empty queue.
         cache = JDPackageCache(device, last_known=True)
-        snapshot = self.snapshot(advance=False, cache=cache)
+        # A split download is only gone once each of its packages is.
+        snapshot = _snapshot(device, cache, advance=False, join=False)
         if not snapshot.available:
             info(
                 translate(

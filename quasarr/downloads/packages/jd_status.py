@@ -90,9 +90,12 @@ def get_links_comment(package, package_links):
     return None
 
 
-def get_links_status(package, all_links, is_archive=False):
+def get_links_status(package, all_links, is_archive=False, job_links=None):
     """
     Determine the status of links in a package.
+
+    job_links are the links of all packages of the same download, for the
+    decision whether a mirror can still finish it.
 
     Returns dict with:
         - all_finished: bool - True if all links are done (download + extraction if applicable)
@@ -131,7 +134,7 @@ def get_links_status(package, all_links, is_archive=False):
 
     # Group links by mirror domain
     mirrors = defaultdict(list)
-    for link in links_in_package:
+    for link in job_links or links_in_package:
         url = link.get("url", "")
         base_domain = urlparse(url).netloc
         mirrors[base_domain].append(link)
