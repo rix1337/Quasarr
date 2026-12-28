@@ -3,7 +3,7 @@
 import unittest
 from datetime import date
 
-from quasarr.constants import SEARCH_CAT_SHOWS
+from quasarr.constants import SEARCH_CAT_MOVIES, SEARCH_CAT_SHOWS
 from quasarr.providers.utils import (
     canonicalize_date_numbered_title,
     date_numbering_search_strings,
@@ -15,6 +15,38 @@ from quasarr.providers.utils import (
 
 
 class ReleaseMatchingUtilsTests(unittest.TestCase):
+    def test_codec_and_resolution_tags_do_not_count_as_seasons(self):
+        for tag in ("DTS5.1", "DS4K", "S4K"):
+            with self.subTest(tag=tag):
+                title = f"Sample.Release.2031.{tag}.WEB-GRP"
+                self.assertTrue(
+                    is_valid_release(title, SEARCH_CAT_MOVIES, "Sample Release")
+                )
+                self.assertFalse(
+                    is_valid_release(title, SEARCH_CAT_SHOWS, "Sample Release")
+                )
+
+    def test_standalone_season_and_episode_tags_still_count(self):
+        for tag in (
+            "S01",
+            "S01-03",
+            "S01-S03",
+            "S01S02",
+            "S01E01S02E02",
+            "S01E02",
+            "S01E02-03",
+            "S01E02E03",
+            "S01E1085",
+            "S2026E05",
+            "S01E01v2",
+        ):
+            with self.subTest(tag=tag):
+                title = f"Sample.Release.1080p.WEB_{tag}-GRP"
+                self.assertFalse(
+                    is_valid_release(title, SEARCH_CAT_MOVIES, "tt1234567")
+                )
+                self.assertTrue(is_valid_release(title, SEARCH_CAT_SHOWS, "tt1234567"))
+
     def test_normalize_optional_int_returns_none_for_empty_string(self):
         self.assertIsNone(normalize_optional_int(""))
 
