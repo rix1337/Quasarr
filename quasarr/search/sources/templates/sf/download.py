@@ -48,29 +48,11 @@ class Source(AbstractDownloadSource):
             return {"links": [[resolved_url, "filecrypt"]], "imdb_id": None}
 
         # Handle series page URLs - need to find the right release
-        release_pattern = re.compile(
-            r"""
-              ^                                   
-              (?P<name>.+?)\.                     
-              S(?P<season>\d+)                    
-              (?:E\d+(?:-E\d+)?)?                 
-              \.                                  
-              .*?\.                               
-              (?P<resolution>\d+p)                
-              \..+?                               
-              -(?P<group>\w+)                     
-              $                                   
-            """,
-            re.IGNORECASE | re.VERBOSE,
-        )
-
-        release_match = release_pattern.match(title)
-        if not release_match:
+        season = _is_last_section_integer(url)
+        requested = _parse_release(title, season) or _parse_release(title)
+        if not requested:
             return {"links": [], "imdb_id": None}
 
-        release_parts = release_match.groupdict()
-
-        season = _is_last_section_integer(url)
         try:
             if not season:
                 season = "ALL"
@@ -135,46 +117,43 @@ class Source(AbstractDownloadSource):
                 data = r.json()["html"]
 
             content = BeautifulSoup(data, "html.parser")
-            # An episode grabbed from a season entry carries SxxEyy only in its title.
-            season_title = re.sub(
-                r"(S\d+)E\d+(?:-E\d+)?", r"\1", title, flags=re.IGNORECASE
-            ).lower()
-            episode_match = re.search(r"S\d+E(\d+)", title, re.IGNORECASE)
-
-            release = None
+            candidates = []
             for item in content.find_all("h3"):
                 try:
                     details = item.parent.parent.parent
                     name = details.find("small").text.strip()
-                    if not _release_matches(name, release_parts):
-                        continue
-                    if name.lower() == season_title:
-                        release = (name, details)
-                        break
-                    release = release or (name, details)
+                    entry = _parse_release(name, int(requested["season"]))
+                    rank = _entry_rank(entry, requested)
+                    if rank is not None:
+                        candidates.append((rank, entry, name, details))
                 except Exception:
                     continue
 
-            if not release:
+            if not candidates:
                 return {"links": [], "imdb_id": None}
 
-            name, details = release
-            info(translate('Release "{name}" found at: {url}', name=name, url=url))
-            mirrors_dict = _parse_mirrors(f"https://{sf}", details)
-            links = mirrors_dict.get("season", {})
-            if episode_match and not re.search(r"S\d+E\d+", name, re.IGNORECASE):
-                episode = next(
-                    (
-                        e
-                        for e in mirrors_dict.get("episodes", [])
-                        if e["number"] == int(episode_match.group(1))
-                    ),
-                    None,
-                )
-                if episode and episode["links"]:
-                    links = episode["links"]
+            # Another variant must not stand in for a release that is listed itself.
+            candidates = [c for c in candidates if not c[0][0]] or candidates
 
-            selected = _select_mirrors(links, mirrors)
+            selected = []
+            for _, entry, name, details in sorted(candidates, key=lambda c: c[0]):
+                info(translate('Release "{name}" found at: {url}', name=name, url=url))
+                mirrors_dict = _parse_mirrors(f"https://{sf}", details)
+                links = mirrors_dict.get("season", {})
+                if requested["episodes"] and not entry["episodes"]:
+                    # Never widen an episode request to the whole season pack.
+                    links = next(
+                        (
+                            e["links"]
+                            for e in mirrors_dict.get("episodes", [])
+                            if [e["number"]] == requested["episodes"]
+                        ),
+                        {},
+                    )
+                selected = _select_mirrors(links, mirrors)
+                if selected:
+                    break
+
             if not selected:
                 info(
                     translate(
@@ -197,23 +176,51 @@ class Source(AbstractDownloadSource):
         return {"links": [], "imdb_id": None}
 
 
-def _release_matches(name, release_parts):
+def _parse_release(title, season=None):
+    # The page's season and the greedy name keep markers in the show name or tags out.
+    number = r"\d+" if season is None else rf"0*{season}"
     match = re.match(
-        r"^(?P<name>.+?)\.S(?P<season>\d+)(?:E\d+)?\..*?(?P<resolution>\d+p)\..+?-(?P<group>[\w/-]+)$",
-        name,
+        rf"^(?P<name>.+)\.S(?P<season>{number})(?P<episodes>(?:-?E\d+)*)\."
+        r"(?P<tags>.+?)(?:-(?P<group>[\w/-]+))?$",
+        title,
         re.IGNORECASE,
     )
     if not match:
-        return False
-    parts = match.groupdict()
-    return (
-        release_parts["name"].lower() == parts["name"].lower()
-        and release_parts["season"] == parts["season"]
-        and release_parts["resolution"].lower() == parts["resolution"].lower()
-        and not {g.lower() for g in parts["group"].split("/")}.isdisjoint(
-            g.lower() for g in release_parts["group"].split("/")
-        )
-    )
+        return None
+    resolution = re.search(r"\d+[pi]\b", match["tags"], re.IGNORECASE)
+    return {
+        "title": title.lower(),
+        "name": match["name"].lower(),
+        "season": match["season"],
+        "episodes": [int(n) for n in re.findall(r"\d+", match["episodes"])],
+        "tags": match["tags"].lower(),
+        "resolution": resolution.group().lower() if resolution else None,
+        # Without a group only the same tags match; no group name contains a dot.
+        "groups": (
+            set(match["group"].lower().split("/"))
+            if match["group"]
+            else {f".{match['tags'].lower()}"}
+        ),
+        "season_title": (
+            title[: match.start("episodes")] + title[match.end("episodes") :]
+        ).lower(),
+    }
+
+
+def _entry_rank(entry, requested):
+    """(is another variant, order); lower is better, None if the entry does not fit."""
+    if (
+        not entry
+        or any(entry[k] != requested[k] for k in ("name", "season", "resolution"))
+        or entry["groups"].isdisjoint(requested["groups"])
+        or (entry["episodes"] and entry["episodes"] != requested["episodes"])
+    ):
+        return None
+    if entry["title"] == requested["title"]:
+        return False, 0
+    if entry["title"] == requested["season_title"]:
+        return False, 1
+    return entry["tags"] != requested["tags"], 2 if entry["episodes"] else 3
 
 
 def _select_mirrors(links, mirrors):
