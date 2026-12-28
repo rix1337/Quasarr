@@ -1148,7 +1148,7 @@ def match_in_title(title: str, season: int = None, episode: int = None) -> bool:
 
     pattern = re.compile(
         r"(?i)(?:\.|^)[sS](\d+)(?:-(\d+))?"  # season or season‑range
-        r"(?:[eE](\d+)(?:-(?:[eE]?)(\d+))?)?"  # episode or episode‑range
+        r"(?:E(\d+)(?:(?:-E?(\d+))|((?:E\d+)+))?)?"  # episode, range, or list
         r"(?=[\.-]|$)"
     )
 
@@ -1156,7 +1156,7 @@ def match_in_title(title: str, season: int = None, episode: int = None) -> bool:
     if not matches:
         return False
 
-    for s_start, s_end, e_start, e_end in matches:
+    for s_start, s_end, e_start, e_end, extra_episodes in matches:
         se_start, se_end = int(s_start), int(s_end or s_start)
 
         # if a season was requested, ensure it falls in the range
@@ -1177,6 +1177,8 @@ def match_in_title(title: str, season: int = None, episode: int = None) -> bool:
 
         ep_start, ep_end = int(e_start), int(e_end or e_start)
         if ep_start <= episode <= ep_end:
+            return True
+        if episode in map(int, extra_episodes.upper().split("E")[1:]):
             return True
 
     return False
