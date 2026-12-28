@@ -26,7 +26,6 @@ class DropDisabledCryptersTests(unittest.TestCase):
         shared_state = _build_shared_state(filecrypt_enabled=False)
         classified = {
             "direct": [],
-            "auto": [],
             "protected": [[FILECRYPT_URL, "filecrypt"]],
         }
 
@@ -38,7 +37,6 @@ class DropDisabledCryptersTests(unittest.TestCase):
         shared_state = _build_shared_state(filecrypt_enabled=False)
         classified = {
             "direct": [],
-            "auto": [],
             "protected": [
                 [FILECRYPT_URL, "filecrypt"],
                 [TOLINK_URL, "rapidgator"],
@@ -53,7 +51,6 @@ class DropDisabledCryptersTests(unittest.TestCase):
         shared_state = _build_shared_state(filecrypt_enabled=True)
         classified = {
             "direct": [],
-            "auto": [],
             "protected": [[FILECRYPT_URL, "filecrypt"]],
         }
 
@@ -65,8 +62,8 @@ class DropDisabledCryptersTests(unittest.TestCase):
         shared_state = _build_shared_state(hide=False)
         classified = {
             "direct": [],
-            "auto": [[HIDE_URL, "rapidgator"]],
             "protected": [
+                [HIDE_URL, "rapidgator"],
                 ["https://source.invalid/release-1.html", "he"],
                 [TOLINK_URL, "rapidgator"],
             ],
@@ -76,7 +73,6 @@ class DropDisabledCryptersTests(unittest.TestCase):
             shared_state, classified, "Example.Title"
         )
 
-        self.assertEqual([], result["auto"])
         self.assertEqual(
             [
                 ["https://source.invalid/release-1.html", "he"],

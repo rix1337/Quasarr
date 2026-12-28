@@ -301,7 +301,7 @@
   "Links found on {ok} of {total} releases. Check another release and pick its links.": "Se encontraron enlaces en {ok} de {total} publicaciones. Comprueba otra publicación y selecciona sus enlaces.",
   "Links not verified": "Enlaces sin verificar",
   "Links sent": "Enlaces enviados",
-  "Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}": "Enlaces: {total} · CAPTCHA: {protected} · Automáticos: {auto} · Directos: {direct}",
+  "Links: {total} · Protected: {protected} · Direct: {direct}": "Enlaces: {total} · Protegidos: {protected} · Directos: {direct}",
   "List": "Lista",
   "List link": "Enlace de lista",
   "List link · {count} line": "Enlace de lista · {count} línea",

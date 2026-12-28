@@ -301,7 +301,7 @@
   "Links found on {ok} of {total} releases. Check another release and pick its links.": "Ссылки найдены в {ok} из {total} релизов. Проверьте другой релиз и выберите его ссылки.",
   "Links not verified": "Ссылки не проверены",
   "Links sent": "Отправлено ссылок",
-  "Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}": "Ссылки: {total} · CAPTCHA: {protected} · Автоматически: {auto} · Прямые: {direct}",
+  "Links: {total} · Protected: {protected} · Direct: {direct}": "Ссылки: {total} · Защищённые: {protected} · Прямые: {direct}",
   "List": "Список",
   "List link": "Ссылка на список",
   "List link · {count} line": "Ссылка на список · {count} строка",

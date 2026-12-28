@@ -2085,9 +2085,9 @@
       else if (auto) lockStep('download', false);
       if (!data.success) { note('download-results', 'error', uiMessage(data.error || 'No links found')); return; }
       var groups = data.classified || {};
-      note('download-results', 'ok', uiMessage('Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}', {
+      note('download-results', 'ok', uiMessage('Links: {total} · Protected: {protected} · Direct: {direct}', {
         total: data.links.length, protected: (groups.protected || []).length,
-        auto: (groups.auto || []).length, direct: (groups.direct || []).length
+        direct: (groups.direct || []).length
       }));
       resultsTable('download-results', data.links, [
         {label: 'Mirror', value: function(link) { return link[1]; }},

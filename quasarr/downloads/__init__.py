@@ -6,13 +6,11 @@ import hashlib
 import json
 
 from quasarr.constants import (
-    AUTO_DECRYPT_PATTERNS,
     CLIENT_DOWNLOAD_CATEGORY_FALLBACK_MAP,
     LINK_PROTECTION_NAMES,
     PROTECTED_PATTERNS,
 )
 from quasarr.downloads.backends import contains
-from quasarr.downloads.linkcrypters.hide import decrypt_links_if_hide
 from quasarr.downloads.mirror_filters import filter_final_download_urls, mirror_allowed
 from quasarr.downloads.sources import get_sources as get_download_sources
 from quasarr.i18n import LogMessage, translate
@@ -100,18 +98,15 @@ def generate_deterministic_package_id(
 
 
 def detect_crypter(url):
-    """Returns (crypter_name, 'auto'|'protected') or (None, None)."""
-    for name, pattern in AUTO_DECRYPT_PATTERNS.items():
-        if pattern.search(url):
-            return name, "auto"
+    """Return the name of the crypter protecting this URL, or None."""
     for name, pattern in PROTECTED_PATTERNS.items():
         if pattern.search(url):
-            return name, "protected"
-    return None, None
+            return name
+    return None
 
 
 def _drop_disabled_crypters(shared_state, classified, title):
-    """Drop auto and protected links whose crypter is switched off.
+    """Drop protected links whose crypter is switched off.
 
     Returns the classified links and the display names that were skipped.
     """
@@ -121,15 +116,14 @@ def _drop_disabled_crypters(shared_state, classified, title):
         return classified, []
 
     dropped = {}
-    for bucket in ("auto", "protected"):
-        kept = []
-        for link in classified[bucket]:
-            key = detect_crypter(link[0])[0]
-            if key in disabled:
-                dropped[key] = dropped.get(key, 0) + 1
-            else:
-                kept.append(link)
-        classified[bucket] = kept
+    kept = []
+    for link in classified["protected"]:
+        key = detect_crypter(link[0])
+        if key in disabled:
+            dropped[key] = dropped.get(key, 0) + 1
+        else:
+            kept.append(link)
+    classified["protected"] = kept
 
     for key, count in dropped.items():
         info(
@@ -145,11 +139,11 @@ def _drop_disabled_crypters(shared_state, classified, title):
 
 def classify_links(links):
     """
-    Classify links into direct/auto/protected categories.
+    Classify links into direct/protected categories.
     Direct = anything that's not a known crypter or junkies link.
     Mirror names from source are preserved.
     """
-    classified = {"direct": [], "auto": [], "protected": []}
+    classified = {"direct": [], "protected": []}
 
     for link in links:
         url = link[0]
@@ -159,10 +153,7 @@ def classify_links(links):
             classified["protected"].append(link)
             continue
 
-        crypter, crypter_type = detect_crypter(url)
-        if crypter_type == "auto":
-            classified["auto"].append(link)
-        elif crypter_type == "protected":
+        if detect_crypter(url):
             classified["protected"].append(link)
         else:
             # Not a known crypter = direct hoster link
@@ -366,47 +357,6 @@ def handle_direct_links(
     return result
 
 
-def handle_auto_decrypt_links(
-    shared_state, links, title, password, package_id, archive_password=None
-):
-    """Decrypt hide.cx links and send to the downloader."""
-    result = decrypt_links_if_hide(shared_state, links)
-
-    if result.get("status") != "success":
-        failure = {
-            "success": False,
-            "reason": result.get("reason") or LogMessage("Auto-decrypt failed"),
-        }
-        if result.get("terminal"):
-            failure["terminal"] = True
-        return failure
-
-    decrypted_urls = result.get("results", [])
-    if not decrypted_urls:
-        return {"success": False, "reason": LogMessage("No links decrypted")}
-
-    info(
-        translate(
-            "Decrypted <g>{count}</g> download links for {title}",
-            count=len(decrypted_urls),
-            title=title,
-        )
-    )
-
-    submit_result = submit_final_download_urls(
-        shared_state,
-        decrypted_urls,
-        title,
-        password,
-        package_id,
-        archive_password=archive_password,
-    )
-    if submit_result["success"]:
-        StatsHelper(shared_state).increment_package_with_links(submit_result["links"])
-        return {"success": True}
-    return submit_result
-
-
 def store_protected_links(
     shared_state,
     links,
@@ -467,7 +417,7 @@ def process_links(
     source_key=None,
 ):
     """
-    Central link processor with priority: direct → auto-decrypt → protected.
+    Central link processor with priority: direct → protected.
     If ANY direct links exist, use them and ignore crypted fallbacks.
     """
     if not source_result:
@@ -539,7 +489,7 @@ def process_links(
         )
 
     if source_result.get("protected") is True:
-        classified = {"direct": [], "auto": [], "protected": links}
+        classified = {"direct": [], "protected": links}
     else:
         classified = classify_links(links)
     classified, skipped_protections = _drop_disabled_crypters(
@@ -578,47 +528,7 @@ def process_links(
             return _not_submitted(title, result)
         return fail(title, package_id, shared_state, reason=result.get("reason"))
 
-    # PRIORITY 2: Auto-decryptable (hide.cx)
-    if classified["auto"]:
-        info(
-            translate(
-                "Found <g>{count}</g> auto-decryptable links for {title}",
-                count=len(classified["auto"]),
-                title=title,
-            )
-        )
-        result = handle_auto_decrypt_links(
-            shared_state,
-            classified["auto"],
-            title,
-            password,
-            package_id,
-            source_result.get("archive_password"),
-        )
-        if result["success"]:
-            send_notification(
-                shared_state,
-                title=title,
-                case=NotificationType.UNPROTECTED,
-                imdb_id=imdb_id,
-                source=source_url,
-            )
-            return {"success": True, "title": title}
-        if result.get("persisted_failure"):
-            return {"success": True, "title": title, "failed": True}
-        if result.get("transient"):
-            return _not_submitted(title, result)
-        if result.get("terminal") or connection_lost():
-            return fail(title, package_id, shared_state, reason=result.get("reason"))
-        info(
-            translate(
-                "Auto-decrypt failed for {title}, falling back to manual CAPTCHA...",
-                title=title,
-            )
-        )
-        classified["protected"].extend(classified["auto"])
-
-    # PRIORITY 3: Protected (filecrypt, tolink, keeplinks, junkies)
+    # PRIORITY 2: Protected (hide, filecrypt, tolink, keeplinks, junkies)
     if classified["protected"]:
         info(
             translate(
@@ -806,8 +716,8 @@ def download(
 
         # No source matched - check if URL is a known crypter directly
         if source_result is None:
-            crypter, crypter_type = detect_crypter(url)
-            if crypter_type:
+            crypter = detect_crypter(url)
+            if crypter:
                 # For direct crypter URLs, we only know the crypter type, not the
                 # hoster inside, unless the site always uses one hoster.
                 site = download_sources.get(normalized_source_key)

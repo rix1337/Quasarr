@@ -304,7 +304,7 @@ def _interaction(package_id, data):
             mirror = str(link[1]) if len(link) > 1 and link[1] else ""
         else:
             url, mirror = str(link), ""
-        crypter, _ = detect_crypter(url)
+        crypter = detect_crypter(url)
         if crypter:
             protections.add(crypter)
         if mirror and mirror.lower() != (crypter or ""):

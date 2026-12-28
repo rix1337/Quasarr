@@ -301,7 +301,7 @@
   "Links found on {ok} of {total} releases. Check another release and pick its links.": "{total} 个资源中有 {ok} 个找到了链接。请检查另一个资源并选择其链接。",
   "Links not verified": "链接未验证",
   "Links sent": "已发送的链接",
-  "Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}": "链接：{total} · CAPTCHA：{protected} · 自动：{auto} · 直接：{direct}",
+  "Links: {total} · Protected: {protected} · Direct: {direct}": "链接：{total} · 受保护：{protected} · 直接：{direct}",
   "List": "列表",
   "List link": "列表链接",
   "List link · {count} line": "列表链接 · {count} 行",

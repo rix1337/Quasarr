@@ -14,6 +14,8 @@ from quasarr.downloads import fail, submit_final_download_urls
 from quasarr.downloads.linkcrypters.hide import (
     HideEpisodeError,
     confirm_hide_episode_selection,
+    hide_links_first,
+    is_hide_link,
 )
 from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.i18n import translate
@@ -159,6 +161,7 @@ def select_helper_package(
             others = [ln for ln in raw_links if not is_rapidgator_link(ln)]
             prioritized_links = rapid + others
 
+        prioritized_links = hide_links_first(prioritized_links)
         prioritized_links, supported_links = prioritize_helper_supported_links(
             prioritized_links,
             supported_url_patterns,
@@ -242,8 +245,8 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
             return abort(404, "Protected package not found")
         StatsHelper(shared_state).increment_failed_decryptions_automatic()
         if manual_fallback:
-            manual_result = require_manual_filecrypt_solution(
-                package_id, protected_release, reason
+            manual_result = require_manual_solution(
+                package_id, protected_release, reason, exhausted=True
             )
             if manual_result:
                 return manual_result
@@ -272,10 +275,13 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
             "reason": reason,
         }
 
-    def require_manual_filecrypt_solution(package_id, protected_release, reason):
-        if not protected_release or not any(
+    def require_manual_solution(package_id, protected_release, reason, exhausted=False):
+        links = (protected_release or {}).get("links", [])
+        # Hide reports whether a failure is final, so only exhausted attempts count.
+        if not any(
             PROTECTED_PATTERNS["filecrypt"].search(extract_helper_candidate_url(link))
-            for link in protected_release.get("links", [])
+            or (exhausted and is_hide_link(link))
+            for link in links
         ):
             return None
 
@@ -625,8 +631,11 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                     # already solved, failed or deleted by another flow.
                     return abort(404, "Protected package not found")
                 StatsHelper(shared_state).increment_failed_decryptions_automatic()
-                manual_result = require_manual_filecrypt_solution(
-                    package_id, protected_release, reason
+                manual_result = require_manual_solution(
+                    package_id,
+                    protected_release,
+                    reason,
+                    exhausted=data.get("exhausted") is True,
                 )
                 if manual_result:
                     return manual_result

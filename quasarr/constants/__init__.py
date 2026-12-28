@@ -410,13 +410,9 @@ EPISODE_DURATION_REGEX = re.compile(r"Dauer[:\s]*(\d+)\s*Min\.?\s*pro\s*Folge", 
 # DECRYPTION & PROTECTION
 # ==============================================================================
 
-# Identifies Linkcrypters that never require CAPTCHA
-AUTO_DECRYPT_PATTERNS = {
-    "hide": re.compile(r"hide\.", re.IGNORECASE),
-}
-
-# Identifies Linkcrypters that may require CAPTCHA
+# Identifies Linkcrypters solved by the userscript or the browser runtime
 PROTECTED_PATTERNS = {
+    "hide": re.compile(r"hide\.", re.IGNORECASE),
     "filecrypt": re.compile(r"filecrypt\.", re.IGNORECASE),
     "tolink": re.compile(r"tolink\.", re.IGNORECASE),
     "keeplinks": re.compile(r"keeplinks\.", re.IGNORECASE),

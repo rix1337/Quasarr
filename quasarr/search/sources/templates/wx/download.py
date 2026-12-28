@@ -19,9 +19,9 @@ from quasarr.search.sources.templates import site_url
 
 # WX publishes filecrypt and hide.cx as mirror crypters of the same container
 # id. Uploads from these WX user ids are always also published on hide.cx, so
-# their filecrypt.cc containers can be rewritten to the hide.cx twin and resolved
-# automatically via hide.py without a CAPTCHA. This mirrors the WX frontend
-# exactly: app.js gates the identical `filecrypt.cc -> hide.cx/fc` rewrite on
+# their filecrypt.cc containers can be rewritten to the hide.cx twin, which the
+# userscript and the browser runtime resolve without a CAPTCHA. This mirrors the
+# WX frontend exactly: app.js gates the identical `filecrypt.cc -> hide.cx/fc` rewrite on
 # `[4].includes(mirror.user)`, where `mirror.user` is the release `user_id`.
 HIDE_CX_MIRROR_USER_IDS = {4}
 
@@ -107,7 +107,7 @@ class Source(AbstractDownloadSource):
         probes a direct hoster link itself (liveness is JDownloader's job).
 
         Priority (rationale: .trail/learnings/21-mirror-selection-ownership.md):
-          1. green hide.cx container   (resolved downstream by hide.py, no CAPTCHA)
+          1. green hide.cx container   (resolved downstream, no CAPTCHA)
           2. green filecrypt container (handed to JDownloader, may need CAPTCHA)
           3. green direct links        (no badge of their own; best effort)
           4. first offline-flagged mirror as a last resort
@@ -259,7 +259,7 @@ class Source(AbstractDownloadSource):
                 check_urls = release.get("options", {}).get("check", {}) or {}
                 # See HIDE_CX_MIRROR_USER_IDS: for these uploaders a filecrypt.cc
                 # container is also published on hide.cx under the same id, so we
-                # use the hide twin (auto-resolved, no CAPTCHA) - exactly what the
+                # use the hide twin (no CAPTCHA) - exactly what the
                 # WX frontend does for `mirror.user`.
                 user_id = release.get("user_id")
                 mirror_to_hide = user_id in HIDE_CX_MIRROR_USER_IDS

@@ -301,7 +301,7 @@
   "Links found on {ok} of {total} releases. Check another release and pick its links.": "Посилання знайдено в {ok} з {total} релізів. Перевірте інший реліз і виберіть його посилання.",
   "Links not verified": "Посилання не перевірено",
   "Links sent": "Надіслані посилання",
-  "Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}": "Посилання: {total} · CAPTCHA: {protected} · Автоматично: {auto} · Прямі: {direct}",
+  "Links: {total} · Protected: {protected} · Direct: {direct}": "Посилання: {total} · Захищені: {protected} · Прямі: {direct}",
   "List": "Список",
   "List link": "Посилання на список",
   "List link · {count} line": "Посилання на список · {count} рядок",
