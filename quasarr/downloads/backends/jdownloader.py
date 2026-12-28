@@ -24,8 +24,11 @@ from quasarr.i18n import LogMessage, translate
 from quasarr.providers.jd_cache import JDPackageCache
 from quasarr.providers.log import debug, info, trace, trace_enabled
 
+LINKGRABBER_IDLE_SECONDS = 15
+_LINKGRABBER_IDLE = "jd_linkgrabber_idle"
 
-def _snapshot(device, cache, advance):
+
+def _snapshot(device, cache, advance, state=None):
     packages = []
 
     # === LINKGRABBER PACKAGES ===
@@ -270,13 +273,27 @@ def _snapshot(device, cache, advance):
             "is_stopped": not linkgrabber_collecting,
         }
 
+    # Delay the move while JDownloader may still be adding late links.
+    idle = False
+    if advance:
+        if (
+            cache.stale
+            or linkgrabber_collecting
+            or cache.collection_check_failed
+            or not linkgrabber_packages
+        ):
+            state.pop(_LINKGRABBER_IDLE, None)
+        else:
+            now = time.monotonic()
+            device_id = getattr(device, "device_id", None)
+            idle_device, idle_since = state.get(_LINKGRABBER_IDLE, (None, None))
+            if idle_since is None or idle_device != device_id:
+                idle_since = now
+                state[_LINKGRABBER_IDLE] = (device_id, now)
+            idle = now - idle_since >= LINKGRABBER_IDLE_SECONDS
+
     # === AUTO-START QUASARR PACKAGES ===
-    if (
-        advance
-        and not cache.stale
-        and not linkgrabber_collecting
-        and cache.collection_check_failed is not True
-    ):
+    if idle:
         debug(
             translate("Linkgrabber not collecting, checking for packages to auto-start")
         )
@@ -338,7 +355,8 @@ def _snapshot(device, cache, advance):
                 )
             except Exception as e:
                 debug(translate("Failed to move packages to download list: {e}", e=e))
-    elif advance:
+
+    elif linkgrabber_collecting:
         debug(translate("Linkgrabber is collecting, skipping auto-start"))
 
     trace(
@@ -479,6 +497,7 @@ class JDownloaderBackend:
                 # receipt would then send their removal to the wrong downloader.
                 forget_receipts(self.shared_state, package_id)
                 response = add_links(device)
+                self.shared_state.values.pop(_LINKGRABBER_IDLE, None)
                 accepted = bool(response)
                 return response
             finally:
@@ -525,7 +544,7 @@ class JDownloaderBackend:
         if last_known:
             device = self.shared_state.values.get("device") or None
             cache = JDPackageCache(device, last_known=True)
-            snapshot = _snapshot(device, cache, advance)
+            snapshot = _snapshot(device, cache, advance, self.shared_state.values)
             if cache.stale:
                 # Never mix a partial read with the last complete one.
                 return _snapshot(None, JDPackageCache(None, last_known=True), False)
@@ -534,9 +553,11 @@ class JDownloaderBackend:
         if cache is None:
             device = self._device()
             if not device:
+                if advance:
+                    self.shared_state.values.pop(_LINKGRABBER_IDLE, None)
                 return Snapshot([], [], available=False)
             cache = JDPackageCache(device)
-        return _snapshot(cache.device, cache, advance)
+        return _snapshot(cache.device, cache, advance, self.shared_state.values)
 
     def contains(self, package_id):
         from quasarr.downloads.backends import mixed_mode

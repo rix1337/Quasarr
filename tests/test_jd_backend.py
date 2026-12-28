@@ -33,6 +33,7 @@ class JDownloaderBackendTests(unittest.TestCase):
         category.start()
         self.addCleanup(category.stop)
         self.device = Mock()
+        self.device.device_id = "fixture-device"
         self.device.linkgrabber.query_packages.return_value = []
         self.device.linkgrabber.query_links.return_value = []
         self.device.linkgrabber.is_collecting.return_value = False
@@ -92,7 +93,23 @@ class JDownloaderBackendTests(unittest.TestCase):
         self.device.linkgrabber.move_to_downloadlist.assert_not_called()
         self.device.linkgrabber.query_links.assert_called_once_with()
 
-        self.backend.snapshot()
+        with patch("quasarr.downloads.backends.jdownloader.time.monotonic") as clock:
+            clock.return_value = 100
+            self.backend.snapshot()
+            self.device.linkgrabber.move_to_downloadlist.assert_not_called()
+            self.device.linkgrabber.is_collecting.return_value = True
+            clock.return_value = 110
+            self.backend.snapshot()
+            self.device.linkgrabber.is_collecting.return_value = False
+            clock.return_value = 111
+            self.backend.snapshot()
+            clock.return_value = 125
+            self.backend.snapshot()
+            self.device.linkgrabber.move_to_downloadlist.assert_not_called()
+            self.device.linkgrabber.cleanup.reset_mock()
+            clock.return_value = 126
+            self.backend.snapshot()
+
         self.device.linkgrabber.cleanup.assert_called_once_with(
             "DELETE_OFFLINE", "REMOVE_LINKS_ONLY", "SELECTED", [12], [1]
         )
