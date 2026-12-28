@@ -1,4 +1,4 @@
-ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-runtime:latest@sha256:edf0c5ed1de5d00490a5383b23ed23dc9016f28fc8c28c5c64cb2f34472b437b
+ARG RUNTIME_IMAGE=ghcr.io/rix1337/quasarr-runtime:latest@sha256:21dbcd064ed17b45ce42ed5715df4e95e6d9c4d065cbf2a8f4a12e278b16a254
 FROM ${RUNTIME_IMAGE}
 
 LABEL org.opencontainers.image.description="Quasarr connects JDownloader, Haul and pyLoad with Radarr, Sonarr and Magazarr. It also decrypts links protected by CAPTCHAs."
