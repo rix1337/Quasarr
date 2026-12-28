@@ -102,6 +102,27 @@ def settings_available():
     return bool(os.environ.get("QUASARR_HELPER_SOCKET"))
 
 
+def twocaptcha_balance(key):
+    """Remaining 2Captcha credits for a stored key, or None when unavailable."""
+    try:
+        reply = requests.get(
+            "https://2captcha.com/res.php",
+            params={"key": key, "action": "getbalance", "json": "1"},
+            headers={"User-Agent": get_client_user_agent()},
+            timeout=10,
+        )
+        reply.raise_for_status()
+        payload = reply.json()
+    except (requests.RequestException, ValueError):
+        return None
+    if payload.get("status") == 1:
+        try:
+            return f"{float(payload['request']):.2f}"
+        except (KeyError, TypeError, ValueError):
+            return None
+    return None
+
+
 def vip_expiry(entitlement):
     if not isinstance(entitlement, dict) or entitlement.get("kind") != "vip_guest":
         return None
@@ -210,11 +231,11 @@ def setup_sponsors_settings(app):
         config = Config("SponsorsHelper")
         token = browser_action_token()
 
-        def form(rows, title, foot="", action=""):
+        def form(rows, title, foot="", action="", note=""):
             return f"""<form method="post" action="/settings/github" autocomplete="off">
                 <input type="hidden" name="csrf" value="{token}">
                 {f'<input type="hidden" name="action" value="{action}">' if action else ""}
-                {group(rows, title, foot=foot)}
+                {group(rows, title, foot=foot, note=note)}
             </form>"""
 
         def submit(action, label, *, danger=False):
@@ -274,6 +295,7 @@ def setup_sponsors_settings(app):
             f'{message(stored)} · <a id="twocaptcha-key-link" href="https://2captcha.com/" rel="sponsored noopener noreferrer" '
             f'target="_blank">{message("Get a 2Captcha key")}</a>',
             action="twocaptcha",
+            note="twocaptcha-balance" if stored == "Saved" else "",
         )
         return render_centered_html(f"""
 <link rel="stylesheet" href="/static/dashboard.css">
@@ -303,3 +325,17 @@ def setup_sponsors_settings(app):
     @require_browser_action
     def update():
         return page(request.forms.get("action"))
+
+    @app.get("/settings/github/balance")
+    def twocaptcha_credits():
+        response.set_header("Cache-Control", "no-store")
+        response.set_header("Referrer-Policy", "no-referrer")
+        if not settings_available():
+            return {"available": False}
+        key = Config("SponsorsHelper").get("twocaptcha")
+        if not key:
+            return {"available": False}
+        balance = twocaptcha_balance(key)
+        if balance is None:
+            return {"available": False}
+        return {"available": True, "credits": balance}

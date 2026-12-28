@@ -1434,5 +1434,6 @@
   "Custom formats by release group work as usual.": "Os formatos personalizados por grupo de lançamento funcionam como sempre.",
   "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Para pontuar lançamentos por site no Sonarr ou no Lidarr, copie os símbolos de um resultado da busca para um formato personalizado do tipo Release Title.",
   "Radarr cannot score by site, because it ignores everything before the movie title.": "O Radarr não consegue pontuar por site, porque ignora tudo o que vem antes do título do filme.",
-  "You can also install the userscripts here, for example in a new browser:": "Você também pode instalar os userscripts aqui, por exemplo em um navegador novo:"
+  "You can also install the userscripts here, for example in a new browser:": "Você também pode instalar os userscripts aqui, por exemplo em um navegador novo:",
+  "{credits} credits remaining": "{credits} créditos restantes"
 }
