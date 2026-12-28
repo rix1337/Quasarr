@@ -360,15 +360,13 @@ MIRROR_TOKEN_ALIASES = {
 # REGEX PATTERNS (CONTENT & PARSING)
 # ==============================================================================
 
-# Used to identify release tittles with season or Episode numbers
-SEASON_EP_REGEX = re.compile(
-    r"(?i)(?:S\d{1,3}(?:E\d{1,3}(?:-\d{1,3})?)?|S\d{1,3}-\d{1,3})"
+# Match complete tags, including adjacent seasons and episode revisions.
+_SEASON_EP_TAG = (
+    r"(?<![^\W_])(?:S(?:\d{1,4}(?:E\d{1,4})+(?:-\d{1,4})?(?:v\d+)?"
+    r"|\d{1,3}(?:-\d{1,3})?))+(?![^\W_])"
 )
-
-# Used to identify movies
-MOVIE_REGEX = re.compile(
-    r"^(?!.*(?:S\d{1,3}(?:E\d{1,3}(?:-\d{1,3})?)?|S\d{1,3}-\d{1,3})).*$", re.IGNORECASE
-)
+SEASON_EP_REGEX = re.compile(_SEASON_EP_TAG, re.IGNORECASE)
+MOVIE_REGEX = re.compile(rf"^(?!.*{_SEASON_EP_TAG}).*$", re.IGNORECASE)
 
 # Domain checks
 AFFILIATE_REGEX = re.compile(r"af\.php\?v=([a-zA-Z0-9]+)")

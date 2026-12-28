@@ -10,7 +10,7 @@
 > - support for a new site
 > - a fix for an important bug
 >
-> PRs with minor fixes will probably be declined.
+> For most bugs, [open an issue](https://github.com/rix1337/Quasarr/issues/new/choose). Automated agents watch new issues and handle minor fixes.
 
 Run these commands from the repository root. For a searchable code map, install Trail with `npm install -g @trailhq/trail-code`, then run `trail build` and `trail map`.
 
