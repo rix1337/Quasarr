@@ -189,6 +189,52 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertNotIn("Sign in to GitHub", page)
         self.assertNotIn('name="csrf"', page)
 
+    def test_twocaptcha_balance_line_and_endpoint(self):
+        import json as jsonlib
+
+        import requests
+
+        config = Config("SponsorsHelper")
+        path = "/settings/github/balance"
+        # Without a saved key the page omits the line and the endpoint abstains.
+        status, body = self.call(path=path)
+        self.assertEqual(status, 200)
+        self.assertEqual(jsonlib.loads(body), {"available": False})
+        self.assertNotIn('id="twocaptcha-balance"', self.call()[1])
+
+        config.save("twocaptcha", "private-provider")
+        self.assertIn('id="twocaptcha-balance"', self.call()[1])
+
+        with patch("quasarr.api.config.sponsors.requests.get") as get:
+            get.return_value.raise_for_status.return_value = None
+            get.return_value.json.return_value = {"status": 1, "request": "12.3456"}
+            status, body = self.call(path=path)
+        self.assertEqual(status, 200)
+        self.assertEqual(jsonlib.loads(body), {"available": True, "credits": "12.35"})
+        # The stored key is sent to 2Captcha, never rendered to the page.
+        self.assertEqual(get.call_args.kwargs["params"]["key"], "private-provider")
+        self.assertNotIn("private-provider", self.call()[1])
+
+        with patch(
+            "quasarr.api.config.sponsors.requests.get",
+            side_effect=requests.RequestException("down"),
+        ):
+            self.assertEqual(
+                jsonlib.loads(self.call(path=path)[1]), {"available": False}
+            )
+
+        with patch("quasarr.api.config.sponsors.requests.get") as get:
+            get.return_value.raise_for_status.return_value = None
+            get.return_value.json.return_value = {
+                "status": 0,
+                "request": "ERROR_WRONG_USER_KEY",
+            }
+            self.assertEqual(
+                jsonlib.loads(self.call(path=path)[1]), {"available": False}
+            )
+
+        self.assertEqual(self.call(path=path, authenticated=False)[0], 401)
+
     def test_requires_admin_auth_and_csrf(self):
         self.assertEqual(self.call(authenticated=False)[0], 401)
         self.assertEqual(self.call({"action": "connect", "csrf": "forged"})[0], 403)

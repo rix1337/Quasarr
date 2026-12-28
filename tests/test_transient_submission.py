@@ -1,7 +1,6 @@
 """Grabs through the SABnzbd API while the downloader cannot take the links."""
 
 import json
-import re
 import tempfile
 import threading
 import unittest
@@ -34,7 +33,6 @@ _URL = "https://source.invalid/releases/synthetic"
 _PENDING = "The previous download is still being removed. Try again later."
 _LINKS = {
     "direct": [[_LINK, "test"]],
-    "auto": [["https://crypter.invalid/container/synthetic", "hide"]],
 }
 
 
@@ -72,21 +70,11 @@ class TransientSubmissionTests(unittest.TestCase):
         )
         self.enterContext(patch.object(pyload_http, "READ_TTL_SECONDS", 0))
         self.enterContext(patch.object(pyload_http, "_reads", {}))
-        self.enterContext(
-            patch.dict(
-                "quasarr.downloads.AUTO_DECRYPT_PATTERNS",
-                {"hide": re.compile(r"crypter\.invalid")},
-            )
-        )
         self.source = MagicMock(spec=["get_download_links"])
         self.stats = MagicMock()
         for name, options in (
             ("get_download_sources", {"return_value": {"xx": self.source}}),
             ("filter_offline_links", {"side_effect": lambda links, **_: links}),
-            (
-                "decrypt_links_if_hide",
-                {"return_value": {"status": "success", "results": [_LINK]}},
-            ),
             ("clear_hostname_issue", {}),
             ("send_notification", {}),
             ("send_tracked_notification", {"return_value": {}}),
@@ -219,16 +207,13 @@ class TransientSubmissionTests(unittest.TestCase):
             for _, add in self.cases():
                 self.assert_not_submitted(add(), "JDownloader is unavailable.")
 
-    def test_rejected_links_keep_the_failed_release_or_captcha(self):
+    def test_rejected_links_keep_the_failed_release(self):
         self.haul.link_outcome = 422
-        for kind, add in self.cases():
+        for _, add in self.cases():
             package_id = self.assert_accepted(add())
-            table, other = (
-                ("failed", "protected") if kind == "direct" else ("protected", "failed")
-            )
-            self.assertTrue(DataBase(table).retrieve(package_id))
-            self.assertFalse(DataBase(other).retrieve(package_id))
-            DataBase(table).delete(package_id)
+            self.assertTrue(DataBase("failed").retrieve(package_id))
+            self.assertFalse(DataBase("protected").retrieve(package_id))
+            DataBase("failed").delete(package_id)
 
     def test_upload_keeps_accepted_ids_when_another_file_is_not_submitted(self):
         self.source.get_download_links.return_value = {"links": _LINKS["direct"]}

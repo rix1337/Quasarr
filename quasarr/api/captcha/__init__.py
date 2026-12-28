@@ -14,6 +14,8 @@ from quasarr.downloads.backends import submission_ready
 from quasarr.downloads.linkcrypters.hide import (
     HideEpisodeError,
     confirm_hide_episode_selection,
+    hide_links_first,
+    is_hide_link,
 )
 from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.downloads.packages import delete_package
@@ -196,11 +198,7 @@ def setup_captcha_routes(app):
         has_al_links = any(is_al_link(link) for link in prioritized_links)
         has_he_links = any(is_he_link(link) for link in prioritized_links)
 
-        # Hide uses nested arrays like FileCrypt: [["url", "mirror"]]
-        has_hide_links = any(
-            ("hide." in link[0] if isinstance(link, (list, tuple)) else "hide." in link)
-            for link in prioritized_links
-        )
+        has_hide_links = any(is_hide_link(link) for link in prioritized_links)
 
         # KeepLinks uses nested arrays like FileCrypt: [["url", "mirror"]]
         has_keeplinks_links = any(
@@ -276,7 +274,10 @@ def setup_captcha_routes(app):
         links = package.get("links", [])
         if not links:
             return view.result("No valid links found.")
-        link = ordered_links(package_id, links)[0]
+        links = ordered_links(package_id, links)
+        if provider_type == "hide":
+            links = hide_links_first(links)
+        link = links[0]
         url = link[0] if isinstance(link, (tuple, list)) else link
         if not isinstance(url, str) or urlsplit(url).scheme not in {"https", "http"}:
             return view.result("No valid links found.")
@@ -401,11 +402,7 @@ def setup_captcha_routes(app):
                     shared_state.get_db("protected").retrieve(package_id)
                 )
                 protected_links = protected_data.get("links", [])
-                has_hide_links = any(
-                    "hide."
-                    in (link[0] if isinstance(link, (list, tuple)) else str(link))
-                    for link in protected_links
-                )
+                has_hide_links = any(is_hide_link(link) for link in protected_links)
                 try:
                     expected_selection = confirm_hide_episode_selection(
                         protected_links, get_hide_episode_confirmation()

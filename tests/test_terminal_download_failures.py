@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import MagicMock, patch
 
-from quasarr.downloads import download, process_links
+from quasarr.downloads import download
 from quasarr.downloads.packages import get_packages
 
 SOURCE_URL = "https://source.invalid/releases/synthetic"
@@ -67,132 +67,6 @@ class TerminalDownloadFailureTests(unittest.TestCase):
         store_protected.assert_not_called()
         download_package.assert_not_called()
         source.get_download_links.assert_called_once()
-
-    def test_terminal_auto_decrypt_failure_fails_without_protected_fallback(self):
-        shared_state = _shared_state()
-        failed_db = MagicMock()
-        shared_state.get_db.return_value = failed_db
-
-        with (
-            patch(
-                "quasarr.downloads.filter_offline_links",
-                side_effect=lambda links, **_: links,
-            ),
-            patch(
-                "quasarr.downloads.decrypt_links_if_hide",
-                return_value={
-                    "status": "error",
-                    "results": [],
-                    "reason": TERMINAL_REASON,
-                    "terminal": True,
-                },
-            ),
-            patch("quasarr.downloads.store_protected_links") as store_protected,
-            patch("quasarr.downloads.send_tracked_notification") as notify,
-            patch("quasarr.downloads.download_package") as download_package,
-            patch("quasarr.downloads.StatsHelper"),
-        ):
-            result = process_links(
-                shared_state,
-                {"links": [["https://hide.cx/container/synthetic", "hide"]]},
-                "Synthetic.Release",
-                None,
-                PACKAGE_ID,
-                None,
-                SOURCE_URL,
-                1,
-                "XX",
-            )
-
-        self.assertTrue(result["failed"])
-        stored = failed_db.store.call_args.args[1]
-        self.assertEqual(
-            {"title": "Synthetic.Release", "error": TERMINAL_REASON},
-            json.loads(json.loads(stored)),
-        )
-        store_protected.assert_not_called()
-        notify.assert_not_called()
-        download_package.assert_not_called()
-
-    def test_legacy_auto_decrypt_failure_keeps_protected_fallback(self):
-        shared_state = _shared_state()
-
-        with (
-            patch(
-                "quasarr.downloads.filter_offline_links",
-                side_effect=lambda links, **_: links,
-            ),
-            patch(
-                "quasarr.downloads.decrypt_links_if_hide",
-                return_value={
-                    "status": "error",
-                    "results": [],
-                },
-            ),
-            patch(
-                "quasarr.downloads.store_protected_links",
-                return_value={"success": True},
-            ) as store_protected,
-            patch("quasarr.downloads.send_tracked_notification", return_value={}),
-            patch("quasarr.downloads.StatsHelper"),
-        ):
-            result = process_links(
-                shared_state,
-                {"links": [["https://hide.cx/container/synthetic", "hide"]]},
-                "Synthetic.Release",
-                None,
-                PACKAGE_ID,
-                None,
-                SOURCE_URL,
-                1,
-                "XX",
-            )
-
-        self.assertTrue(result["success"])
-        self.assertEqual(
-            [["https://hide.cx/container/synthetic", "hide"]],
-            store_protected.call_args.args[1],
-        )
-
-    def test_browser_unavailable_keeps_selected_hide_url_protected(self):
-        shared_state = _shared_state()
-        selected_url = "https://hide.cx/container/synthetic?season=2&episode=7"
-
-        with (
-            patch(
-                "quasarr.downloads.filter_offline_links",
-                side_effect=lambda links, **_: links,
-            ),
-            patch(
-                "quasarr.downloads.decrypt_links_if_hide",
-                return_value={
-                    "status": "error",
-                    "results": [],
-                    "reason": "Hide episode selection needs the browser. Run the official Quasarr Docker image to use it.",
-                    "terminal": False,
-                },
-            ),
-            patch(
-                "quasarr.downloads.store_protected_links",
-                return_value={"success": True},
-            ) as store_protected,
-            patch("quasarr.downloads.send_tracked_notification", return_value={}),
-            patch("quasarr.downloads.StatsHelper"),
-        ):
-            result = process_links(
-                shared_state,
-                {"links": [[selected_url, "hide"]]},
-                "Synthetic.Release",
-                None,
-                PACKAGE_ID,
-                None,
-                SOURCE_URL,
-                1,
-                "XX",
-            )
-
-        self.assertTrue(result["success"])
-        self.assertEqual([[selected_url, "hide"]], store_protected.call_args.args[1])
 
     def test_failed_history_surfaces_exact_terminal_error(self):
         shared_state = _shared_state()

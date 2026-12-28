@@ -301,7 +301,7 @@
   "Links found on {ok} of {total} releases. Check another release and pick its links.": "Links bei {ok} von {total} Releases gefunden. Prüfe ein weiteres Release und wähle seine Links aus.",
   "Links not verified": "Links noch nicht geprüft",
   "Links sent": "Gesendete Links",
-  "Links: {total} · CAPTCHA: {protected} · Automatic: {auto} · Direct: {direct}": "Links: {total} · CAPTCHA: {protected} · Automatisch: {auto} · Direkt: {direct}",
+  "Links: {total} · Protected: {protected} · Direct: {direct}": "Links: {total} · Geschützt: {protected} · Direkt: {direct}",
   "List": "Liste",
   "List link": "Listenlink",
   "List link · {count} line": "Listenlink · {count} Zeile",
@@ -1434,5 +1434,6 @@
   "Custom formats by release group work as usual.": "Custom Formats nach Release-Gruppe funktionieren wie gewohnt.",
   "To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.": "Um Releases in Sonarr oder Lidarr nach Seite zu bewerten, kopiere die Symbole aus einem Suchergebnis in ein Custom Format vom Typ Release Title.",
   "Radarr cannot score by site, because it ignores everything before the movie title.": "Radarr kann nicht nach Seite bewerten, weil es alles vor dem Filmtitel ignoriert.",
-  "You can also install the userscripts here, for example in a new browser:": "Du kannst die Userscripts auch hier installieren, zum Beispiel in einem neuen Browser:"
+  "You can also install the userscripts here, for example in a new browser:": "Du kannst die Userscripts auch hier installieren, zum Beispiel in einem neuen Browser:",
+  "{credits} credits remaining": "{credits} Guthaben übrig"
 }

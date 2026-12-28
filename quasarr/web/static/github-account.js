@@ -22,6 +22,17 @@
         openExternal(destination.href);
     });
 
+    const balanceLine = document.getElementById('twocaptcha-balance');
+    if (balanceLine) {
+        fetch('/settings/github/balance', {headers: {'Accept': 'application/json'}})
+            .then(response => (response.ok ? response.json() : null))
+            .then(data => {
+                if (!data || !data.available) return;
+                window.setMessage(balanceLine, '{credits} credits remaining', {credits: data.credits});
+            })
+            .catch(() => {});
+    }
+
     const account = document.getElementById('github-account');
     const code = document.getElementById('github-device-code');
     if (!account || !code) return;

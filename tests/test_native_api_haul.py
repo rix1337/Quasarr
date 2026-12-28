@@ -1,7 +1,6 @@
 """The DDL API with Haul as the selected downloader."""
 
 import json
-import re
 import tempfile
 import threading
 import unittest
@@ -177,10 +176,7 @@ class NativeHaulTests(unittest.TestCase):
     def test_real_download_answers_503_when_haul_drops_out(self):
         source = MagicMock(spec=["get_download_links"])
         self.server.settings["extractors"] = []
-        for links in (
-            [[_LINK, "test"]],
-            [["https://crypter.invalid/container/synthetic", "hide"]],
-        ):
+        for links in ([[_LINK, "test"]],):
             source.get_download_links.return_value = {"links": links}
             with (
                 self.subTest(links),
@@ -189,18 +185,10 @@ class NativeHaulTests(unittest.TestCase):
                     "quasarr.downloads.get_download_sources",
                     return_value={REFERENCE["source_key"]: source},
                 ),
-                patch.dict(
-                    "quasarr.downloads.AUTO_DECRYPT_PATTERNS",
-                    {"hide": re.compile(r"crypter\.invalid")},
-                ),
                 patch("quasarr.downloads.clear_hostname_issue"),
                 patch(
                     "quasarr.downloads.filter_offline_links",
                     side_effect=lambda links, **_: links,
-                ),
-                patch(
-                    "quasarr.downloads.decrypt_links_if_hide",
-                    return_value={"status": "success", "results": [_LINK]},
                 ),
             ):
                 status, _, body = self.grab()

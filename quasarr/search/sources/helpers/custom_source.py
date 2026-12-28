@@ -1472,7 +1472,7 @@ def parse_listing(
 def _is_known_link(url):
     from quasarr.downloads import detect_crypter
 
-    if detect_crypter(url)[0]:
+    if detect_crypter(url):
         return True
     host = (urlparse(url).hostname or "").lower()
     return any(part in SHARE_HOSTERS_LOWERCASE for part in host.split("."))
