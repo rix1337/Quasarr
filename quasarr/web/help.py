@@ -160,7 +160,7 @@ def render_help(hostnames):
   <ol>
     <li><a href="/settings/github" data-ui>Open CAPTCHA solving settings</a> <span data-ui>and select Sign in to GitHub.</span></li>
     <li data-ui>Enter the displayed code on GitHub and approve access. Quasarr detects the approval and saves your token in encrypted settings.</li>
-    <li data-ui>If you use 2Captcha, save its API key on the same page.</li>
+    <li data-ui>Save a valid 2Captcha API key on the same page and keep its balance above zero.</li>
   </ol>
   <h4 data-ui>Manual CAPTCHA solving with Tampermonkey</h4>
   <p data-ui><span data-ui>Solve waiting CAPTCHAs in your browser from</span> <a href="/captcha"><strong data-ui>CAPTCHAs</strong></a><span data-ui>, or from the CAPTCHA link in the console or a notification.</span></p>

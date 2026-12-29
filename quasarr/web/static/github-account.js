@@ -1,38 +1,4 @@
 (() => {
-    function isPlainClick(event) {
-        return !event.defaultPrevented && !event.metaKey && !event.ctrlKey
-            && !event.shiftKey && !event.altKey;
-    }
-
-    function openExternal(url) {
-        const tab = window.open(url, '_blank');
-        if (tab) tab.opener = null;
-        else location.assign(url);
-    }
-
-    const keyLink = document.getElementById('twocaptcha-key-link');
-    keyLink?.addEventListener('click', event => {
-        if (event.defaultPrevented) return;
-        const destination = new URL(keyLink.href);
-        destination.searchParams.set('from', '27506687');
-        keyLink.href = destination.href;
-
-        if (!isPlainClick(event)) return;
-        event.preventDefault();
-        openExternal(destination.href);
-    });
-
-    const balanceLine = document.getElementById('twocaptcha-balance');
-    if (balanceLine) {
-        fetch('/settings/github/balance', {headers: {'Accept': 'application/json'}})
-            .then(response => (response.ok ? response.json() : null))
-            .then(data => {
-                if (!data || !data.available) return;
-                window.setMessage(balanceLine, '{credits} credits remaining', {credits: data.credits});
-            })
-            .catch(() => {});
-    }
-
     const account = document.getElementById('github-account');
     const code = document.getElementById('github-device-code');
     if (!account || !code) return;
@@ -89,6 +55,7 @@
             if (!updated) return false;
             if (!updated.querySelector('#github-device-code')) {
                 account.replaceChildren(...updated.childNodes);
+                window.refreshTwocaptcha?.();
                 return true;
             }
             const notice = updated.querySelector('[role="status"]');

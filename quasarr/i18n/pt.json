@@ -994,5 +994,9 @@
   "Haul did not extract the archive.": "O Haul não extraiu o arquivo compactado.",
   "Browser request skipped: nobody waits for it anymore": "Solicitação do navegador pulada: ninguém mais está esperando por ela",
   "The browser is busy with other requests. Try again in a moment.": "O navegador está ocupado com outras solicitações. Tente novamente em instantes.",
-  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "O navegador está ocupado, por isso uma solicitação a {site} foi pulada. Tente novamente em instantes."
+  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "O navegador está ocupado, por isso uma solicitação a {site} foi pulada. Tente novamente em instantes.",
+  "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "A resolução automática de CAPTCHA está ativa, mas nenhuma chave API do 2Captcha está configurada.",
+  "2Captcha rejected the configured API key.": "O 2Captcha rejeitou a chave API configurada.",
+  "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "O saldo do 2Captcha é 0. A resolução automática de CAPTCHA está bloqueada.",
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "O saldo do 2Captcha está baixo ({balance}). Recarregue antes que a resolução pare."
 }

@@ -21,10 +21,11 @@ from quasarr.downloads.mirror_filters import link_priority_rank
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key
-from quasarr.providers.log import info, warn
+from quasarr.providers.log import error, info, warn
 from quasarr.providers.notifications import update_release_notification
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
 from quasarr.providers.statistics import StatsHelper
+from quasarr.providers.twocaptcha import remember_account
 from quasarr.storage.categories import (
     get_download_category_from_package_id,
     get_download_category_mirrors,
@@ -696,6 +697,47 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
             info(translate("Error moving to failed: {e}", e=e))
 
         return abort(500, "Failed")
+
+    @app.put("/sponsors_helper/api/solver_status/")
+    @authorize
+    def solver_status_api(payload=None, revision=None):
+        try:
+            if not local_ipc:
+                payload = json.loads(request.body.read().decode("utf-8"))
+            if not isinstance(payload, dict):
+                abort(400, "Invalid solver status")
+            state = str(payload.get("state") or "unknown")
+            balance = payload.get("balance")
+            if state not in {"ok", "low", "empty", "invalid", "missing", "unknown"}:
+                abort(400, "Invalid solver status")
+            config = Config("SponsorsHelper")
+            remember_account(config.get("twocaptcha") or "", state, balance)
+            if state == "missing":
+                warn(
+                    translate(
+                        "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured."
+                    )
+                )
+            elif state == "invalid":
+                error(translate("2Captcha rejected the configured API key."))
+            elif state == "empty":
+                error(
+                    translate(
+                        "2Captcha balance is 0. Automatic CAPTCHA solving is blocked."
+                    )
+                )
+            elif state == "low":
+                warn(
+                    translate(
+                        "2Captcha balance is low ({balance}). Top it up before solving stops.",
+                        balance=balance,
+                    )
+                )
+            return "ok"
+        except HTTPResponse:
+            raise
+        except Exception as exc:
+            abort(500, str(exc))
 
     @app.put("/sponsors_helper/api/set_sponsor_status/")
     @authorize

@@ -44,6 +44,8 @@ def _sites_status(working, total, broken, needs=0):
 
 
 def render_overview(*, ctx, pending, logout):
+    from quasarr.api.config.sponsors import render_solving_alert
+
     status = settings_status(ctx)
     working, total = ctx["working_count"], ctx["total_count"]
     needs = ctx["issue_count"]
@@ -150,7 +152,7 @@ def render_overview(*, ctx, pending, logout):
     )
     info = f"""
     <h2 class="overview" data-ui>Overview</h2>
-    <div class="dash"><div class="tiles" id="tiles">{"".join(tiles)}
+    <div class="dash">{render_solving_alert()}<div class="tiles" id="tiles">{"".join(tiles)}
     </div>
     {link_group}
     </div>

@@ -40,6 +40,12 @@ def render_centered_html(inner_content, footer_content=""):
             )
             shared_state.update("helper_active", False)
 
+    helper_active = shared_state.values.get("helper_active", False)
+    if helper_active:
+        from quasarr.api.config.sponsors import solving_blocked
+
+        helper_active = not solving_blocked()
+
     return render_layout(
         inner_content,
         footer_content,
@@ -47,7 +53,7 @@ def render_centered_html(inner_content, footer_content=""):
         token=browser_action_token(),
         path=None if request.environ.get("quasarr.setup") else request.path,
         version=get_version(),
-        helper_active=shared_state.values.get("helper_active", False),
+        helper_active=helper_active,
     )
 
 

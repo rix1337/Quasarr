@@ -341,6 +341,13 @@ class SettingsLiveTests(unittest.TestCase):
             patch("quasarr.api.config.sponsors.settings_available", return_value=True)
         )
         Config("SponsorsHelper").save("github_token", "synthetic-github-token")
+        Config("SponsorsHelper").save("twocaptcha", "synthetic-key")
+        self.enterContext(
+            patch(
+                "quasarr.providers.twocaptcha.request_account",
+                return_value=("ok", "$5.00"),
+            )
+        )
         self.values.update(helper_active=True, helper_last_seen=time.time())
         self.open("/")
         tile = self.page.locator("#tile-downloader + #tile-github")
@@ -364,6 +371,64 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page.get_by_text("DeathByCaptcha")).to_have_count(0)
         self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/settings")
+
+    def test_an_empty_balance_blocks_solving_after_the_page_is_shown(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.enterContext(
+            patch("quasarr.api.config.sponsors.settings_available", return_value=True)
+        )
+        self.page.context.route(
+            "https://2captcha.com/**", lambda route: route.fulfill(body="Test 2Captcha")
+        )
+        Config("SponsorsHelper").save("github_token", "synthetic-github-token")
+        Config("SponsorsHelper").save("twocaptcha", "synthetic-key")
+        self.values.update(helper_active=True, helper_last_seen=time.time())
+        account = self.enterContext(
+            patch("quasarr.providers.twocaptcha.request_account")
+        )
+        places = (
+            ("/", "#tile-github"),
+            ("/settings", "#card-github"),
+            ("/settings/github", "#solving-status"),
+        )
+        for state, balance in (("empty", "$0.00"), ("low", "$0.40"), ("ok", "$5.00")):
+            account.return_value = (state, balance)
+            for path, place in places:
+                with self.subTest(state=state, path=path):
+                    # nothing is known yet: the page itself brings the balance
+                    self.values.pop("twocaptcha_account", None)
+                    self.open(path)
+                    alert = self.page.locator("#solving-alert")
+                    light = {"empty": "error", "low": "warn", "ok": "ok"}[state]
+                    expect(self.page.locator(f"{place} .status-light")).to_have_class(
+                        f"status-light {light}"
+                    )
+                    if state == "ok":
+                        expect(alert).to_be_hidden()
+                        continue
+                    expect(alert).to_have_class(f"solving-alert {light}")
+                    expect(alert).to_contain_text(balance)
+                    expect(self.page.locator(place)).to_contain_text(balance)
+                    link = alert.get_by_role("link", name="Top up 2Captcha")
+                    expect(link).to_have_attribute("href", "https://2captcha.com/")
+                    if shots := os.environ.get("SETTINGS_SHOTS"):
+                        name = f"solving-{state}-{place[1:]}.png"
+                        self.page.screenshot(path=f"{shots}/{name}")
+                    with self.page.expect_popup() as popup:
+                        link.click()
+                    expect(popup.value).to_have_url(
+                        "https://2captcha.com/?from=27506687"
+                    )
+                    popup.value.close()
+
+        account.return_value = ("empty", "$0.00")
+        self.values.pop("twocaptcha_account", None)
+        self.open("/")
+        self.page.locator("#ui-language").select_option("de")
+        alert = self.page.locator("#solving-alert")
+        expect(alert).to_contain_text("Die automatische CAPTCHA-Lösung ist blockiert.")
+        expect(alert.get_by_role("link")).to_have_text("2Captcha aufladen")
+        expect(self.page.locator("#tile-github")).to_contain_text("Blockiert")
 
     def test_twocaptcha_link_opens_even_with_popups_blocked(self):
         self.enterContext(

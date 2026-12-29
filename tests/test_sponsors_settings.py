@@ -1,18 +1,32 @@
+import inspect
 import io
+import json
+import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from threading import RLock
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
 
+import requests
 from bottle import Bottle
+from test_sites_i18n import catalogs
 
 from quasarr.api import create_helper_dispatch
 from quasarr.api.companion import setup_companion_routes
-from quasarr.api.config.sponsors import setup_sponsors_settings
-from quasarr.providers import auth, shared_state
+from quasarr.api.config.sponsors import (
+    BALANCE_LINES,
+    SOLVING_PROBLEMS,
+    save_twocaptcha_key,
+    setup_sponsors_settings,
+    solving_alert,
+    solving_blocked,
+)
+from quasarr.providers import auth, shared_state, twocaptcha
+from quasarr.providers.twocaptcha import cached_account
 from quasarr.storage.config import Config
 
 
@@ -109,7 +123,8 @@ class SponsorsSettingsTests(unittest.TestCase):
             clock.return_value = 120
             self.assertIn("GitHub connected.", action("check")[1])
 
-        _, page = action("twocaptcha", credential="private-provider")
+        with self.balance("5"):
+            _, page = action("twocaptcha", credential="private-provider")
         self.assertIn('value="***"', page)
         for secret in ("private-token", "private-provider"):
             self.assertNotIn(secret, page)
@@ -189,51 +204,139 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertNotIn("Sign in to GitHub", page)
         self.assertNotIn('name="csrf"', page)
 
-    def test_twocaptcha_balance_line_and_endpoint(self):
-        import json as jsonlib
+    def balance(self, answer, status=1):
+        """2Captcha answers every request with this balance or error."""
+        reply = Mock()
+        reply.json.return_value = {"status": status, "request": answer}
+        return patch("quasarr.providers.twocaptcha.requests.get", return_value=reply)
 
-        import requests
+    def endpoint(self):
+        status, body = self.call(path="/settings/github/balance")
+        self.assertEqual(200, status)
+        return json.loads(body)
 
-        config = Config("SponsorsHelper")
-        path = "/settings/github/balance"
-        # Without a saved key the page omits the line and the endpoint abstains.
-        status, body = self.call(path=path)
-        self.assertEqual(status, 200)
-        self.assertEqual(jsonlib.loads(body), {"available": False})
-        self.assertNotIn('id="twocaptcha-balance"', self.call()[1])
+    def expire_cache(self):
+        account = dict(shared_state.values["twocaptcha_account"], checked_at=0)
+        shared_state.update("twocaptcha_account", account)
 
-        config.save("twocaptcha", "private-provider")
-        self.assertIn('id="twocaptcha-balance"', self.call()[1])
+    def activate(self):
+        Config("SponsorsHelper").save("github_token", "synthetic-github-token")
+        shared_state.update("helper_active", True)
+        shared_state.update("helper_last_seen", time.time())
 
-        with patch("quasarr.api.config.sponsors.requests.get") as get:
-            get.return_value.raise_for_status.return_value = None
-            get.return_value.json.return_value = {"status": 1, "request": "12.3456"}
-            status, body = self.call(path=path)
-        self.assertEqual(status, 200)
-        self.assertEqual(jsonlib.loads(body), {"available": True, "credits": "12.35"})
-        # The stored key is sent to 2Captcha, never rendered to the page.
-        self.assertEqual(get.call_args.kwargs["params"]["key"], "private-provider")
-        self.assertNotIn("private-provider", self.call()[1])
+    def save_key(self, value):
+        csrf = self.call()[1].split('name="csrf" value="')[1].split('"')[0]
+        return self.call({"action": "twocaptcha", "csrf": csrf, "credential": value})[1]
 
+    def test_only_a_key_that_twocaptcha_accepts_is_saved(self):
+        def saved():
+            return Config("SponsorsHelper").get("twocaptcha")
+
+        with self.balance("5"):
+            self.assertNotIn('id="twocaptcha-error"', self.save_key("good-key"))
+        self.assertEqual("good-key", saved())
+        for error in ("ERROR_KEY_DOES_NOT_EXIST", "ERROR_WRONG_USER_KEY"):
+            with self.balance(error, status=0):
+                page = self.save_key("bad-key")
+            self.assertIn("2Captcha rejected this API key. It was not saved.", page)
+            self.assertEqual("good-key", saved())
         with patch(
-            "quasarr.api.config.sponsors.requests.get",
+            "quasarr.providers.twocaptcha.requests.get",
             side_effect=requests.RequestException("down"),
         ):
-            self.assertEqual(
-                jsonlib.loads(self.call(path=path)[1]), {"available": False}
-            )
+            self.assertIn("could not check this API key", self.save_key("other-key"))
+        self.assertIn("Enter a valid 2Captcha API key.", self.save_key(" "))
+        self.assertEqual("good-key", saved())
+        # A refused key leaves the known balance of the saved one alone.
+        self.assertEqual(("ok", "$5.00"), cached_account("good-key"))
+        # An empty account is valid: it is saved, and solving shows as blocked.
+        with self.balance("0"):
+            self.save_key("empty-key")
+        self.assertEqual("empty-key", saved())
 
-        with patch("quasarr.api.config.sponsors.requests.get") as get:
-            get.return_value.raise_for_status.return_value = None
-            get.return_value.json.return_value = {
-                "status": 0,
-                "request": "ERROR_WRONG_USER_KEY",
-            }
-            self.assertEqual(
-                jsonlib.loads(self.call(path=path)[1]), {"available": False}
-            )
+    def test_balance_decides_between_fine_low_and_blocked(self):
+        self.activate()
+        Config("SponsorsHelper").save("twocaptcha", "private-provider")
+        for answer, light, amount in (
+            ("12.3456", "ok", "$12.34"),
+            ("1", "ok", "$1.00"),
+            ("0.999", "warn", "$0.99"),
+            ("0.00001", "warn", "$0.00"),
+            ("0", "error", "$0.00"),
+            ("-0.10", "error", "-$0.10"),
+        ):
+            with self.subTest(answer=answer):
+                shared_state.update("twocaptcha_account", {})
+                with self.balance(answer) as get:
+                    data = self.endpoint()
+                self.assertEqual("private-provider", get.call_args[1]["params"]["key"])
+                self.assertEqual(light, data["status"]["state"])
+                self.assertEqual({"balance": amount}, data["balance"]["values"])
+                self.assertEqual(light == "error", solving_blocked())
+                if light == "ok":
+                    self.assertIsNone(data["alert"])
+                    continue
+                self.assertEqual(light, data["alert"]["state"])
+                self.assertEqual("Top up 2Captcha", data["alert"]["action"])
+                self.assertIn(amount, self.call()[1])
 
-        self.assertEqual(self.call(path=path, authenticated=False)[0], 401)
+    def test_missing_or_invalid_key_blocks_solving(self):
+        self.assertIsNone(solving_alert())  # nobody signed in
+        self.activate()
+        self.assertEqual("Blocked · No 2Captcha key", self.endpoint()["status"]["key"])
+        Config("SponsorsHelper").save("twocaptcha", "private-provider")
+        self.assertFalse(solving_blocked())  # not checked yet
+        with self.balance("ERROR_WRONG_USER_KEY", status=0):
+            data = self.endpoint()
+        self.assertEqual("Blocked · Invalid 2Captcha key", data["status"]["key"])
+        page = self.call()[1]
+        self.assertIn('<div class="solving-alert error" id="solving-alert"', page)
+        self.assertIn("Automatic CAPTCHA solving inactive", page)
+        self.assertNotIn("private-provider", page)
+        # A stored DeathByCaptcha token still solves without 2Captcha.
+        Config("SponsorsHelper").save("deathbycaptcha", "synthetic-legacy")
+        self.assertFalse(solving_blocked())
+
+    def test_pages_use_the_cached_balance_and_never_wait_for_twocaptcha(self):
+        self.activate()
+        Config("SponsorsHelper").save("twocaptcha", "private-provider")
+        with self.balance("0") as get:
+            self.call()
+            get.assert_not_called()
+            self.endpoint()
+            self.endpoint()
+            self.assertEqual(1, get.call_count)
+            self.assertIn("Blocked · 2Captcha balance $0.00", self.call()[1])
+            self.assertEqual(1, get.call_count)
+        self.expire_cache()
+        with patch(
+            "quasarr.providers.twocaptcha.requests.get",
+            side_effect=requests.RequestException("down"),
+        ):
+            # An outage keeps the last known balance.
+            self.assertEqual("error", self.endpoint()["status"]["state"])
+        self.expire_cache()
+        with self.balance("5"), twocaptcha._checking:
+            # While one request runs, others answer from the cache.
+            self.assertEqual("error", self.endpoint()["status"]["state"])
+        with self.balance("5"):
+            self.assertEqual("ok", self.endpoint()["status"]["state"])
+        path = "/settings/github/balance"
+        self.assertEqual(401, self.call(path=path, authenticated=False)[0])
+
+    def test_every_twocaptcha_text_is_translated(self):
+        texts = {text for problem in SOLVING_PROBLEMS.values() for text in problem[1:]}
+        texts |= {line for _, line in BALANCE_LINES.values()}
+        texts.add("Access")
+        source = inspect.getsource(save_twocaptcha_key)
+        texts |= set(re.findall(r'return "([^"]+)"', source))
+        self.assertEqual(17, len(texts))
+        for language, catalog in catalogs().items():
+            for text in texts:
+                with self.subTest(language=language, text=text):
+                    self.assertEqual(
+                        re.findall(r"{\w+}", text), re.findall(r"{\w+}", catalog[text])
+                    )
 
     def test_requires_admin_auth_and_csrf(self):
         self.assertEqual(self.call(authenticated=False)[0], 401)

@@ -28,6 +28,7 @@ body .inner:has(.sites) { max-width: 760px; }
 .group-foot a { color: var(--link-color); }
 .group + .setup-alert { margin-top: 16px; }
 .group-note:empty { display: none; }
+.group-note[data-state=warn] { color: var(--warn-color); }
 .group-note[data-state=error] { color: var(--error-color); }
 .group-note[data-state=success] { color: var(--success-color); }
 
