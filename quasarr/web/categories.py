@@ -7,6 +7,7 @@ from html import escape
 from quasarr.constants import (
     DOWNLOAD_CATEGORIES,
     RECOMMENDED_HOSTERS,
+    SEARCH_CAT_SHOWS_ANIME,
     SHARE_HOSTERS,
 )
 from quasarr.providers.html_templates import render_form
@@ -140,6 +141,10 @@ def render_categories(
         <button class="btn-primary" data-category-action="editSearchCategory" data-args="{search_data}">Edit</button>
         """
 
+        hint_html = ""
+        if int(cat_id) == SEARCH_CAT_SHOWS_ANIME:
+            hint_html = '<a class="category-subnote" href="/help#sonarr-anime">Use the Standard series type for anime in Sonarr</a>'
+
         inherited_subcats = grouped_default_subcategories.get(cat_id, [])
         category_pills = [f"{name} ({cat_id})"] + [
             f"{sub_details['name']} ({sub_cat_id})"
@@ -161,6 +166,7 @@ def render_categories(
                 <div class="category-subcategories">
                     {category_pills_html}
                 </div>
+                {hint_html}
             </div>
             <div class="category-actions">
                 {edit_btn}

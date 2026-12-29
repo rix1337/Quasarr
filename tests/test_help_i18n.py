@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from test_sites_i18n import catalogs
 
+from quasarr.web import categories as categories_page
 from quasarr.web import help as help_page
 from quasarr.web.userscript import SCRIPTS
 
@@ -89,6 +90,35 @@ class HelpTranslationTests(unittest.TestCase):
         self.assertIn('id="pyload-script-copy">Copy script</button>', section)
         self.assertIn('id="pyload-script-status" role="status"', section)
         self.assertIn('src="/static/help.js"', html)
+
+    def test_only_the_default_anime_category_links_to_the_sonarr_help(self):
+        anime, custom = 5070, 105070
+        categories = {
+            5000: {"name": "TV", "emoji": "x"},
+            anime: {"name": "TV/Anime", "emoji": "x"},
+            custom: {"name": "Mine", "emoji": "x", "base_type": anime},
+        }
+        with patch.object(categories_page, "render_form", side_effect=lambda _, h: h):
+            html = categories_page.render_categories(
+                categories=[],
+                mirrors_by_category={},
+                default_search_cats=[(c, categories[c]) for c in (5000, anime)],
+                custom_search_cats=[(custom, categories[custom])],
+                grouped_default_subcategories={},
+                sorted_search_cats=list(categories.items()),
+                sources_by_category={c: [] for c in categories},
+                capabilities={5000: 5000, anime: anime, custom: anime},
+                supported_categories_per_source={},
+                hostnames=[],
+            )
+        links = re.findall(r'<a [^>]*href="/help#([\w-]+)">([^<]+)</a>', html)
+        self.assertEqual(1, len(links))
+        self.assertLess(html.index("TV/Anime (5070)"), html.index("/help#"))
+        self.assertLess(html.index("/help#"), html.index("Custom (105070"))
+        anchor, text = links[0]
+        self.assertIn(f'id="{anchor}"', help_html())
+        for language, catalog in catalogs().items():
+            self.assertIn(text, catalog, f"missing in {language}.json")
 
 
 if __name__ == "__main__":
