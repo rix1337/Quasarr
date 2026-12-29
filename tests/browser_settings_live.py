@@ -367,7 +367,7 @@ class SettingsLiveTests(unittest.TestCase):
         )
         key_link = self.page.get_by_role("link", name="Get a 2Captcha key")
         expect(key_link).to_be_visible()
-        expect(key_link).to_have_attribute("href", "https://2captcha.com/")
+        expect(key_link).to_have_attribute("href", "/go/2c")
         expect(self.page.get_by_text("DeathByCaptcha")).to_have_count(0)
         self.page.locator(".crumb-up").click()
         expect(self.page).to_have_url(f"{self.base}/settings")
@@ -410,7 +410,7 @@ class SettingsLiveTests(unittest.TestCase):
                     expect(alert).to_contain_text(balance)
                     expect(self.page.locator(place)).to_contain_text(balance)
                     link = alert.get_by_role("link", name="Top up 2Captcha")
-                    expect(link).to_have_attribute("href", "https://2captcha.com/")
+                    expect(link).to_have_attribute("href", "/go/2c")
                     if shots := os.environ.get("SETTINGS_SHOTS"):
                         name = f"solving-{state}-{place[1:]}.png"
                         self.page.screenshot(path=f"{shots}/{name}")

@@ -166,7 +166,7 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertEqual(github_status()[0], "ok")
         _, page = self.call()
         self.assertIn("status-light ok", page)
-        self.assertIn('href="https://2captcha.com/"', page)
+        self.assertIn('href="/go/2c"', page)
         self.assertIn("Get a 2Captcha key", page)
         shared_state.update(
             "helper_entitlement", {"kind": "contributor", "days_left": 24}
@@ -188,6 +188,10 @@ class SponsorsSettingsTests(unittest.TestCase):
         self.assertEqual(
             runtime_settings()["deathbycaptcha"], "synthetic-legacy-credential"
         )
+
+    def test_twocaptcha_referral_link_is_masked_behind_a_redirect(self):
+        status, _ = self.call(path="/go/2c")
+        self.assertEqual(302, status)
 
     def test_missing_runtime_explains_the_official_docker_image(self):
         with patch.dict("os.environ", {"QUASARR_HELPER_SOCKET": ""}):

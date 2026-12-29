@@ -4,15 +4,12 @@
     document.addEventListener('click', event => {
         const link = event.target.closest?.('a[data-twocaptcha]');
         if (!link || event.defaultPrevented) return;
-        const destination = new URL(link.href);
-        destination.searchParams.set('from', '27506687');
-        link.href = destination.href;
-
+        const destination = link.href;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        const tab = window.open(destination.href, '_blank');
+        const tab = window.open(destination, '_blank');
         if (tab) tab.opener = null;
-        else location.assign(destination.href);
+        else location.assign(destination);
     });
 
     function showStatus(status) {

@@ -30,6 +30,8 @@ from quasarr.web.settings import _action, _field, group, light, message
 CLIENT_ID = "Ov23liHMH9Bg5O7qBN9f"
 DEVICE_URL = "https://github.com/login/device"
 PROVIDERS = ("twocaptcha", "deathbycaptcha")
+TWOCAPTCHA_REFERRAL_URL = "https://2captcha.com/?from=27506687"
+TWOCAPTCHA_LINK_PATH = "/go/2c"
 
 
 class DeviceFlow:
@@ -240,7 +242,7 @@ def solving_blocked():
 
 def twocaptcha_link(label):
     return (
-        '<a data-twocaptcha href="https://2captcha.com/" '
+        f'<a data-twocaptcha href="{TWOCAPTCHA_LINK_PATH}" '
         f'rel="sponsored noopener noreferrer" target="_blank">{message(label)}</a>'
     )
 
@@ -434,6 +436,11 @@ def setup_sponsors_settings(app):
     {provider}
 </div>
 """)
+
+    @app.get(TWOCAPTCHA_LINK_PATH)
+    def twocaptcha_go():
+        response.set_header("Cache-Control", "no-store")
+        redirect(TWOCAPTCHA_REFERRAL_URL)
 
     @app.get("/settings/github")
     def show():
