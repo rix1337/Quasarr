@@ -22,6 +22,7 @@ from quasarr.providers.utils import check_links_online_status, generate_status_u
 from quasarr.search.sources.templates.dl.password_image import read_password_image
 
 _PLAINTEXT_URL_RE = re.compile(r"https?://[^\s<>'\"]+", re.IGNORECASE)
+_PASSWORD_LABEL_RE = re.compile(r"^\s*(?:pw|pass|passwort|password)\s*:?\s*$", re.I)
 _TRAILING_URL_CHARS = ".,;:)]}"
 
 
@@ -232,11 +233,33 @@ def _normalize_mirror_name(name):
     return normalized
 
 
+def _inline_password_image(soup):
+    """Return the image directly following a password label, outside spoilers."""
+    for label in soup.find_all(string=_PASSWORD_LABEL_RE):
+        if label.find_parent(class_="bbCodeSpoiler"):
+            continue
+        for element in label.next_elements:
+            if isinstance(element, NavigableString):
+                if element.strip(" \t\r\n\xa0:"):
+                    break
+            elif element.name == "img":
+                if "bbImage" in element.get("class", []) and element.get("src"):
+                    return element
+                break
+    return None
+
+
 def _extract_password_from_post(soup, host, user_agent=None):
     """
     Extract password from forum post using multiple strategies.
     Returns empty string if no password found or if explicitly marked as 'no password'.
     """
+    badge = _inline_password_image(soup)
+    if badge:
+        # The site's own badges show its bare domain in artwork too ornate for OCR.
+        password = user_agent and read_password_image(badge["src"], user_agent)
+        return password or host
+
     post_text = soup.get_text()
     post_text = re.sub(r"\s+", " ", post_text).strip()
 
