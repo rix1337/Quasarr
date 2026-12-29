@@ -261,6 +261,10 @@ def render_help(hostnames):
     </ul>
   </details>
 
+  <h4 id="sonarr-anime" data-ui>Anime in Sonarr</h4>
+  <p data-ui>Set the series type of all shows in Sonarr to Standard, including anime. Quasarr does not support the Anime series type.</p>
+  <p data-ui>With the Anime series type, Sonarr may miss releases and season packs.</p>
+
   <h3 id="prowlarr" data-ui>Prowlarr</h3>
   <p data-ui><span data-ui>Add Quasarr as a</span> <strong data-ui>Generic Newznab Indexer</strong>.</p>
   <ul>
