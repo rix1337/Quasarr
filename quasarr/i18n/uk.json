@@ -993,6 +993,7 @@
   "pyLoad could not enable archive cleanup. Check the API key’s Settings permission.": "pyLoad не вдалося ввімкнути очищення архівів. Перевірте, чи має ключ API дозвіл Settings.",
   "Haul did not extract the archive.": "Haul не розпакував архів.",
   "Browser request skipped: nobody waits for it anymore": "Запит до браузера пропущено: на нього більше ніхто не чекає",
+  "{source} is limiting requests. Try again in a moment.": "{source} обмежує запити. Спробуйте ще раз трохи пізніше.",
   "The browser is busy with other requests. Try again in a moment.": "Браузер зайнятий іншими запитами. Спробуйте ще раз трохи згодом.",
   "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "Браузер зайнятий, тому запит до {site} пропущено. Спробуйте ще раз трохи згодом.",
   "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "Автоматичне розв’язання CAPTCHA активне, але API-ключ 2Captcha не налаштовано.",

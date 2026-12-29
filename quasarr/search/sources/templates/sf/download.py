@@ -3,6 +3,7 @@
 # Project by https://github.com/rix1337
 
 import re
+import time
 from datetime import datetime
 
 import requests
@@ -14,9 +15,36 @@ from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSo
 from quasarr.downloads.sources.helpers.redirect import resolve_crypter_redirect
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import LazyBrowserSolverSession
-from quasarr.providers.hostname_issues import mark_hostname_issue
+from quasarr.providers.hostname_issues import (
+    SiteRateLimitedError,
+    is_rate_limited,
+    mark_hostname_issue,
+)
 from quasarr.providers.log import debug, info, warn
 from quasarr.search.sources.templates import site_url
+
+# SF lifts its request limit after roughly ten seconds. One grab waits at most
+# this often in total, so Sonarr still gets its answer in time.
+RATE_LIMIT_WAIT_SECONDS = 5
+RATE_LIMIT_MAX_WAITS = 5
+
+
+class _RateLimitedSession:
+    """Waits out SF's request limit, which covers pages, API and redirects alike."""
+
+    def __init__(self, session):
+        self.session = session
+        self.waits_left = RATE_LIMIT_MAX_WAITS
+
+    def get(self, *args, **kwargs):
+        while is_rate_limited(response := self.session.get(*args, **kwargs)):
+            if not self.waits_left:
+                error = SiteRateLimitedError(Source.initials)
+                mark_hostname_issue(Source.initials, "download", error)
+                raise error
+            self.waits_left -= 1
+            time.sleep(RATE_LIMIT_WAIT_SECONDS)
+        return response
 
 
 class Source(AbstractDownloadSource):
@@ -37,6 +65,7 @@ class Source(AbstractDownloadSource):
         """
         SF source handler - resolves redirects and returns filecrypt links.
         """
+        cf_session = _RateLimitedSession(cf_session)
         sf = shared_state.values["config"]("Hostnames").get(Source.initials)
         user_agent = shared_state.values["user_agent"]
 
@@ -193,6 +222,8 @@ class Source(AbstractDownloadSource):
                 if real_url:
                     resolved.append([real_url, mirror_name])
             return {"links": resolved, "imdb_id": imdb_id}
+        except SiteRateLimitedError:
+            raise
         except Exception as e:
             mark_hostname_issue(Source.initials, "download", e)
 

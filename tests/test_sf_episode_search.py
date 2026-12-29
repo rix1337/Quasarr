@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from quasarr.providers.hostname_issues import SiteRateLimitedError
 from quasarr.search.sources.templates.sf import download as sf_download
 from quasarr.search.sources.templates.sf import search as sf
 
@@ -260,6 +261,58 @@ class SfDownloadMirrorPriorityTests(unittest.TestCase):
         self.assertEqual(result["links"], [])
         self.assertTrue(result["terminal"])
         self.assertIn("offline", str(result["error"]))
+
+    def run_limited(self, limited_answers):
+        class LimitedSession(FakeCfSession):
+            def get(self, url, *args, **kwargs):
+                response = super().get(url, *args, **kwargs)
+                if "/api/v1/" in url and len(self.requested_urls) < limited_answers + 2:
+                    payload = {"error": "limit reached"}
+                    return FakeResponse('{"error":"limit reached"}', payload)
+                return response
+
+        with (
+            patch(f"{__name__}.FakeCfSession", LimitedSession),
+            patch.object(sf_download.time, "sleep") as sleep,
+        ):
+            try:
+                return run_download(SEASON_TITLE, ["ddownload"]), sleep
+            except SiteRateLimitedError as e:
+                return e, sleep
+
+    def test_short_request_limit_is_waited_out(self):
+        links, sleep = self.run_limited(2)
+        self.assertEqual(
+            links, [["https://sf.invalid/external/2/season-dd/resolved", "ddownload"]]
+        )
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_lasting_request_limit_is_raised(self):
+        result, sleep = self.run_limited(99)
+        self.assertIsInstance(result, SiteRateLimitedError)
+        self.assertEqual(sleep.call_count, sf_download.RATE_LIMIT_MAX_WAITS)
+
+    def test_limited_redirect_is_not_a_missing_mirror(self):
+        class LimitedRedirects(FakeCfSession):
+            def get(self, url, *args, **kwargs):
+                if "/external/" in url:
+                    payload = {"error": "limit reached"}
+                    return FakeResponse('{"error":"limit reached"}', payload)
+                return super().get(url, *args[:2])
+
+        with (
+            patch.object(sf_download, "mark_hostname_issue"),
+            patch.object(sf_download.time, "sleep"),
+            self.assertRaises(SiteRateLimitedError),
+        ):
+            sf_download.Source()._get_download_links(
+                fake_shared_state(),
+                "https://sf.invalid/synthetic-show/1",
+                ["ddownload"],
+                SEASON_TITLE,
+                "",
+                LimitedRedirects(),
+            )
 
     def test_release_with_several_groups_is_resolved(self):
         # Search offers the title as the page names it, slash included.

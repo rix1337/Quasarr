@@ -214,20 +214,24 @@ class NativeHaulTests(unittest.TestCase):
                 self.assertEqual({}, native_downloads._pending)
                 self.assertFalse(DataBase("failed").retrieve_all_titles())
 
-    def test_grab_during_a_busy_browser_can_be_repeated(self):
-        reason = LogMessage("Synthetic busy browser")
-        result = {
-            "success": False,
-            "transient": True,
-            "browser_busy": True,
-            "package_id": None,
-            "reason": reason,
-        }
-        with patch("quasarr.api.native.download", return_value=result):
-            status, _, body = self.grab()
-        self.assertEqual((503, "browser_busy"), (status, body["error"]["code"]))
-        self.assertEqual(reason, body["error"]["message"])
-        self.assertFalse(DataBase("failed").retrieve_all_titles())
+    def test_grab_during_a_busy_browser_or_site_can_be_repeated(self):
+        reason = LogMessage("Synthetic busy reason")
+        for code in ("browser_busy", "site_busy"):
+            result = {
+                "success": False,
+                "transient": True,
+                code: True,
+                "package_id": None,
+                "reason": reason,
+            }
+            with (
+                self.subTest(code=code),
+                patch("quasarr.api.native.download", return_value=result),
+            ):
+                status, _, body = self.grab()
+                self.assertEqual((503, code), (status, body["error"]["code"]))
+                self.assertEqual(reason, body["error"]["message"])
+                self.assertFalse(DataBase("failed").retrieve_all_titles())
         self.assertIn(self.grab()[0], (200, 201))
 
     def test_removal_starting_during_a_real_grab_answers_503(self):

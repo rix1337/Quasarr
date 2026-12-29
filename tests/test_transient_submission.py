@@ -24,6 +24,7 @@ from quasarr.downloads.backends import (
 )
 from quasarr.downloads.packages import delete_package
 from quasarr.providers import shared_state
+from quasarr.providers.hostname_issues import SiteRateLimitedError
 from quasarr.providers.utils import generate_download_link
 from quasarr.storage.config import Config
 from quasarr.storage.sqlite_database import DataBase
@@ -206,6 +207,15 @@ class TransientSubmissionTests(unittest.TestCase):
         ):
             for _, add in self.cases():
                 self.assert_not_submitted(add(), "JDownloader is unavailable.")
+
+    def test_rate_limited_site_is_reported_without_an_id_and_can_be_retried(self):
+        for _, add in self.cases():
+            self.source.get_download_links.side_effect = SiteRateLimitedError("xx")
+            self.assert_not_submitted(
+                add(), "XX is limiting requests. Try again in a moment."
+            )
+            self.source.get_download_links.side_effect = None
+            self.assertTrue(delete_package(shared_state, self.assert_accepted(add())))
 
     def test_rejected_links_keep_the_failed_release(self):
         self.haul.link_outcome = 422

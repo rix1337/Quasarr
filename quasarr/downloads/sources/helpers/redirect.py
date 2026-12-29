@@ -9,7 +9,7 @@ import requests
 
 from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.i18n import translate
-from quasarr.providers.hostname_issues import mark_hostname_issue
+from quasarr.providers.hostname_issues import SiteRateLimitedError, mark_hostname_issue
 from quasarr.providers.log import debug, warn
 from quasarr.providers.public_http import public_http_session
 from quasarr.providers.utils import (
@@ -109,6 +109,8 @@ def resolve_crypter_redirect(
                         document_start_js=chain_recorder_js,
                         execute_js=NAVIGATION_CHAIN_READ_JS,
                     )
+            except SiteRateLimitedError:
+                raise
             except Exception as e:
                 warn(
                     translate(

@@ -41,6 +41,30 @@ class BrowserBusyError(SiteUnreachableError, requests.RequestException, RuntimeE
         super().__init__(self.reason)
 
 
+class SiteRateLimitedError(SiteUnreachableError):
+    """The site refused a request for now; the release itself did not fail."""
+
+    def __init__(self, shorthand):
+        self.reason = LogMessage(
+            "{source} is limiting requests. Try again in a moment.",
+            source=shorthand.upper(),
+        )
+        super().__init__("Request limit reached")
+
+
+def is_rate_limited(response):
+    if response.status_code == 429:
+        return True
+    # The rate-limit JSON can arrive with HTTP 200, including via the browser.
+    if '"limit reached"' not in response.text:
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        return False
+    return isinstance(payload, dict) and payload.get("error") == "limit reached"
+
+
 # a trial run of a site's code (checking a pasted hostname) records no issues
 _quiet = ContextVar("quiet_hostname_issues", default=False)
 
