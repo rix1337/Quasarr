@@ -41,3 +41,11 @@ a.tile::after { content: "›"; position: absolute; inset-inline-end: 14px; top:
 .page-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-muted); }
 .settings-body { min-width: 0; }
 .help-group { margin-top: 20px; }
+
+/* automatic CAPTCHA solving needs money: amber runs low, red is blocked */
+.solving-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 16px;
+  padding: 14px 16px; border: 1.5px solid var(--warn-color); border-radius: 12px; color: var(--fg-color);
+  background: color-mix(in srgb, var(--warn-color) 14%, var(--card-bg)); }
+.solving-alert.error { border: 2px solid var(--error-color); background: var(--error-bg); font-weight: 600; }
+.solving-alert-text { flex: 1 1 16rem; min-width: 0; }
+.solving-alert a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .21em; }

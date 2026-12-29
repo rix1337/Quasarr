@@ -994,5 +994,9 @@
   "Haul did not extract the archive.": "Haul 未解压该压缩包。",
   "Browser request skipped: nobody waits for it anymore": "已跳过浏览器请求：不再有人等待其结果",
   "The browser is busy with other requests. Try again in a moment.": "浏览器正忙于处理其他请求。请稍后重试。",
-  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "浏览器正忙，已跳过对 {site} 的请求。请稍后重试。"
+  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "浏览器正忙，已跳过对 {site} 的请求。请稍后重试。",
+  "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "自动 CAPTCHA 破解已启用，但尚未配置 2Captcha API 密钥。",
+  "2Captcha rejected the configured API key.": "2Captcha 拒绝了已配置的 API 密钥。",
+  "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "2Captcha 余额为 0。自动 CAPTCHA 破解已被阻止。",
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "2Captcha 余额较低（{balance}）。请在破解停止前充值。"
 }

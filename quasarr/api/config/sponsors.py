@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from html import escape
 
 import requests
-from bottle import redirect, request, response
+from bottle import abort, redirect, request, response
 
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
@@ -17,6 +17,12 @@ from quasarr.providers.auth import (
     require_browser_action,
 )
 from quasarr.providers.html_templates import render_centered_html
+from quasarr.providers.twocaptcha import (
+    cached_account,
+    refresh_account,
+    remember_account,
+    request_account,
+)
 from quasarr.providers.version import get_client_user_agent
 from quasarr.storage.config import Config
 from quasarr.web.settings import _action, _field, group, light, message
@@ -24,6 +30,13 @@ from quasarr.web.settings import _action, _field, group, light, message
 CLIENT_ID = "Ov23liHMH9Bg5O7qBN9f"
 DEVICE_URL = "https://github.com/login/device"
 PROVIDERS = ("twocaptcha", "deathbycaptcha")
+TWOCAPTCHA_REFERRAL_URL = "https://2captcha.com/?from=27506687"
+TWOCAPTCHA_LINK_PATH = "/go/2c"
+REFERRAL_LINKS = {
+    "2c": TWOCAPTCHA_REFERRAL_URL,
+    "ls": "https://linksnappy.com/?ref=397097",
+    "dl": "https://debrid-link.com/id/EuXk5",
+}
 
 
 class DeviceFlow:
@@ -102,27 +115,6 @@ def settings_available():
     return bool(os.environ.get("QUASARR_HELPER_SOCKET"))
 
 
-def twocaptcha_balance(key):
-    """Remaining 2Captcha credits for a stored key, or None when unavailable."""
-    try:
-        reply = requests.get(
-            "https://2captcha.com/res.php",
-            params={"key": key, "action": "getbalance", "json": "1"},
-            headers={"User-Agent": get_client_user_agent()},
-            timeout=10,
-        )
-        reply.raise_for_status()
-        payload = reply.json()
-    except (requests.RequestException, ValueError):
-        return None
-    if payload.get("status") == 1:
-        try:
-            return f"{float(payload['request']):.2f}"
-        except (KeyError, TypeError, ValueError):
-            return None
-    return None
-
-
 def vip_expiry(entitlement):
     if not isinstance(entitlement, dict) or entitlement.get("kind") != "vip_guest":
         return None
@@ -173,6 +165,125 @@ def github_status(config=None):
     return "ok", "Active", None
 
 
+# What stops automatic solving, or soon will: light, status line, alert, link text
+SOLVING_PROBLEMS = {
+    "missing": (
+        "error",
+        "Blocked · No 2Captcha key",
+        "Automatic CAPTCHA solving is blocked. Add a valid 2Captcha key to continue.",
+        "Get a 2Captcha key",
+    ),
+    "invalid": (
+        "error",
+        "Blocked · Invalid 2Captcha key",
+        "Automatic CAPTCHA solving is blocked. 2Captcha rejected your API key. Save a valid one.",
+        "Get a 2Captcha key",
+    ),
+    "empty": (
+        "error",
+        "Blocked · 2Captcha balance {balance}",
+        "Automatic CAPTCHA solving is blocked. Your 2Captcha balance is {balance}. Top it up to continue.",
+        "Top up 2Captcha",
+    ),
+    "low": (
+        "warn",
+        "2Captcha balance low · {balance}",
+        "Your 2Captcha balance is low: {balance}. Top it up before automatic CAPTCHA solving stops.",
+        "Top up 2Captcha",
+    ),
+}
+BALANCE_LINES = {
+    "ok": ("", "2Captcha balance: {balance}"),
+    "low": ("warn", "2Captcha balance: {balance}"),
+    "empty": ("error", "2Captcha balance: {balance}"),
+    "invalid": ("error", "2Captcha rejected this API key."),
+    "unknown": ("", "The 2Captcha balance is currently unavailable."),
+}
+
+
+def _balance_values(balance):
+    return {"balance": balance} if balance else None
+
+
+def _solving_problem(config):
+    """The 2Captcha problem of an account that may solve automatically, else None."""
+    if not settings_available():
+        return None
+    state, key, _ = github_status(config)
+    # Without access a balance changes nothing, and a stored DeathByCaptcha token still solves.
+    if state == "none" or key == "Expired on {date}" or config.get("deathbycaptcha"):
+        return None
+    account, balance = cached_account(config.get("twocaptcha"))
+    if account not in SOLVING_PROBLEMS:
+        return None
+    return SOLVING_PROBLEMS[account], _balance_values(balance)
+
+
+def solving_status(config=None):
+    """State, message and values of automatic solving: its 2Captcha problem before its access."""
+    if config is None:
+        config = Config("SponsorsHelper")
+    problem = _solving_problem(config)
+    if not problem:
+        return github_status(config)
+    (state, key, _, _), values = problem
+    return state, key, values
+
+
+def solving_alert(config=None):
+    if config is None:
+        config = Config("SponsorsHelper")
+    problem = _solving_problem(config)
+    if not problem:
+        return None
+    (state, _, key, action), values = problem
+    return {"state": state, "key": key, "values": values, "action": action}
+
+
+def solving_blocked():
+    alert = solving_alert()
+    return bool(alert and alert["state"] == "error")
+
+
+def twocaptcha_link(label):
+    return (
+        f'<a data-twocaptcha href="{TWOCAPTCHA_LINK_PATH}" '
+        f'rel="sponsored noopener noreferrer" target="_blank">{message(label)}</a>'
+    )
+
+
+def render_solving_alert():
+    """The alert, or its hidden place for the script that brings the current balance."""
+    alert = solving_alert()
+    shown = alert or {
+        "state": "warn",
+        "key": "Top up 2Captcha",
+        "values": None,
+        "action": "Top up 2Captcha",
+    }
+    return f"""<div class="solving-alert {shown["state"]}" id="solving-alert" role="alert"{"" if alert else " hidden"}>
+        {message(shown["key"], shown["values"], css="solving-alert-text")}
+        {twocaptcha_link(shown["action"])}
+    </div>
+    <script defer src="/static/twocaptcha.js"></script>"""
+
+
+def save_twocaptcha_key(config, value):
+    """Save a key only after 2Captcha accepted it; the answer is an error text or empty."""
+    if value == "***":
+        return ""
+    if not value:
+        return "Enter a valid 2Captcha API key."
+    state, balance = request_account(value)
+    if state == "invalid":
+        return "2Captcha rejected this API key. It was not saved."
+    if state == "unknown":
+        return "Quasarr could not check this API key with 2Captcha. It was not saved. Try again."
+    config.save("twocaptcha", value)
+    remember_account(value, state, balance)
+    return ""
+
+
 def setup_sponsors_settings(app):
     flow = DeviceFlow()
 
@@ -200,6 +311,15 @@ def setup_sponsors_settings(app):
         response.set_header("Referrer-Policy", "no-referrer")
         config = Config("SponsorsHelper")
         notice = ""
+        key_error = ""
+        if action == "twocaptcha":
+            # Outside the lock: waiting for 2Captcha must not hold up the GitHub sign-in.
+            if request.forms.get("clear"):
+                config.delete(action)
+            else:
+                key_error = save_twocaptcha_key(
+                    config, request.forms.getunicode("credential", "").strip()
+                )
         with flow.lock:
             try:
                 if action == "connect":
@@ -213,13 +333,6 @@ def setup_sponsors_settings(app):
                     shared_state.update("helper_active", False)
                     shared_state.update("helper_entitlement", {})
                     notice = "GitHub disconnected."
-                elif action == "twocaptcha":
-                    if request.forms.get("clear"):
-                        config.delete(action)
-                    else:
-                        value = request.forms.get("credential", "").strip()
-                        if value and value != "***":
-                            config.save(action, value)
                 if flow.pending and time.monotonic() >= flow.pending["expires"]:
                     flow.pending = None
             except (requests.RequestException, ValueError, TypeError, KeyError):
@@ -247,8 +360,9 @@ def setup_sponsors_settings(app):
                 attributes=f' name="action" value="{action}"',
             )
 
-        state, status, status_values = github_status(config)
-        connected = state != "none"
+        access, access_key, access_values = github_status(config)
+        state, status, status_values = solving_status(config)
+        connected = access != "none"
         actions = []
         if code:
             actions.extend(
@@ -265,6 +379,12 @@ def setup_sponsors_settings(app):
             )
         elif not connected:
             actions.append(submit("connect", "Sign in to GitHub"))
+        if connected:
+            actions.append(
+                f'<div class="row">{message("Access", css="row-label")}'
+                f'<span class="row-value">{light(access)}'
+                f"{message(access_key, access_values)}</span></div>"
+            )
         if connected or code:
             actions.append(submit("disconnect", "Disconnect GitHub", danger=True))
 
@@ -292,11 +412,15 @@ def setup_sponsors_settings(app):
         provider = form(
             provider_rows,
             "2Captcha",
-            f'{message(stored)} · <a id="twocaptcha-key-link" href="https://2captcha.com/" rel="sponsored noopener noreferrer" '
-            f'target="_blank">{message("Get a 2Captcha key")}</a>',
+            f"{message(stored)} · {twocaptcha_link('Get a 2Captcha key')}",
             action="twocaptcha",
             note="twocaptcha-balance" if stored == "Saved" else "",
         )
+        if key_error:
+            provider = (
+                '<p class="group-note" id="twocaptcha-error" role="alert" '
+                f'data-state="error">{message(key_error)}</p>{provider}'
+            )
         return render_centered_html(f"""
 <link rel="stylesheet" href="/static/dashboard.css">
 <script defer src="/static/github-account.js"></script>
@@ -307,8 +431,9 @@ def setup_sponsors_settings(app):
     <div id="github-account">
         <header class="page-head">
             <h2 class="page-title" data-ui>CAPTCHA solving</h2>
-            <p class="page-status">{light(state)}{message(status, status_values)}</p>
+            <p class="page-status" id="solving-status">{light(state)}{message(status, status_values)}</p>
         </header>
+        {render_solving_alert()}
         <p class="group-note" role="status" data-ui>{escape(notice)}</p>
         <p class="group-note" id="github-copy-status" role="status"></p>
         {form(actions, "GitHub", foot=message("Quasarr checks your GitHub sign-in for sponsor or contributor access to CAPTCHA solving."))}
@@ -316,6 +441,14 @@ def setup_sponsors_settings(app):
     {provider}
 </div>
 """)
+
+    @app.get("/go/<code>")
+    def referral_go(code):
+        target = REFERRAL_LINKS.get(code)
+        if not target:
+            abort(404, "Unknown referral link")
+        response.set_header("Cache-Control", "no-store")
+        redirect(target)
 
     @app.get("/settings/github")
     def show():
@@ -332,10 +465,22 @@ def setup_sponsors_settings(app):
         response.set_header("Referrer-Policy", "no-referrer")
         if not settings_available():
             return {"available": False}
-        key = Config("SponsorsHelper").get("twocaptcha")
-        if not key:
-            return {"available": False}
-        balance = twocaptcha_balance(key)
-        if balance is None:
-            return {"available": False}
-        return {"available": True, "credits": balance}
+        config = Config("SponsorsHelper")
+        key = config.get("twocaptcha")
+        refresh_account(key)
+        state, status, values = solving_status(config)
+        balance = None
+        if key:
+            account, amount = cached_account(key)
+            line_state, line = BALANCE_LINES[account]
+            balance = {
+                "state": line_state,
+                "key": line,
+                "values": _balance_values(amount),
+            }
+        return {
+            "available": True,
+            "status": {"state": state, "key": status, "values": values},
+            "alert": solving_alert(config),
+            "balance": balance,
+        }

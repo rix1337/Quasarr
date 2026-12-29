@@ -994,5 +994,9 @@
   "Haul did not extract the archive.": "Haul не розпакував архів.",
   "Browser request skipped: nobody waits for it anymore": "Запит до браузера пропущено: на нього більше ніхто не чекає",
   "The browser is busy with other requests. Try again in a moment.": "Браузер зайнятий іншими запитами. Спробуйте ще раз трохи згодом.",
-  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "Браузер зайнятий, тому запит до {site} пропущено. Спробуйте ще раз трохи згодом."
+  "The browser is busy, so a request to {site} was skipped. Try again in a moment.": "Браузер зайнятий, тому запит до {site} пропущено. Спробуйте ще раз трохи згодом.",
+  "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "Автоматичне розв’язання CAPTCHA активне, але API-ключ 2Captcha не налаштовано.",
+  "2Captcha rejected the configured API key.": "2Captcha відхилила налаштований API-ключ.",
+  "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "Баланс 2Captcha дорівнює 0. Автоматичне розв’язання CAPTCHA заблоковано.",
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Баланс 2Captcha низький ({balance}). Поповніть його, перш ніж розв’язання зупиниться."
 }

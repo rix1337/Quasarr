@@ -90,3 +90,38 @@ class PasswordImageTests(unittest.TestCase):
                     ),
                 )
             read.assert_called_once_with("https://image.invalid/broken.png", "Test")
+
+    def test_inline_image_after_password_label(self):
+        inline = """Trespass 1992<br>{label}<br><div>
+            <img class="bbImage" src="https://image.invalid/badge.webp"></div>
+            <i>Das Passwort ist als Grafik eingebunden.</i>"""
+        for label in ("Password:", "<b>Passwort</b>:"):
+            for recognized, expected in (("", "source.invalid"), ("VeCtOr", "VeCtOr")):
+                with (
+                    self.subTest(label=label, recognized=recognized),
+                    patch.object(
+                        download, "read_password_image", return_value=recognized
+                    ) as read,
+                ):
+                    soup = BeautifulSoup(inline.format(label=label), "html.parser")
+                    self.assertEqual(
+                        expected,
+                        download._extract_password_from_post(
+                            soup, "source.invalid", "Test"
+                        ),
+                    )
+                    read.assert_called_once_with(
+                        "https://image.invalid/badge.webp", "Test"
+                    )
+
+    def test_text_password_wins_over_later_image(self):
+        html = """Password: <b>Abc123</b><br>
+            <img class="bbImage" src="https://image.invalid/cover.webp">"""
+        with patch.object(download, "read_password_image") as read:
+            self.assertEqual(
+                "Abc123",
+                download._extract_password_from_post(
+                    BeautifulSoup(html, "html.parser"), "source.invalid", "Test"
+                ),
+            )
+            read.assert_not_called()

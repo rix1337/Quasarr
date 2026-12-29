@@ -223,10 +223,10 @@ def settings_status(ctx):
             )
         ),
     }
-    from quasarr.api.config.sponsors import github_status, settings_available
+    from quasarr.api.config.sponsors import settings_available, solving_status
 
     rows["github"] = (
-        github_status()
+        solving_status()
         if settings_available()
         else ("warn", "Needs the official Docker image", None)
     )
@@ -376,6 +376,8 @@ def _action(button_id, label, danger=False, hidden=False, attributes="", submit=
 
 
 def render_settings(ctx):
+    from quasarr.api.config.sponsors import render_solving_alert
+
     status = settings_status(ctx)
     groups = []
     for title, slugs in GROUPS:
@@ -422,6 +424,7 @@ def render_settings(ctx):
 <link rel="stylesheet" href="/static/dashboard.css">
 <div class="dash groups" id="settings-board">
     <h2 class="dash-title" data-ui>Settings</h2>
+    {render_solving_alert()}
     {"".join(groups)}
 </div>
 <script type="application/json" id="settings-config">{json_for_script({"status_url": "/api/settings/status"})}</script>
