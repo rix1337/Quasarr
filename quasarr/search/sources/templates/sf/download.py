@@ -3,6 +3,7 @@
 # Project by https://github.com/rix1337
 
 import re
+import time
 from datetime import datetime
 
 import requests
@@ -12,11 +13,38 @@ from quasarr.constants import DOWNLOAD_REQUEST_TIMEOUT_SECONDS
 from quasarr.downloads.mirror_filters import link_priority_rank, mirror_allowed
 from quasarr.downloads.sources.helpers.abstract_source import AbstractDownloadSource
 from quasarr.downloads.sources.helpers.redirect import resolve_crypter_redirect
-from quasarr.i18n import translate
+from quasarr.i18n import LogMessage, translate
 from quasarr.providers.cloudflare import LazyBrowserSolverSession
-from quasarr.providers.hostname_issues import mark_hostname_issue
+from quasarr.providers.hostname_issues import (
+    SiteRateLimitedError,
+    is_rate_limited,
+    mark_hostname_issue,
+)
 from quasarr.providers.log import debug, info, warn
 from quasarr.search.sources.templates import site_url
+
+# SF lifts its request limit after roughly ten seconds. One grab waits at most
+# this often in total, so Sonarr still gets its answer in time.
+RATE_LIMIT_WAIT_SECONDS = 5
+RATE_LIMIT_MAX_WAITS = 5
+
+
+class _RateLimitedSession:
+    """Waits out SF's request limit, which covers pages, API and redirects alike."""
+
+    def __init__(self, session):
+        self.session = session
+        self.waits_left = RATE_LIMIT_MAX_WAITS
+
+    def get(self, *args, **kwargs):
+        while is_rate_limited(response := self.session.get(*args, **kwargs)):
+            if not self.waits_left:
+                error = SiteRateLimitedError(Source.initials)
+                mark_hostname_issue(Source.initials, "download", error)
+                raise error
+            self.waits_left -= 1
+            time.sleep(RATE_LIMIT_WAIT_SECONDS)
+        return response
 
 
 class Source(AbstractDownloadSource):
@@ -37,6 +65,7 @@ class Source(AbstractDownloadSource):
         """
         SF source handler - resolves redirects and returns filecrypt links.
         """
+        cf_session = _RateLimitedSession(cf_session)
         sf = shared_state.values["config"]("Hostnames").get(Source.initials)
         user_agent = shared_state.values["user_agent"]
 
@@ -136,6 +165,7 @@ class Source(AbstractDownloadSource):
             candidates = [c for c in candidates if not c[0][0]] or candidates
 
             selected = []
+            offline_count = 0
             for _, entry, name, details in sorted(candidates, key=lambda c: c[0]):
                 info(translate('Release "{name}" found at: {url}', name=name, url=url))
                 mirrors_dict = _parse_mirrors(f"https://{sf}", details)
@@ -150,9 +180,31 @@ class Source(AbstractDownloadSource):
                         ),
                         {},
                     )
-                selected = _select_mirrors(links, mirrors)
+                allowed = _select_mirrors(links, mirrors)
+                offline = mirrors_dict.get("offline", ())
+                selected = [link for link in allowed if link[0] not in offline]
+                offline_count += len(allowed) - len(selected)
                 if selected:
                     break
+
+            if offline_count:
+                info(
+                    translate(
+                        "Filtered out {count} offline link(s)", count=offline_count
+                    )
+                )
+                if not selected:
+                    return {
+                        "links": [],
+                        "imdb_id": imdb_id,
+                        "error": LogMessage(
+                            'All verifiable links are offline for "{title}" on {label} - "{source_url}"',
+                            title=title,
+                            label=Source.initials.upper(),
+                            source_url=url,
+                        ),
+                        "terminal": True,
+                    }
 
             if not selected:
                 info(
@@ -170,6 +222,8 @@ class Source(AbstractDownloadSource):
                 if real_url:
                     resolved.append([real_url, mirror_name])
             return {"links": resolved, "imdb_id": imdb_id}
+        except SiteRateLimitedError:
+            raise
         except Exception as e:
             mark_hostname_issue(Source.initials, "download", e)
 
@@ -238,6 +292,8 @@ def _select_mirrors(links, mirrors):
 def _parse_mirrors(base_url, entry):
     """
     Parse season and episode mirror links from an SF release entry.
+
+    "offline" holds the links SF marks as offline ("off") or incomplete ("mix").
     """
     mirrors = {}
     try:
@@ -289,7 +345,18 @@ def _parse_mirrors(base_url, entry):
 
             episodes.append({"number": number, "title": title, "links": episode_links})
 
-        mirrors = {"name": name, "season": season, "episodes": episodes}
+        offline = {
+            f"{base_url}{anchor['href']}"
+            for anchor in entry.select("a.dlb.row")
+            if anchor.select_one("i.st.off, i.st.mix")
+        }
+
+        mirrors = {
+            "name": name,
+            "season": season,
+            "episodes": episodes,
+            "offline": offline,
+        }
     except Exception as e:
         warn(translate("Error parsing mirrors: {e}", e=e))
         mark_hostname_issue(Source.initials, "download", e)

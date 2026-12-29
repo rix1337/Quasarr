@@ -25,6 +25,7 @@ from quasarr.providers.cloudflare import LazyBrowserSolverSession
 from quasarr.providers.hostname_issues import (
     SiteUnreachableError,
     clear_hostname_issue,
+    is_rate_limited,
     mark_hostname_issue,
 )
 from quasarr.providers.imdb_metadata import get_localized_title
@@ -424,16 +425,8 @@ def _load_movie_data(source, shared_state, movie_id, headers, cf_session):
 
 
 def _report_rate_limit(response, initials, operation):
-    if response.status_code != 429:
-        # The rate-limit JSON can arrive with HTTP 200, including via the browser.
-        if '"limit reached"' not in response.text:
-            return False
-        try:
-            payload = response.json()
-        except ValueError:
-            return False
-        if not isinstance(payload, dict) or payload.get("error") != "limit reached":
-            return False
+    if not is_rate_limited(response):
+        return False
     mark_hostname_issue(
         initials, operation, SiteUnreachableError("Request limit reached")
     )

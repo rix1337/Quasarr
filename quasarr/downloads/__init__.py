@@ -16,6 +16,7 @@ from quasarr.downloads.sources import get_sources as get_download_sources
 from quasarr.i18n import LogMessage, translate
 from quasarr.providers.hostname_issues import (
     BrowserBusyError,
+    SiteRateLimitedError,
     clear_hostname_issue,
     mark_hostname_issue,
 )
@@ -625,7 +626,7 @@ def download(
     Returns:
         Dict with "package_id" and "success". A release that failed is stored and
         has "failed" set. If the downloader could not take the links for now, or
-        the browser was too busy to open the release,
+        the browser or the site was too busy to open the release,
         "transient" is set, "package_id" is None and nothing is stored.
     """
     package_id = None
@@ -647,6 +648,7 @@ def download(
         detected_source_key = None
         # sites that own the URL but returned no links
         empty_sources = []
+        rate_limit = None
 
         mirrors = get_download_category_mirrors(download_category, lowercase=True)
         download_sources = get_download_sources()
@@ -701,6 +703,8 @@ def download(
                     detected_source_key = key
                     break
                 empty_sources.append(key.upper())
+            except SiteRateLimitedError as e:
+                rate_limit = e
             except Exception as e:
                 info(
                     translate(
@@ -776,6 +780,11 @@ def download(
         if source_result is None:
             if busy := browser_was_busy():
                 return _browser_busy(title, busy)
+            if rate_limit:
+                return {
+                    **_not_submitted(title, {"reason": rate_limit.reason}),
+                    "site_busy": True,
+                }
             reason = LogMessage(
                 'Could not find matching source for "{title}" - "{url}"',
                 title=title,
