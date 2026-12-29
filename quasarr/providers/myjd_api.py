@@ -35,14 +35,12 @@ import time
 from urllib.parse import quote
 
 import requests
-import urllib3
 from Cryptodome.Cipher import AES
 
 from quasarr.i18n import translate
-from quasarr.providers.log import debug, info
+from quasarr.providers.log import info
 from quasarr.providers.version import get_client_user_agent
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 _BS = 16
 
 
@@ -518,9 +516,7 @@ class Jddevice:
             return
         #  We remove old connections not available anymore.
         for i in self.__direct_connection_info:
-            if i["conn"] not in direct_info:
-                tmp.remove(i)
-            else:
+            if i["conn"] in direct_info:
                 direct_info.remove(i["conn"])
         # We add new connections
         for conn in direct_info:
@@ -929,22 +925,8 @@ class Myjdapi:
                 encrypted_response = requests.get(
                     api + query, timeout=timeout, headers=headers
                 )
-            except requests.exceptions.ConnectionError:
-                return None
             except Exception:
-                try:
-                    encrypted_response = requests.get(
-                        api + query, timeout=timeout, headers=headers, verify=False
-                    )
-                    debug(
-                        translate(
-                            "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
-                        )
-                    )
-                except requests.exceptions.ConnectionError:
-                    return None
-                except Exception:
-                    return None
+                return None
         else:
             params_request = []
             if params is not None:
@@ -978,29 +960,10 @@ class Myjdapi:
                     data=encrypted_data,
                     timeout=timeout,
                 )
-            except requests.exceptions.ConnectionError:
-                return None
             except Exception:
-                try:
-                    encrypted_response = requests.post(
-                        request_url,
-                        headers={
-                            "Content-Type": "application/aesjson-jd; charset=utf-8",
-                            "User-Agent": get_client_user_agent(),
-                        },
-                        data=encrypted_data,
-                        timeout=timeout,
-                        verify=False,
-                    )
-                    debug(
-                        translate(
-                            "Could not establish secure connection to JDownloader. Is your time / timezone correct?"
-                        )
-                    )
-                except requests.exceptions.ConnectionError:
-                    return None
-                except Exception:
-                    return None
+                # Do not repeat it: after a timeout JDownloader may already have
+                # acted on it.
+                return None
         if encrypted_response.status_code == 403:
             raise TokenExpiredException
         if encrypted_response.status_code == 503:

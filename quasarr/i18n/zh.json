@@ -99,7 +99,6 @@
   "Could not decode download token for {title}": "无法解码 {title} 的下载令牌",
   "Could not decrypt \"{key}\" in section \"{_section}\" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.": "无法解密 Quasarr.ini 的“{_section}”部分中的“{key}”：{e}。该值是用另一个 Quasarr.db 加密的。请恢复与此 Quasarr.ini 对应的 Quasarr.db，或在 Web 界面中重新设置该值。",
   "Could not establish direct connection to JDownloader.": "无法与 JDownloader 建立直接连接。",
-  "Could not establish secure connection to JDownloader. Is your time / timezone correct?": "无法与 JDownloader 建立安全连接。您的时间/时区是否正确？",
   "Could not extract release slug from URL: {url}": "无法从 URL 中提取资源 slug：{url}",
   "Could not extract search ID, stopping pagination": "无法提取搜索 ID，停止翻页",
   "Could not extract slug from URL: {url}": "无法从 URL 中提取 slug：{url}",

@@ -77,6 +77,8 @@ class JDPackageCache:
             self.read_failed = True
             return []
         self.stale = True
+        # A partial read is never used, so do not wait for further timeouts.
+        self._device = None
         return _recall(name)
 
     @property
