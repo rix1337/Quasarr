@@ -4,6 +4,7 @@ date: 2026-10-19
 author: Quasarr
 touches:
   - quasarr/search/sources/templates/wx/download.py
+  - quasarr/search/sources/templates/sf/download.py
   - quasarr/downloads/__init__.py
   - quasarr/downloads/mirror_filters.py
   - quasarr/downloads/backends/links.py
@@ -17,6 +18,8 @@ Prefer source-provided green container signals, pass the chosen link set to the 
 Why: Direct probing cannot reliably distinguish a live premium link from a deleted file that still answers successfully. A green container signal remains the strongest available source evidence, even when resolving it may require CAPTCHA. Dead selections are deliberately reported as a failed download so the *arr client can blacklist and retry. When source signals provide no usable recency or liveness evidence, the fallback may choose the first eligible option without pretending it was verified.
 
 pyLoad checks almost no link before downloading it. Keep the other complete mirrors in its collector and start the next one when a mirror fails, because reporting the first dead mirror as a failed release would discard working ones.
+
+SF marks every season and episode link online, offline or partly online in its own release data. Skip offline and partly online mirrors before resolving them, and fail the release when no other allowed mirror is left. A container with missing files costs the user a CAPTCHA and still cannot complete. Links without a mark stay eligible.
 
 ## Tried and ruled out
 
