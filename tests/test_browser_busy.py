@@ -67,6 +67,52 @@ class BrowserBusyTests(unittest.TestCase):
                 "The browser is busy, so a request to XX was skipped. Try again in a moment."
             )
 
+    def test_browser_command_failure_reports_the_runtime_message(self):
+        response = requests.Response()
+        response.status_code = 500
+        response.url = URL
+        response._content = (
+            b'{"status":"error","message":"Error: Error solving the challenge. '
+            b'Timeout after 30.0 seconds."}'
+        )
+        with patch("quasarr_local_ipc.request", return_value=response):
+            for command in (
+                cloudflare.browser_solver_get,
+                cloudflare.browser_solver_post,
+            ):
+                with self.subTest(command=command.__name__):
+                    with self.assertRaisesRegex(
+                        cloudflare.BrowserSolverError,
+                        r"^Browser error: Error: Error solving the challenge\. Timeout after 30\.0 seconds\.$",
+                    ):
+                        command(self.state, PAGE)
+
+    def test_unstructured_browser_error_reports_only_the_status(self):
+        response = requests.Response()
+        response.status_code = 500
+        response.url = URL
+        response._content = b"Invalid response body"
+        with (
+            patch("quasarr_local_ipc.request", return_value=response),
+            self.assertRaisesRegex(
+                cloudflare.BrowserSolverError, r"^Browser error: HTTP 500$"
+            ),
+        ):
+            cloudflare.browser_solver_get(self.state, PAGE)
+
+    def test_browser_connection_failure_still_reports_unreachable(self):
+        with (
+            patch(
+                "quasarr_local_ipc.request",
+                side_effect=requests.ConnectionError("Local IPC request failed"),
+            ),
+            self.assertRaisesRegex(
+                cloudflare.BrowserSolverError,
+                r"^Could not reach the browser: Local IPC request failed$",
+            ),
+        ):
+            cloudflare.browser_solver_get(self.state, PAGE)
+
     def test_a_refused_session_needs_no_cleanup(self):
         with (
             patch.object(cloudflare, "_schedule_session_cleanup") as cleanup,

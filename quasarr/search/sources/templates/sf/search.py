@@ -420,8 +420,13 @@ class Source(AbstractSearchSource):
                                 )
 
                                 if episode_data:
+                                    # Only the season marker, not DTS5.1 or a name.
+                                    number = rf"0*{int(season)}" if season else r"\d+"
                                     title = re.sub(
-                                        r"(S\d{1,3})", rf"\1E{int(episode):02d}", title
+                                        rf"^(.*\.S{number})(?=\.)",
+                                        rf"\g<1>E{int(episode):02d}",
+                                        title,
+                                        flags=re.IGNORECASE,
                                     )
                                 else:
                                     debug(

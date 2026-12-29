@@ -558,6 +558,30 @@ class BrowserSolverResponse:
             return json.loads(pre.get_text())
 
 
+def _browser_command_result(response):
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict) and body.get("status") == "error":
+            message = body.get("message")
+            if isinstance(message, str) and message.strip():
+                raise BrowserSolverError(
+                    translate("Browser error: {e}", e=message)
+                ) from error
+        raise BrowserSolverError(
+            translate("Browser error: {e}", e=f"HTTP {response.status_code}")
+        ) from error
+
+    body = response.json()
+    if body.get("status") != "ok":
+        raise BrowserSolverError(translate("Browser error: {e}", e=body.get("message")))
+    return body
+
+
 def browser_solver_get(
     shared_state,
     url,
@@ -611,7 +635,6 @@ def browser_solver_get(
             headers=_browser_solver_headers(),
             timeout=timeout + 10,
         )
-        resp.raise_for_status()
     except BrowserBusyError:
         raise
     except Exception as e:
@@ -619,10 +642,7 @@ def browser_solver_get(
             translate("Could not reach the browser: {e}", e=e)
         ) from e
 
-    data = resp.json()
-
-    if data.get("status") != "ok":
-        raise BrowserSolverError(translate("Browser error: {e}", e=data.get("message")))
+    data = _browser_command_result(resp)
 
     solution = data.get("solution", {})
     html = solution.get("response", "")
@@ -709,7 +729,6 @@ def browser_solver_post(
             headers=_browser_solver_headers(),
             timeout=timeout + 10,
         )
-        resp.raise_for_status()
     except BrowserBusyError:
         raise
     except Exception as e:
@@ -717,10 +736,7 @@ def browser_solver_post(
             translate("Could not reach the browser: {e}", e=e)
         ) from e
 
-    data = resp.json()
-
-    if data.get("status") != "ok":
-        raise BrowserSolverError(translate("Browser error: {e}", e=data.get("message")))
+    data = _browser_command_result(resp)
 
     solution = data.get("solution", {})
     html = solution.get("response", "")
