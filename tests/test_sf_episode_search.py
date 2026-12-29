@@ -92,7 +92,7 @@ def fake_shared_state():
     )
 
 
-def run_search(episode, season_html=SEASON_HTML):
+def run_search(episode, season_html=SEASON_HTML, season=1):
     """Run _search with a fake session; returns (releases, generate_download_link mock)."""
     link_maker = MagicMock(return_value="http://quasarr.invalid/download/?payload=x")
     with (
@@ -106,7 +106,7 @@ def run_search(episode, season_html=SEASON_HTML):
             0.0,
             "5000",
             "Synthetic Show",
-            1,
+            season,
             episode,
             FakeCfSession(season_html),
         )
@@ -173,7 +173,7 @@ class SfEpisodeSearchTests(unittest.TestCase):
         )
 
 
-def run_download(title, mirrors):
+def run_download(title, mirrors, season_html=SEASON_HTML, season=1):
     """Run the SF download for a release page; returns the redirect that was resolved."""
     resolve = MagicMock(side_effect=lambda url, *args: url + "/resolved")
     with (
@@ -182,13 +182,20 @@ def run_download(title, mirrors):
     ):
         result = sf_download.Source()._get_download_links(
             fake_shared_state(),
-            "https://sf.invalid/synthetic-show/1",
+            f"https://sf.invalid/synthetic-show/{season}",
             mirrors,
             title,
             "",
-            FakeCfSession(),
+            FakeCfSession(season_html),
         )
     return result["links"]
+
+
+def episode_entry(number, group):
+    """A release entry that is a single episode itself, without an episode list."""
+    title = f"Synthetic.Show.S01E{number}.German.DL.1080p.WEB.h264-{group}"
+    entry = SEASON_HTML.split('<div class="list simple">')[0] + "</div>"
+    return entry.replace(SEASON_TITLE, title).replace("season-", f"single{number}-")
 
 
 class SfDownloadMirrorPriorityTests(unittest.TestCase):
@@ -218,6 +225,248 @@ class SfDownloadMirrorPriorityTests(unittest.TestCase):
                 ["https://sf.invalid/external/2/season-dd/resolved", "ddownload"],
             ],
         )
+
+    def test_release_with_several_groups_is_resolved(self):
+        # Search offers the title as the page names it, slash included.
+        season_html = SEASON_HTML.replace(SEASON_TITLE, f"{SEASON_TITLE}/OTHER")
+        releases, _ = run_search("2", season_html)
+        episode_title = releases[0]["details"]["title"]
+        self.assertEqual(episode_title, f"{EPISODE_TITLE}/OTHER")
+
+        self.assertEqual(
+            run_download(episode_title, ["ddownload"], season_html),
+            [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+        )
+        self.assertEqual(
+            run_download(f"{SEASON_TITLE}/OTHER", ["ddownload"], season_html),
+            [["https://sf.invalid/external/2/season-dd/resolved", "ddownload"]],
+        )
+
+    def test_release_of_different_groups_is_not_resolved(self):
+        season_html = SEASON_HTML.replace(SEASON_TITLE, f"{SEASON_TITLE}/OTHER")
+        title = EPISODE_TITLE.replace("-GRP", "-NOPE/ELSE")
+
+        self.assertEqual(run_download(title, ["ddownload"], season_html), [])
+
+    def test_group_with_hyphen_is_resolved(self):
+        for season_title in (f"{SEASON_TITLE}-X", f"{SEASON_TITLE}/OTHER-X"):
+            with self.subTest(season_title):
+                season_html = SEASON_HTML.replace(SEASON_TITLE, season_title)
+                releases, _ = run_search("2", season_html)
+
+                self.assertEqual(
+                    run_download(
+                        releases[0]["details"]["title"], ["ddownload"], season_html
+                    ),
+                    [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+                )
+
+    def test_single_episode_entries_resolve_only_the_requested_episode(self):
+        for group in ("GRP", "GRP/OTHER"):
+            with self.subTest(group):
+                title = EPISODE_TITLE.replace("GRP", group)
+                first = episode_entry("01", group)
+
+                self.assertEqual(
+                    run_download(
+                        title, ["ddownload"], first + episode_entry("02", group)
+                    ),
+                    [
+                        [
+                            "https://sf.invalid/external/2/single02-dd/resolved",
+                            "ddownload",
+                        ]
+                    ],
+                )
+                self.assertEqual(run_download(title, ["ddownload"], first), [])
+
+    def test_season_is_not_resolved_from_a_single_episode_entry(self):
+        self.assertEqual(
+            run_download(SEASON_TITLE, ["ddownload"], episode_entry("01", "GRP")), []
+        )
+
+    def test_episode_missing_in_pack_does_not_resolve_the_whole_pack(self):
+        self.assertEqual(
+            run_download(EPISODE_TITLE.replace("E02", "E03"), ["ddownload"]), []
+        )
+        self.assertEqual(
+            run_download(
+                EPISODE_TITLE,
+                ["ddownload"],
+                SEASON_HTML.replace(EPISODE_TWO_MIRRORS, ""),
+            ),
+            [],
+        )
+
+    def test_entry_with_the_exact_title_comes_first(self):
+        title = f"{EPISODE_TITLE}/OTHER"
+        exact = episode_entry("02", "GRP/OTHER").replace("single02", "exact")
+
+        for season_html in (
+            episode_entry("02", "GRP") + exact,
+            SEASON_HTML + exact,
+        ):
+            with self.subTest(season_html):
+                self.assertEqual(
+                    run_download(title, ["ddownload"], season_html),
+                    [["https://sf.invalid/external/2/exact-dd/resolved", "ddownload"]],
+                )
+
+    def test_single_episode_entry_is_used_when_the_pack_lacks_the_episode(self):
+        pack = SEASON_HTML.replace(EPISODE_TWO_MIRRORS, "")
+
+        self.assertEqual(
+            run_download(
+                f"{EPISODE_TITLE}/OTHER",
+                ["ddownload"],
+                pack + episode_entry("02", "GRP"),
+            ),
+            [["https://sf.invalid/external/2/single02-dd/resolved", "ddownload"]],
+        )
+
+    def test_next_entry_is_used_when_the_first_lacks_the_mirror(self):
+        exact = episode_entry("02", "GRP").replace(
+            "<span>ddownload<", "<span>turbobit<"
+        )
+
+        self.assertEqual(
+            run_download(EPISODE_TITLE, ["ddownload"], exact + SEASON_HTML),
+            [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+        )
+
+    def test_episode_range_is_resolved_only_as_a_whole(self):
+        for episodes in ("02-E03", "02E03"):
+            for group in ("GRP", "GRP/OTHER"):
+                with self.subTest(episodes=episodes, group=group):
+                    title = EPISODE_TITLE.replace("02", episodes).replace("GRP", group)
+                    entry = episode_entry(episodes, group)
+
+                    self.assertEqual(
+                        run_download(title, ["ddownload"], SEASON_HTML + entry),
+                        [
+                            [
+                                f"https://sf.invalid/external/2/single{episodes}-dd/resolved",
+                                "ddownload",
+                            ]
+                        ],
+                    )
+                    self.assertEqual(run_download(title, ["ddownload"]), [])
+
+    def test_episode_marker_in_the_show_name_is_ignored(self):
+        for show in ("Synthetic.S01E01.Show", "S01E01.Synthetic.Show"):
+            with self.subTest(show):
+                title = EPISODE_TITLE.replace("Synthetic.Show", show)
+                single = (
+                    episode_entry("01", "GRP") + episode_entry("02", "GRP")
+                ).replace("Synthetic.Show", show)
+                pack = SEASON_HTML.replace("Synthetic.Show", show)
+
+                self.assertEqual(
+                    run_download(title, ["ddownload"], single),
+                    [
+                        [
+                            "https://sf.invalid/external/2/single02-dd/resolved",
+                            "ddownload",
+                        ]
+                    ],
+                )
+                self.assertEqual(
+                    run_download(title, ["ddownload"], pack),
+                    [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+                )
+
+    def test_other_variant_does_not_replace_a_listed_release(self):
+        variant = SEASON_HTML.replace("WEB.h264", "BluRay.x265").replace(
+            "/external/2/", "/external/2/variant-"
+        )
+        for title in (SEASON_TITLE, EPISODE_TITLE):
+            with self.subTest(title):
+                listed = SEASON_HTML.replace(">DD<", ">TB<").replace(
+                    ">ddownload<", ">turbobit<"
+                )
+                self.assertEqual(
+                    run_download(title, ["ddownload"], variant + listed), []
+                )
+
+    def test_resolution_directly_after_the_season_is_resolved(self):
+        season_html = SEASON_HTML.replace("S01.German.DL.", "S01.")
+        title = EPISODE_TITLE.replace("German.DL.", "")
+
+        self.assertEqual(
+            run_download(title, ["ddownload"], season_html),
+            [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+        )
+
+    def test_offered_episode_changes_only_the_season_marker(self):
+        for pack in (
+            SEASON_TITLE.replace("German", "German.DTS5.1"),
+            SEASON_TITLE.replace("German", "German.S7"),
+            SEASON_TITLE.replace("Show", "Show.S3"),
+            SEASON_TITLE.replace("GRP", "GRPS4"),
+        ):
+            with self.subTest(pack):
+                listed = SEASON_HTML.replace(SEASON_TITLE, pack)
+                variant = listed.replace("h264", "h265").replace(
+                    "/external/2/", "/external/2/variant-"
+                )
+                releases, _ = run_search("2", listed)
+                title = pack.replace(".S01.", ".S01E02.")
+
+                self.assertEqual([r["details"]["title"] for r in releases], [title])
+                self.assertEqual(
+                    run_download(title, ["ddownload"], variant + listed),
+                    [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+                )
+
+    def test_year_season_episode_is_offered_and_resolved(self):
+        season_html = SEASON_HTML.replace(".S01.", ".S2024.")
+        releases, _ = run_search("2", season_html, season=2024)
+        title = EPISODE_TITLE.replace("S01", "S2024")
+
+        self.assertEqual([r["details"]["title"] for r in releases], [title])
+        self.assertEqual(
+            run_download(title, ["ddownload"], season_html, season=2024),
+            [["https://sf.invalid/external/2/ep2-dd/resolved", "ddownload"]],
+        )
+
+    def test_release_without_resolution_is_resolved(self):
+        season_html = SEASON_HTML.replace("1080p.WEB.h264", "DVDRip.x264")
+        for episode, link in ((None, "season-dd"), ("2", "ep2-dd")):
+            with self.subTest(episode=episode):
+                releases, _ = run_search(episode, season_html)
+                title = releases[0]["details"]["title"]
+
+                self.assertEqual(
+                    run_download(title, ["ddownload"], season_html),
+                    [[f"https://sf.invalid/external/2/{link}/resolved", "ddownload"]],
+                )
+                # A release with another resolution is no substitute.
+                self.assertEqual(run_download(title, ["ddownload"]), [])
+
+    def test_release_without_group_is_resolved(self):
+        pack = SEASON_TITLE.replace("WEB.h264-GRP", "WEB-DL.DDP5.1.x264")
+        listed = SEASON_HTML.replace(SEASON_TITLE, pack)
+        # The same release of a group and another one without a group.
+        others = "".join(
+            SEASON_HTML.replace(SEASON_TITLE, name).replace(
+                "/external/2/", "/external/2/other-"
+            )
+            for name in (f"{pack}-GRP", pack.replace("x264", "x265"))
+        )
+        for episode, link in ((None, "season-dd"), ("2", "ep2-dd")):
+            with self.subTest(episode=episode):
+                releases, _ = run_search(episode, listed)
+                title = releases[0]["details"]["title"]
+
+                self.assertEqual(
+                    run_download(title, ["ddownload"], others + listed),
+                    [[f"https://sf.invalid/external/2/{link}/resolved", "ddownload"]],
+                )
+                # Without a common group, neither of the others is a substitute.
+                self.assertEqual(run_download(title, ["ddownload"], others), [])
+                self.assertEqual(
+                    run_download(f"{title}-GRP", ["ddownload"], listed), []
+                )
 
 
 if __name__ == "__main__":
