@@ -150,6 +150,13 @@ def render_help(hostnames):
     <li><a href="https://pastebin.com/search?q=hostnames+quasarr" target="_blank" rel="noopener noreferrer" data-ui>Pastebin search</a> (<span data-ui>login required</span>)</li>
   </ul>
 
+  <h3 id="recommended-services" data-ui>Recommended services</h3>
+  <p data-ui>These multihosters support Quasarr.</p>
+  <ul>
+    <li><a href="/go/ls" target="_blank" rel="sponsored noopener noreferrer" translate="no">LinkSnappy</a> — <span data-ui>Fast premium downloads</span></li>
+    <li><a href="/go/dl" target="_blank" rel="sponsored noopener noreferrer" translate="no">Debrid-Link</a> — <span data-ui>Fallback multihoster</span></li>
+  </ul>
+
   <p id="browser-checks" data-ui>The Quasarr Docker image includes a browser for sites that show a browser check. Native installs can use sites that work without the browser.</p>
 
   <h3 id="captchas-and-protected-links" data-ui>CAPTCHAs and protected links</h3>

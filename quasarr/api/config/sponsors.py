@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from html import escape
 
 import requests
-from bottle import redirect, request, response
+from bottle import abort, redirect, request, response
 
 from quasarr.providers import shared_state
 from quasarr.providers.auth import (
@@ -32,6 +32,11 @@ DEVICE_URL = "https://github.com/login/device"
 PROVIDERS = ("twocaptcha", "deathbycaptcha")
 TWOCAPTCHA_REFERRAL_URL = "https://2captcha.com/?from=27506687"
 TWOCAPTCHA_LINK_PATH = "/go/2c"
+REFERRAL_LINKS = {
+    "2c": TWOCAPTCHA_REFERRAL_URL,
+    "ls": "https://linksnappy.com/?ref=397097",
+    "dl": "https://debrid-link.com/id/EuXk5",
+}
 
 
 class DeviceFlow:
@@ -437,10 +442,13 @@ def setup_sponsors_settings(app):
 </div>
 """)
 
-    @app.get(TWOCAPTCHA_LINK_PATH)
-    def twocaptcha_go():
+    @app.get("/go/<code>")
+    def referral_go(code):
+        target = REFERRAL_LINKS.get(code)
+        if not target:
+            abort(404, "Unknown referral link")
         response.set_header("Cache-Control", "no-store")
-        redirect(TWOCAPTCHA_REFERRAL_URL)
+        redirect(target)
 
     @app.get("/settings/github")
     def show():

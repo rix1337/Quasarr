@@ -1450,5 +1450,9 @@
   "Quasarr could not check this API key with 2Captcha. It was not saved. Try again.": "Quasarr non è riuscito a verificare questa chiave API con 2Captcha. Non è stata salvata. Riprova.",
   "Enter a valid 2Captcha API key.": "Inserisci una chiave API 2Captcha valida.",
   "Access": "Accesso",
-  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "Salva una chiave API 2Captcha valida nella stessa pagina e mantieni il saldo sopra lo zero."
+  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "Salva una chiave API 2Captcha valida nella stessa pagina e mantieni il saldo sopra lo zero.",
+  "Recommended services": "Servizi consigliati",
+  "These multihosters support Quasarr.": "Questi multihoster supportano Quasarr.",
+  "Fast premium downloads": "Download premium veloci",
+  "Fallback multihoster": "Multihoster di riserva"
 }

@@ -189,9 +189,11 @@ class SponsorsSettingsTests(unittest.TestCase):
             runtime_settings()["deathbycaptcha"], "synthetic-legacy-credential"
         )
 
-    def test_twocaptcha_referral_link_is_masked_behind_a_redirect(self):
-        status, _ = self.call(path="/go/2c")
-        self.assertEqual(302, status)
+    def test_referral_links_are_masked_behind_redirects(self):
+        for code in ("2c", "ls", "dl"):
+            with self.subTest(code=code):
+                status, _ = self.call(path=f"/go/{code}")
+                self.assertEqual(302, status)
 
     def test_missing_runtime_explains_the_official_docker_image(self):
         with patch.dict("os.environ", {"QUASARR_HELPER_SOCKET": ""}):

@@ -1450,5 +1450,9 @@
   "Quasarr could not check this API key with 2Captcha. It was not saved. Try again.": "Quasarr не вдалося перевірити цей ключ API у 2Captcha. Ключ не збережено. Спробуйте ще раз.",
   "Enter a valid 2Captcha API key.": "Введіть дійсний ключ API 2Captcha.",
   "Access": "Доступ",
-  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "Збережіть дійсний ключ API 2Captcha на тій самій сторінці та стежте, щоб баланс був вищим за нуль."
+  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "Збережіть дійсний ключ API 2Captcha на тій самій сторінці та стежте, щоб баланс був вищим за нуль.",
+  "Recommended services": "Рекомендовані сервіси",
+  "These multihosters support Quasarr.": "Ці мультихостери підтримують Quasarr.",
+  "Fast premium downloads": "Швидкі преміум-завантаження",
+  "Fallback multihoster": "Резервний мультихостер"
 }

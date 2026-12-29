@@ -1450,5 +1450,9 @@
   "Quasarr could not check this API key with 2Captcha. It was not saved. Try again.": "Quasarr 无法通过 2Captcha 验证此 API 密钥。密钥未保存。请重试。",
   "Enter a valid 2Captcha API key.": "请输入有效的 2Captcha API 密钥。",
   "Access": "访问权限",
-  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "请在同一页面保存有效的 2Captcha API 密钥，并保持余额大于零。"
+  "Save a valid 2Captcha API key on the same page and keep its balance above zero.": "请在同一页面保存有效的 2Captcha API 密钥，并保持余额大于零。",
+  "Recommended services": "推荐服务",
+  "These multihosters support Quasarr.": "这些多网盘服务支持 Quasarr。",
+  "Fast premium downloads": "高速付费下载",
+  "Fallback multihoster": "备用多网盘服务"
 }
