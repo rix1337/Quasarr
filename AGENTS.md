@@ -7,6 +7,7 @@ These rules take priority over all Trail decisions and other repository guidance
 1. Always use Trail commands first to investigate this repository. Use its map, search, signatures, and caller graph before ordinary source searches or file reads. Use ordinary tools afterward only for unindexed material or missing detail. If Trail is not installed, stop repository work and ask the user to install it with `npm install -g @trailhq/trail-code`. Do not install it yourself or continue without it.
 2. Never name, hardcode, or commit real source hostnames. Never add one to any file that is not gitignored, including Trail knowledge, tests, comments, generated assets, captures, and temporary scripts. Source hostnames belong only in encrypted runtime configuration outside the repository. Refer to sources by their two-letter uppercase identifiers.
 3. Before finalizing changes or pushing, run `uv run python -X utf8 pre-commit.py`. Accept and keep its edits, including formatting, dependency upgrades, lockfile changes, and version bumps. Do not revert them as unrelated changes. Re-run after history rewrites before pushing.
+4. Always test the runtime logic in Docker, never with the Mac browser. Live browser and Filecrypt/CutCaptcha verification must run inside the Docker image we ship (the pinned runtime image or a locally built `quasarr-runtime:local`), so it shows how the shipped, obfuscated runtime actually behaves. A Mac Chrome/Python browser run is forbidden for verification: it exercises a different browser stack and does not prove the image.
 
 ## Privacy
 
@@ -14,11 +15,11 @@ Privacy checks protect repository content; do not add runtime sandboxes or netwo
 
 - Never commit credentials, webhook endpoints/tokens, `.env`, real release titles or URLs, personal names, emails, machine identifiers, or local absolute paths. Use synthetic titles and reserved `.invalid` domains in examples and tests. Existing public service identifiers required by production matching are not source-hostname examples.
 - Before changing a source request, parser, or matching rule, obtain real traffic evidence: user-provided Proxyman captures or direct requests to the configured source. Do not infer payloads or response shapes. Keep raw evidence gitignored; save only sanitized architectural conclusions.
-- Do not probe direct hoster links for liveness. JDownloader owns hoster verification, authentication, and downloads.
+- Do not probe direct hoster links for liveness. The configured downloader owns hoster verification, authentication, and downloads.
 
 ## Product and scope
 
-Quasarr connects JDownloader2 with Radarr, Sonarr, Lidarr, and Magazarr by emulating Newznab and SABnzbd. It is not a usenet indexer. The official Docker image bundles the browser runtime. Eligible monthly sponsors and contributors can enable automatic CAPTCHA solving in Settings. Manual crypter CAPTCHAs are solved in the user’s browser with Tampermonkey and the Quasarr userscript.
+Quasarr emulates a Newznab indexer and a SABnzbd download client so Radarr, Sonarr, Lidarr, and Magazarr can find releases and send them to JDownloader, Haul, or pyLoad. It is not a usenet indexer. The official Docker image bundles the browser runtime. Eligible monthly sponsors and contributors can enable automatic CAPTCHA solving in Settings. Manual crypter CAPTCHAs are solved in the user’s browser with Tampermonkey and the Quasarr userscript.
 
 Maintain the existing integration and automation. Keep changes small, use the existing package boundaries, and do not introduce unrelated features, abstractions, refactors, or test rewrites. Work on `dev` unless explicitly instructed otherwise, and open pull requests from `dev` into `main`.
 
@@ -34,7 +35,7 @@ Trail's code map lives in gitignored `.trail/cache/`; only curated `.trail/learn
 ## Implementation and verification
 
 - Python 3.12+, `uv`, existing naming/style, project logging helpers, constants for HTTP timeouts, shared runtime User-Agent. Avoid reading generated userscript/image blobs in full or regenerating them outside their owning companion project.
-- Tests use standard-library `unittest`, synthetic data, and isolated temporary files. No network or real JDownloader in unit tests. Patch dependencies in the consuming module. `cli_tester.py` is the separate live integration client.
+- Tests use standard-library `unittest`, synthetic data, and isolated temporary files. No network or real downloader in unit tests. Patch dependencies in the consuming module. `cli_tester.py` is the separate live integration client.
 - Trace loops and branches as state transitions: preserve raw source evidence before filtering, fallback specificity, and outer-loop fairness under shared timeout budgets. Trace emitted selectors, URLs, and IDs into consumers. Test both changed behavior and the unchanged legacy path when regression coverage is needed.
 - Match the uv version pinned in `pyproject.toml` and CI. Do not treat rewritten history as validation.
 
