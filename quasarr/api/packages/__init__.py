@@ -14,6 +14,7 @@ from quasarr.downloads.backends.config import selected_backend
 from quasarr.downloads.packages import delete_package, get_packages
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key, require_browser_action
+from quasarr.providers.web_server import compressed
 from quasarr.web.actions import confirm_delete
 from quasarr.web.packages import render_packages, render_packages_content
 
@@ -54,8 +55,12 @@ def setup_packages_routes(app):
     def packages_content_api():
         """AJAX endpoint - returns just the packages content HTML for background refresh."""
         downloads = _downloads()
-        return render_packages_content(
-            downloads, _pyload_ids(downloads), backend=selected_backend(shared_state)
+        return compressed(
+            render_packages_content(
+                downloads,
+                _pyload_ids(downloads),
+                backend=selected_backend(shared_state),
+            )
         )
 
     @app.get("/api/packages/status")

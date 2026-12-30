@@ -20,6 +20,7 @@ from bottle import abort, redirect, request, response
 
 from quasarr.i18n import translate
 from quasarr.providers.version import get_version
+from quasarr.providers.web_server import asset_version
 from quasarr.storage.config import Config, browser_action_secret
 from quasarr.web.login import render_login
 
@@ -301,6 +302,7 @@ def _render_login_page(error=None):
         generated_password=bool(
             os.environ.get("DOCKER") and not os.environ.get("PASS")
         ),
+        assets=asset_version(),
     )
 
 

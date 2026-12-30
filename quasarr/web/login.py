@@ -5,7 +5,7 @@ from quasarr.web import HEAD, header
 from quasarr.web.layout import versioned_static
 
 
-def render_login(next_url, error, version, *, generated_password=False):
+def render_login(next_url, error, version, *, generated_password=False, assets=None):
     error_html = f'<p role="alert"><b>{escape(str(error))}</b></p>' if error else ""
     password_hint = (
         "<p data-ui>Check the first startup log or the password file in your Docker volume.</p>"
@@ -43,4 +43,4 @@ def render_login(next_url, error, version, *, generated_password=False):
         <footer>Quasarr v{escape(version)}</footer>
     </body>
     </html>'''
-    return versioned_static(page, version)
+    return versioned_static(page, assets or version)
