@@ -29,9 +29,13 @@ async function refreshContent() {
     const slowTimer = setTimeout(() => {
         if (warningEl) warningEl.hidden = false;
     }, 5000);
+    // A stalled response must not stop the refresh for good. A busy downloader can
+    // need well over 10 seconds, so only give up on answers that are clearly lost.
+    const controller = new AbortController();
+    const abort = setTimeout(() => controller.abort(), 60000);
 
     try {
-        const response = await quasarrApiFetch('/api/packages/content');
+        const response = await quasarrApiFetch('/api/packages/content', {signal: controller.signal});
         if (response.ok && !response.redirected) {
             const html = await response.text();
             const container = document.getElementById('packages-content');
@@ -49,6 +53,7 @@ async function refreshContent() {
         // Keep the current list until the next successful refresh.
     } finally {
         clearTimeout(slowTimer);
+        clearTimeout(abort);
         if (warningEl) warningEl.hidden = true;
         isFetching = false;
         if (!refreshPaused && !document.hidden) refreshTimer = setTimeout(refreshContent, 5000);

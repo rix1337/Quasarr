@@ -30,6 +30,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
         self.assertEqual(ping.callback(), "pong")
 
     @staticmethod
+    def _rewritten(protected_db, package_data):
+        change = protected_db.update_existing.call_args.args[1]
+        return json.loads(change(json.dumps(package_data)))
+
+    @staticmethod
     def _filecrypt_package():
         return {
             "title": "Synthetic.Filecrypt.Release",
@@ -66,13 +71,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
         ):
             result = route.callback()
 
-        stored_data = json.loads(protected_db.update_store.call_args.args[1])
+        stored_data = self._rewritten(protected_db, package_data)
         self.assertTrue(stored_data["disabled"])
         self.assertEqual(package_data["links"], stored_data["links"])
         self.assertEqual(package_data["password"], stored_data["password"])
@@ -122,9 +125,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
         ):
             result = route.callback()
 
@@ -162,9 +163,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
             self.assertRaises(HTTPError) as context,
         ):
             route.callback()
@@ -207,9 +206,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
             mock.patch("quasarr.api.companion.submit_final_download_urls") as submit,
             self.assertRaises(HTTPError) as context,
         ):
@@ -247,15 +244,13 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             ),
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
         ):
             result = route.callback()
 
         self.assertEqual({"error": "Protected package not found"}, result[0])
         self.assertEqual(404, result[1])
-        protected_db.update_store.assert_not_called()
+        protected_db.update_existing.assert_not_called()
         notification.assert_not_called()
         stats.increment_failed_decryptions_automatic.assert_not_called()
         stats.increment_captcha_decryptions_automatic.assert_not_called()
@@ -288,14 +283,12 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                         "quasarr.api.companion.request", mock.Mock(json=payload)
                     ),
                     mock.patch("quasarr.api.companion.StatsHelper"),
-                    mock.patch("quasarr.api.companion.update_release_notification"),
+                    mock.patch("quasarr.api.companion.queue_release_update"),
                     mock.patch("quasarr.api.companion.info") as info,
                 ):
                     route.callback()
 
-                self.assertTrue(
-                    json.loads(protected_db.update_store.call_args.args[1])["disabled"]
-                )
+                self.assertTrue(self._rewritten(protected_db, package_data)["disabled"])
                 info.assert_called_once()
                 message = info.call_args.args[0]
                 self.assertIn(package_data["title"], message)
@@ -332,15 +325,11 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             ),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
         ):
             route.callback()
 
-        self.assertTrue(
-            json.loads(protected_db.update_store.call_args.args[1])["disabled"]
-        )
+        self.assertTrue(self._rewritten(protected_db, package_data)["disabled"])
         protected_db.delete.assert_not_called()
         fail.assert_not_called()
         stats.increment_failed_decryptions_automatic.assert_called_once_with()
@@ -384,7 +373,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                     mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
                     mock.patch("quasarr.api.companion.fail") as fail,
                     mock.patch(
-                        "quasarr.api.companion.update_release_notification"
+                        "quasarr.api.companion.queue_release_update"
                     ) as notification,
                     mock.patch(
                         "quasarr.api.companion.submit_final_download_urls"
@@ -406,9 +395,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                     },
                     result,
                 )
-                self.assertTrue(
-                    json.loads(protected_db.update_store.call_args.args[1])["disabled"]
-                )
+                self.assertTrue(self._rewritten(protected_db, package_data)["disabled"])
                 protected_db.delete.assert_not_called()
                 fail.assert_not_called()
                 stats.increment_failed_decryptions_automatic.assert_called_once_with()
@@ -477,9 +464,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             mock.patch(
                 "quasarr.api.companion.fail", return_value={"success": True}
             ) as fail,
-            mock.patch(
-                "quasarr.api.companion.update_release_notification"
-            ) as notification,
+            mock.patch("quasarr.api.companion.queue_release_update") as notification,
         ):
             result = route.callback()
 
@@ -577,8 +562,19 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                 return_value=[],
             ),
         ):
-            result = route.callback()
+            with (
+                mock.patch(
+                    "quasarr.api.companion.submission_ready", return_value=False
+                ),
+                self.assertRaises(HTTPError) as unavailable,
+            ):
+                route.callback()
+            with mock.patch(
+                "quasarr.api.companion.submission_ready", return_value=True
+            ):
+                result = route.callback()
 
+        self.assertEqual(503, unavailable.exception.status_code)
         self.assertEqual("al", result["to_decrypt"]["source"])
         self.assertEqual("Synthetic.AL.Release", result["to_decrypt"]["name"])
         self.assertEqual(
@@ -816,7 +812,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                     ) as stats_helper,
                     mock.patch("quasarr.api.companion.fail") as fail,
                     mock.patch(
-                        "quasarr.api.companion.update_release_notification"
+                        "quasarr.api.companion.queue_release_update"
                     ) as update_notification,
                     mock.patch(
                         "quasarr.api.companion.submit_final_download_urls"
@@ -932,7 +928,7 @@ class QuasarrCompanionApiTests(unittest.TestCase):
             ),
             mock.patch("quasarr.api.companion.request", mock.Mock(json=payload)),
             mock.patch("quasarr.api.companion.fail") as fail,
-            mock.patch("quasarr.api.companion.update_release_notification"),
+            mock.patch("quasarr.api.companion.queue_release_update"),
             mock.patch("quasarr.api.companion.StatsHelper", return_value=stats),
             mock.patch("quasarr.api.companion.submit_final_download_urls") as submit,
         ):

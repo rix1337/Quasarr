@@ -1,7 +1,10 @@
 """Submit, reconcile and clean up jobs on a configured Haul instance."""
 
 import sqlite3
+import threading
 import time
+
+from filelock import Timeout
 
 from quasarr.downloads.backends.contract import Snapshot, Submission
 from quasarr.downloads.backends.haul_http import (
@@ -12,6 +15,7 @@ from quasarr.downloads.backends.haul_http import (
 from quasarr.downloads.backends.haul_packages import (
     SOURCE,
     JobFiles,
+    PackageIndex,
     archive_name,
     owned_package,
     package_views,
@@ -26,7 +30,7 @@ from quasarr.downloads.backends.locations import (
     release_folder,
 )
 from quasarr.i18n import LogMessage, translate
-from quasarr.providers.log import info, warn
+from quasarr.providers.log import error, info, warn
 from quasarr.storage.categories import get_download_category_from_package_id
 
 __all__ = [
@@ -92,6 +96,53 @@ def _existing(job):
     if job["state"].startswith("removing_"):
         return Submission.removal_pending()
     return Submission("accepted") if job["state"] == "attached" else _unknown()
+
+
+class _Starter:
+    """Start packages one after another beside the polls, which the apps wait for.
+
+    Dropping the other mirrors takes one request per link.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._jobs = {}
+        self._thread = None
+
+    def add(self, backend, job):
+        with self._lock:
+            if job["nonce"] in self._jobs:
+                return
+            if self._thread is None:
+                thread = threading.Thread(
+                    target=self._run, name="haul-starts", daemon=True
+                )
+                thread.start()
+                self._thread = thread
+            self._jobs[job["nonce"]] = backend, job
+
+    def _run(self):
+        while True:
+            with self._lock:
+                if not self._jobs:
+                    self._thread = None
+                    return
+                nonce, (backend, job) = next(iter(self._jobs.items()))
+            try:
+                backend._start(job)
+            except (HaulReadError, sqlite3.Error):
+                # The next poll reports what it reads and starts the job again.
+                pass
+            except Exception as e:
+                error(translate("Error starting downloads: {e}", e=e))
+            finally:
+                with self._lock:
+                    del self._jobs[nonce]
+            # Waiting removals look for the lock every 50 ms. Let them go first.
+            time.sleep(0.1)
+
+
+_starter = _Starter()
 
 
 class HaulBackend:
@@ -303,16 +354,17 @@ class HaulBackend:
             return Snapshot(rows.queue, rows.history, not self._known_offline())
         # Running jobs stay readable whatever the options for new ones are.
         available = self.http.validate(self.config, require_extraction=False)["ready"]
-        packages = []
+        packages = PackageIndex([])
         if available:
             try:
-                packages = self._packages()
+                packages = PackageIndex(self._packages())
             except HaulReadError:
                 available = False
         complete = available
         for job in jobs:
             if job["state"].startswith("removing_"):
-                if not (advance and available and self._resume_removal(job)):
+                # A start may hold the lock for long. A later poll finishes this then.
+                if not (advance and available and self._resume_removal(job, timeout=0)):
                     rows.wait(job, LogMessage("Removal pending"))
             elif job["finished_size"] is not None:
                 # Verified once. Clearing finished packages in Haul is fine.
@@ -342,7 +394,7 @@ class HaulBackend:
 
     def _snapshot_job(self, job, packages, advance, rows):
         try:
-            package = owned_package(job, packages)
+            package = packages.owned(job)
             if package is None:
                 if job["state"] == "claimed":
                     waiting = _may_still_arrive(job)
@@ -386,7 +438,7 @@ class HaulBackend:
             )
             return
         if chosen and advance:
-            self._start(job)
+            _starter.add(self, job)
         rows.wait(job, LogMessage("Checking links"))
 
     @staticmethod
@@ -414,7 +466,12 @@ class HaulBackend:
                 return
             for download in package["downloads"]:
                 if download["id"] not in chosen:
-                    self.http.send("DELETE", f"downloads/{download['id']}")
+                    path = f"downloads/{download['id']}"
+                    response = self.http.send("DELETE", path)
+                    if response is None or response.status_code >= 500:
+                        # The next poll goes on. A link that alone stays behind
+                        # could pass for a complete mirror.
+                        return
             package = owned_package(job, self._packages())
             if (
                 package is not None
@@ -497,12 +554,12 @@ class HaulBackend:
         """Retry a pending removal, but leave a newer job of the release alone."""
         return self._resume_removal(job)
 
-    def _resume_removal(self, job):
+    def _resume_removal(self, job, timeout=-1):
         """Finish a removal that Haul was too busy for, or could not be asked for."""
         try:
-            with haul_store.cleanup_lock:
+            with haul_store.cleanup_lock.acquire(timeout=timeout):
                 removed = self._remove(job, False)
-        except (HaulReadError, sqlite3.Error):
+        except (HaulReadError, sqlite3.Error, Timeout):
             return False
         if removed:
             info(

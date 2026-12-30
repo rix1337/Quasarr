@@ -9,7 +9,10 @@ from quasarr.downloads.packages.presentation import history_slot, queue_slot
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, info, trace
 from quasarr.providers.statistics import StatsHelper
-from quasarr.storage.categories import get_download_category_from_package_id
+from quasarr.storage.categories import (
+    download_categories_reader,
+    get_download_category_from_package_id,
+)
 
 
 def _local_records(shared_state):
@@ -119,12 +122,13 @@ def _local_packages(shared_state):
 
 def _format_rows(packages):
     downloads = {"queue": [], "history": []}
+    read_categories = download_categories_reader()
     for package in packages:
         details = package["details"]
         kind = package["type"]
         package_id = package.get("package_id") or package.get("comment")
         native_id = package.get("uuid")
-        category = get_download_category_from_package_id(package_id)
+        category = get_download_category_from_package_id(package_id, read_categories)
         title = details.get("title" if kind == "protected" else "name", "unknown")
         archive = package.get("is_archive", False)
         if package["location"] == "queue":

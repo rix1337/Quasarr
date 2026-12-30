@@ -142,7 +142,7 @@ class NativeTestCase(unittest.TestCase):
             mock.patch("quasarr.api.native.downloads.shared_state", self.state),
             mock.patch(
                 "quasarr.api.native.downloads.get_download_category_from_package_id",
-                side_effect=lambda package_id: str(package_id).split("_")[1],
+                side_effect=lambda package_id, _=None: str(package_id).split("_")[1],
             ),
             mock.patch("quasarr.downloads.download_category_exists", return_value=True),
         ]
@@ -231,7 +231,8 @@ class ReleaseSerializationTests(NativeTestCase):
             "quasarr.api.native.releases.fallback_date",
             return_value=EstimatedDate("Mon, 01 Jan 2024 10:00:00 +0000"),
         ) as fallback:
-            item = native_releases.serialize_release(release, {"id": 2000}, {})
+            [filled] = native_releases.with_readable_dates([release])
+        item = native_releases.serialize_release(filled, {"id": 2000}, {})
         self.assertEqual("2024-01-01T10:00:00Z", item["published_at"])
         self.assertTrue(item["published_at_estimated"])
         fallback.assert_called_once()
@@ -242,7 +243,8 @@ class ReleaseSerializationTests(NativeTestCase):
             "quasarr.api.native.releases.fallback_date",
             return_value=EstimatedDate("Mon, 01 Jan 2024 10:00:00 +0000"),
         ):
-            item = native_releases.serialize_release(release, {"id": 2000}, {})
+            [filled] = native_releases.with_readable_dates([release])
+        item = native_releases.serialize_release(filled, {"id": 2000}, {})
         self.assertEqual("2024-01-01T10:00:00Z", item["published_at"])
         self.assertTrue(item["published_at_estimated"])
 

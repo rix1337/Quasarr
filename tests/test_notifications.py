@@ -7,7 +7,6 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from quasarr.constants import SUPPRESS_NOTIFICATIONS
-from quasarr.downloads import store_protected_links
 from quasarr.providers.notifications import (
     discord,
     send_tracked_notification,
@@ -485,48 +484,6 @@ class ReleaseNotificationLifecycleTests(unittest.TestCase):
             "disabled",
             self.release["notifications"]["discord"]["case"],
         )
-
-
-class ProtectedReleaseNotificationStorageTests(unittest.TestCase):
-    def test_discord_reference_is_stored_in_existing_protected_release(self):
-        protected_db = Mock()
-        requested_tables = []
-
-        def database(table):
-            requested_tables.append(table)
-            return protected_db
-
-        shared_state = SimpleNamespace(
-            values={
-                "database": database,
-                "external_address": "https://quasarr.invalid",
-            }
-        )
-        reference = {
-            "discord": {
-                "message_id": "789",
-                "webhook_fingerprint": "fingerprint",
-                "case": "captcha",
-                "silent": True,
-            }
-        }
-
-        store_protected_links(
-            shared_state,
-            [["https://container.invalid/item", "container"]],
-            "Example.Release",
-            "",
-            "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
-            original_url="https://release.invalid/item/123",
-            imdb_id="tt0000001",
-            notifications=reference,
-        )
-
-        self.assertEqual(["protected"], requested_tables)
-        stored_json = protected_db.update_store.call_args.args[1]
-        stored_release = json.loads(stored_json)
-        self.assertEqual(reference, stored_release["notifications"])
-        self.assertEqual("tt0000001", stored_release["imdb_id"])
 
 
 if __name__ == "__main__":

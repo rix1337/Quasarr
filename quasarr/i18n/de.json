@@ -99,7 +99,6 @@
   "Could not decode download token for {title}": "Download-Token für {title} nicht lesbar",
   "Could not decrypt \"{key}\" in section \"{_section}\" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.": "„{key}“ im Abschnitt „{_section}“ von Quasarr.ini lässt sich nicht entschlüsseln: {e}. Stelle die zugehörige Quasarr.db wieder her oder gib den Wert in der Weboberfläche erneut ein.",
   "Could not establish direct connection to JDownloader.": "Keine direkte Verbindung zu JDownloader möglich.",
-  "Could not establish secure connection to JDownloader. Is your time / timezone correct?": "Keine sichere Verbindung zu JDownloader. Stimmen Uhrzeit und Zeitzone?",
   "Could not extract release slug from URL: {url}": "Release-Kennung fehlt in URL: {url}",
   "Could not extract search ID, stopping pagination": "Such-ID fehlt. Keine weiteren Seiten.",
   "Could not extract slug from URL: {url}": "Kennung fehlt in URL: {url}",
@@ -805,7 +804,6 @@
   "error expanding Jahresthema thread {thread_url}: {e}": "Fehler beim Aufteilen von Jahresthema {thread_url}: {e}",
   "error parsing Forum item: {e}": "Fehler beim Lesen des Forumseintrags: {e}",
   "error parsing search result: {e}": "Fehler beim Lesen des Suchergebnisses: {e}",
-  "failed to determine imdb_id for title {title}": "imdb_id für Titel {title} nicht ermittelt",
   "feed load error: {e}": "Fehler beim Laden des Feeds: {e}",
   "feed parse error: {e}": "Fehler beim Lesen des Feeds: {e}",
   "filecrypt banned the IP for now, so \"{title}\" on {label} cannot be opened - \"{source_url}\"": "FileCrypt hat die IP vorübergehend gesperrt. „{title}“ auf {label} kann nicht geöffnet werden: „{source_url}“",
@@ -999,5 +997,8 @@
   "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "Die automatische CAPTCHA-Lösung ist aktiv, aber kein 2Captcha-API-Schlüssel ist konfiguriert.",
   "2Captcha rejected the configured API key.": "2Captcha hat den konfigurierten API-Schlüssel abgelehnt.",
   "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "Das 2Captcha-Guthaben ist 0. Die automatische CAPTCHA-Lösung ist blockiert.",
-  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Das 2Captcha-Guthaben ist niedrig ({balance}). Lade es auf, bevor die Lösung stoppt."
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Das 2Captcha-Guthaben ist niedrig ({balance}). Lade es auf, bevor die Lösung stoppt.",
+  "Quasarr stopped with unsent notifications: {count}": "Quasarr wurde mit nicht gesendeten Benachrichtigungen beendet: {count}",
+  "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "Zu viele Benachrichtigungen warten. Die älteste für <y>{title}</y> wurde verworfen",
+  "Notification error for <y>{title}</y>: {e}": "Fehler bei Benachrichtigung für <y>{title}</y>: {e}"
 }

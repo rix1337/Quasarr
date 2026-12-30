@@ -6,6 +6,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 from html import unescape
+from threading import Lock
 
 import requests
 from bs4 import BeautifulSoup
@@ -32,6 +33,12 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+
+# Every feed poll lists mostly the same posts, whose date and IMDb ID stay put.
+_POST_FACTS_TTL_SECONDS = 24 * 60 * 60
+_POST_FACTS_MAX_ENTRIES = 1000
+_post_facts = {}
+_post_facts_lock = Lock()
 
 
 class Source(AbstractSearchSource):
@@ -179,14 +186,9 @@ class Source(AbstractSearchSource):
                     if published == "":
                         debug(translate("missing publish date for {}"), title)
 
-                release_imdb_id = None
+                post_published, release_imdb_id = "", None
                 try:
-                    r = requests.get(
-                        source,
-                        headers=headers,
-                        timeout=SEARCH_REQUEST_TIMEOUT_SECONDS,
-                    )
-                    soup = BeautifulSoup(r.content, "html.parser")
+                    post_published, release_imdb_id = _get_post_facts(source, headers)
                 except Exception as e:
                     mark_hostname_issue(
                         self.initials,
@@ -194,35 +196,20 @@ class Source(AbstractSearchSource):
                         e,
                     )
                 # the relative "Posted N days ago" drifts with every search
-                published = _parse_published_meta(soup) or published
-                release_imdb_id = None
-                try:
-                    imdb_link = soup.find(
-                        "a", href=re.compile(r"imdb\.com/title/tt\d+", re.IGNORECASE)
+                published = post_published or published
+                if release_imdb_id is None:
+                    trace(
+                        translate("imdb link not found for title {title}", title=title)
                     )
-                    if imdb_link:
-                        release_imdb_id = re.search(r"tt\d+", imdb_link["href"]).group()
-                        if imdb_id and release_imdb_id and release_imdb_id != imdb_id:
-                            trace(
-                                translate(
-                                    "IMDb ID mismatch: expected {imdb_id}, found {release_imdb_id}",
-                                    imdb_id=imdb_id,
-                                    release_imdb_id=release_imdb_id,
-                                )
-                            )
-                            continue
-                    else:
-                        trace(
-                            translate(
-                                "imdb link not found for title {title}", title=title
-                            )
-                        )
-                except Exception:
-                    debug(
+                elif imdb_id and release_imdb_id != imdb_id:
+                    trace(
                         translate(
-                            "failed to determine imdb_id for title {title}", title=title
+                            "IMDb ID mismatch: expected {imdb_id}, found {release_imdb_id}",
+                            imdb_id=imdb_id,
+                            release_imdb_id=release_imdb_id,
                         )
                     )
+                    continue
 
                 if release_imdb_id is None:
                     release_imdb_id = imdb_id
@@ -262,6 +249,34 @@ class Source(AbstractSearchSource):
         if releases:
             clear_hostname_issue(self.initials)
         return releases
+
+
+def _get_post_facts(url, headers):
+    """Return the publish date and IMDb ID a post states, "" and None if absent."""
+    now = time.monotonic()
+    with _post_facts_lock:
+        facts, expires = _post_facts.get(url, (None, 0))
+    if facts and now < expires:
+        return facts
+
+    r = requests.get(url, headers=headers, timeout=SEARCH_REQUEST_TIMEOUT_SECONDS)
+    soup = BeautifulSoup(r.content, "html.parser")
+    facts = (_parse_published_meta(soup), _parse_imdb_id(soup))
+
+    # an error page or a post still missing a fact is read again next time
+    if r.ok and all(facts):
+        with _post_facts_lock:
+            _post_facts.pop(url, None)
+            _post_facts[url] = (facts, now + _POST_FACTS_TTL_SECONDS)
+            while len(_post_facts) > _POST_FACTS_MAX_ENTRIES:
+                del _post_facts[next(iter(_post_facts))]
+    return facts
+
+
+def _parse_imdb_id(soup):
+    imdb_link = soup.find("a", href=re.compile(r"imdb\.com/title/tt\d+", re.IGNORECASE))
+    imdb_id = re.search(r"tt\d+", imdb_link["href"]) if imdb_link else None
+    return imdb_id.group() if imdb_id else None
 
 
 def _parse_published_meta(soup):

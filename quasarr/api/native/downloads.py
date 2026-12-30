@@ -21,7 +21,10 @@ from quasarr.downloads import detect_crypter
 from quasarr.downloads.packages import collect_packages
 from quasarr.downloads.packages.jd_status import is_quasarr_package
 from quasarr.providers import shared_state
-from quasarr.storage.categories import get_download_category_from_package_id
+from quasarr.storage.categories import (
+    download_categories_reader,
+    get_download_category_from_package_id,
+)
 
 ORIGINS_TABLE = "native_downloads"
 SNAPSHOT_TTL_SECONDS = 2
@@ -335,7 +338,7 @@ def _error(code, message):
     return {"code": code, "message": str(message) if message else None}
 
 
-def serialize_record(record, origins):
+def serialize_record(record, origins, read_categories=None):
     """Map one package record to a native download, or None if not Quasarr's."""
     kind = record.get("type")
     details = record.get("details") or {}
@@ -404,7 +407,7 @@ def serialize_record(record, origins):
     return {
         "id": package_id,
         "title": origin.get("title") or title or package_id,
-        "category": get_download_category_from_package_id(package_id),
+        "category": get_download_category_from_package_id(package_id, read_categories),
         "state": state,
         "stage": stage,
         "progress": progress,
@@ -444,6 +447,7 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
         for record in records
         if record.get("type") not in ("protected", "failed")
     }
+    read_categories = download_categories_reader()
     downloads = []
     seen = set()
     protected = set()
@@ -452,7 +456,7 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
             if not unread:
                 retire_restored_failure(record["comment"])
             continue
-        item = serialize_record(record, origins)
+        item = serialize_record(record, origins, read_categories)
         if item is None or item["id"] in seen:
             continue
         seen.add(item["id"])
@@ -465,7 +469,13 @@ def downloads_snapshot(max_age=SNAPSHOT_TTL_SECONDS):
         if origin:
             seen.add(package_id)
             downloads.append(
-                initial_download(package_id, {}, {"title": origin.get("title")}, origin)
+                initial_download(
+                    package_id,
+                    {},
+                    {"title": origin.get("title")},
+                    origin,
+                    read_categories,
+                )
             )
     if not unread:
         prune_origins(origins, seen)
@@ -476,7 +486,7 @@ def list_downloads(max_age=SNAPSHOT_TTL_SECONDS):
     return downloads_snapshot(max_age=max_age)[0]
 
 
-def initial_download(package_id, result, reference, origin):
+def initial_download(package_id, result, reference, origin, read_categories=None):
     """The download created by a grab, without another downloader read.
 
     A grab either stores the links for a CAPTCHA, records a failure, or hands
@@ -521,4 +531,6 @@ def initial_download(package_id, result, reference, origin):
             "location": "queue",
             "details": {"name": result.get("title") or reference.get("title")},
         }
-    return serialize_record(record, {package_id: origin} if origin else {})
+    return serialize_record(
+        record, {package_id: origin} if origin else {}, read_categories
+    )

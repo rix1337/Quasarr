@@ -36,6 +36,7 @@ from quasarr.providers.log import (
 )
 from quasarr.providers.notifications import send_notification
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.notifications.outbox import drain_notifications
 from quasarr.providers.solver_transport import embedded_solver_url
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.utils import (
@@ -450,6 +451,7 @@ def run():
         try:
             get_api(shared_state_dict, shared_state_lock, helper_ready)
         except KeyboardInterrupt:
+            drain_notifications()
             sys.exit(0)
 
 

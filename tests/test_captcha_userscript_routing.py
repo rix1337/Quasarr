@@ -381,7 +381,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification") as notify,
+            patch("quasarr.api.captcha.queue_release_update") as notify,
             patch("quasarr.api.captcha.StatsHelper", return_value=stats),
         ):
             status, _, body = self._request(
@@ -431,7 +431,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper"),
         ):
             status, _, body = self._request(
@@ -480,7 +480,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper") as stats,
         ):
             status, _, body = self._request(
@@ -508,7 +508,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper") as stats,
         ):
             status, _, body = self._request(
@@ -561,7 +561,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper", return_value=stats),
             patch("quasarr.api.captcha.submit_final_download_urls") as submit,
         ):
@@ -593,7 +593,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail"),
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper"),
             patch("quasarr.api.captcha.submit_final_download_urls") as submit,
         ):
@@ -617,7 +617,7 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
 
         with (
             patch("quasarr.api.captcha.fail") as fail,
-            patch("quasarr.api.captcha.update_release_notification"),
+            patch("quasarr.api.captcha.queue_release_update"),
             patch("quasarr.api.captcha.StatsHelper") as stats,
             patch("quasarr.api.captcha.submit_final_download_urls") as submit,
         ):

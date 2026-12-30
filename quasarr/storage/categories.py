@@ -4,6 +4,7 @@
 
 import json
 import re
+from functools import cache
 
 from quasarr.constants import (
     DOWNLOAD_CATEGORIES,
@@ -72,6 +73,14 @@ def get_download_categories():
                 db.update_store(cat, json.dumps({}))
 
     return sorted([c[0] for c in cats])
+
+
+def download_categories_reader():
+    """Returns get_download_categories for one request or snapshot, read on first use.
+
+    Never keep it longer: other processes change the categories.
+    """
+    return cache(get_download_categories)
 
 
 def get_download_category_mirrors(name, lowercase=False):
@@ -488,13 +497,16 @@ def download_category_exists(name):
     return db.retrieve(name.lower()) is not None
 
 
-def get_download_category_from_package_id(package_id):
-    """Extract category from a Quasarr package ID."""
+def get_download_category_from_package_id(package_id, read_categories=None):
+    """Extract category from a Quasarr package ID.
+
+    Pass one download_categories_reader() when looking up several packages.
+    """
     if not package_id:
         return "not_quasarr"
 
     # Check all dynamic categories
-    categories = get_download_categories()
+    categories = (read_categories or get_download_categories)()
     for cat in categories:
         # Check if the category name is part of the package ID
         # The package ID format is Quasarr_{category}_{hash}

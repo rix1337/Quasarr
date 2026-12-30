@@ -28,8 +28,8 @@ from quasarr.providers.auth import (
     require_browser_action,
 )
 from quasarr.providers.log import debug, error, info, trace
-from quasarr.providers.notifications import update_release_notification
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.notifications.outbox import queue_release_update
 from quasarr.providers.statistics import StatsHelper
 from quasarr.search.sources.helpers.custom_source import USERSCRIPT_MIRROR
 from quasarr.storage.categories import (
@@ -86,10 +86,11 @@ def setup_captcha_routes(app):
                     e=e,
                 )
             )
-        update_release_notification(
+        queue_release_update(
             shared_state,
             protected_release or {"title": title},
             NotificationType.FAILED,
+            package_id,
             details={"reason": reason},
         )
         return view.result("Package marked as failed.", reason)

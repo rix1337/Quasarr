@@ -27,6 +27,7 @@ from quasarr.api.native.releases import (
     decode_release_id,
     serialize_release,
     serialize_release_reference,
+    with_readable_dates,
 )
 from quasarr.constants import (
     SEARCH_CAT_BOOKS,
@@ -57,6 +58,7 @@ from quasarr.providers.myjd_api import (
     RequestTimeoutException,
     TokenExpiredException,
 )
+from quasarr.providers.notifications.outbox import discard_grab_notification
 from quasarr.providers.shared_state import (
     connection_lost,
     reconnect_without_waiting,
@@ -570,7 +572,7 @@ def search_releases():
 
     sources = get_sources()
     items = []
-    for release in found:
+    for release in with_readable_dates(found):
         cat_id = release.get("_native_category")
         item = serialize_release(
             release,
@@ -728,6 +730,7 @@ def _run_grab(release_id, reference, category, request_from):
             # the links got through anyway, the next grab finds the package.
             for table in ("failed", "protected"):
                 shared_state.get_db(table).delete(package_id or expected_id)
+            discard_grab_notification(package_id or expected_id)
             native_downloads.invalidate_snapshot()
             raise _downloader_unavailable()
         if result.get("transient"):

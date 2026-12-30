@@ -28,13 +28,21 @@ _STATIC_REF = re.compile(r"""((?:src|href)=["'])(/static/[^"'?#]+)(["'])""")
 
 
 def versioned_static(html, version):
-    """Tie local asset URLs to the release so browsers fetch new files after an update."""
+    """Tie local asset URLs to a tag so browsers fetch new files after an update."""
     tag = quote(str(version), safe="")
     return _STATIC_REF.sub(lambda m: f"{m[1]}{m[2]}?v={tag}{m[3]}", html)
 
 
 def render_layout(
-    inner_content, footer_content, *, api_key, token, path, version, helper_active
+    inner_content,
+    footer_content,
+    *,
+    api_key,
+    token,
+    path,
+    version,
+    helper_active,
+    assets=None,
 ):
     head = f"""
     <head>
@@ -78,4 +86,6 @@ def render_layout(
         </footer>
     </body>
     """
-    return versioned_static(f'<!doctype html><html lang="en">{body}</html>', version)
+    return versioned_static(
+        f'<!doctype html><html lang="en">{body}</html>', assets or version
+    )

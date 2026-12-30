@@ -16,6 +16,8 @@ class _Device:
         self.error = error or ConnectionError("JDownloader is gone")
         self.linkgrabber = mock.Mock()
         self.downloads = mock.Mock()
+        self.extraction = mock.Mock()
+        self.extraction.get_archive_info.return_value = []
         for section in (self.linkgrabber, self.downloads):
             for name in ("query_packages", "query_links"):
                 getattr(section, name).side_effect = self._answer(section, name)
@@ -84,6 +86,32 @@ class LastKnownStateTests(unittest.TestCase):
         self.assertTrue(cache.stale)
         self.assertEqual(known, self.read(JDPackageCache(None, last_known=True)))
 
+    def test_nothing_more_is_read_after_the_first_failure(self):
+        backend = JDownloaderBackend(mock.Mock(values={"device": _Device()}))
+        known = backend.snapshot(advance=True, last_known=True)
+        for failure in (False, ConnectionError("gone")):
+            device = _Device()
+            device.linkgrabber.query_packages.side_effect = [failure]
+            backend = JDownloaderBackend(mock.Mock(values={"device": device}))
+            snapshot = backend.snapshot(advance=True, last_known=True)
+            self.assertFalse(snapshot.available)
+            self.assertEqual(len(known.records), len(snapshot.records))
+            device.linkgrabber.query_packages.assert_called_once()
+            device.linkgrabber.query_links.assert_not_called()
+            device.linkgrabber.is_collecting.assert_not_called()
+            device.downloads.query_packages.assert_not_called()
+            device.downloads.query_links.assert_not_called()
+            device.extraction.get_archive_info.assert_not_called()
+
+    def test_the_first_poll_after_an_outage_reads_everything_again(self):
+        device = _Device(fail=True)
+        backend = JDownloaderBackend(mock.Mock(values={"device": device}))
+        self.assertFalse(backend.snapshot(last_known=True).available)
+        device.fail = False
+        snapshot = backend.snapshot(last_known=True)
+        self.assertTrue(snapshot.available)
+        self.assertEqual(2, len(snapshot.records))
+
     def test_missing_device_uses_last_known_state_without_calls(self):
         known = self.read(JDPackageCache(_Device(), last_known=True))
         cache = JDPackageCache(None, last_known=True)
@@ -119,6 +147,14 @@ class LegacyBehaviorTests(unittest.TestCase):
         self.assertEqual([], cache.linkgrabber_links)
         self.assertFalse(cache.is_collecting)
         self.assertFalse(cache.stale)
+
+    def test_a_failed_read_does_not_stop_the_other_reads(self):
+        device = _Device()
+        device.linkgrabber.query_packages.side_effect = jd_cache.MYJDException("gone")
+        cache = JDPackageCache(device)
+        self.assertEqual([], cache.linkgrabber_packages)
+        self.assertEqual(1, len(cache.downloader_packages))
+        device.downloads.query_packages.assert_called_once()
 
     def test_other_errors_still_raise(self):
         cache = JDPackageCache(_Device(fail=True))

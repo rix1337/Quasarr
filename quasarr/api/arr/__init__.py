@@ -30,7 +30,7 @@ from quasarr.providers.version import get_version
 from quasarr.search import get_search_results, search_categories
 from quasarr.search.sources import get_sources
 from quasarr.storage.categories import get_download_categories, get_search_categories
-from quasarr.storage.publish_dates import fallback_date
+from quasarr.storage.publish_dates import fallback_date, store_dates
 
 
 def _xml_text(value):
@@ -518,9 +518,23 @@ def setup_arr_routes(app):
                     items = ""
                     now_rfc822 = datetime.now().strftime("%a, %d %b %Y %H:%M:%S +0000")
 
-                    for release in releases:
-                        release = release.get("details", {})
+                    releases = [release.get("details", {}) for release in releases]
+                    # Sources should provide valid dates
+                    pub_dates = store_dates(
+                        [
+                            release.get("date", "").strip()
+                            or fallback_date(
+                                str(release.get("hostname", "")),
+                                str(release.get("source", "") or "")
+                                + "\0"
+                                + str(release.get("title", "")),
+                                candidate=now_rfc822,
+                            )
+                            for release in releases
+                        ]
+                    )
 
+                    for release, pub_date in zip(releases, pub_dates, strict=True):
                         # Ensure clean XML output
                         title = str(release.get("title", "") or "")
                         source = str(release.get("source", "") or "")
@@ -536,15 +550,6 @@ def setup_arr_routes(app):
                         if extract_client_type(request_from) != "magazarr":
                             title = tagged_title(
                                 source_emoji(release.get("hostname", "")), title
-                            )
-
-                        # Get publication date - sources should provide valid dates
-                        pub_date = release.get("date", "").strip()
-                        if not pub_date:
-                            pub_date = fallback_date(
-                                str(release.get("hostname", "")),
-                                source + "\0" + str(release.get("title", "")),
-                                candidate=now_rfc822,
                             )
 
                         # The apps strip letter emoji from the raw feed text, but

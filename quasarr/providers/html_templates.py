@@ -16,6 +16,7 @@ from quasarr.providers.auth import (
 )
 from quasarr.providers.log import warn
 from quasarr.providers.version import get_version
+from quasarr.providers.web_server import asset_version
 from quasarr.storage.config import Config
 from quasarr.web.layout import render_layout
 
@@ -54,6 +55,7 @@ def render_centered_html(inner_content, footer_content=""):
         path=None if request.environ.get("quasarr.setup") else request.path,
         version=get_version(),
         helper_active=helper_active,
+        assets=asset_version(),
     )
 
 

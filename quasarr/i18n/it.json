@@ -99,7 +99,6 @@
   "Could not decode download token for {title}": "Impossibile decodificare il token di download per {title}",
   "Could not decrypt \"{key}\" in section \"{_section}\" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.": "Impossibile decrittare \"{key}\" nella sezione \"{_section}\" di Quasarr.ini: {e}. È stato crittografato con un altro Quasarr.db. Ripristina il Quasarr.db che appartiene a questo Quasarr.ini oppure imposta di nuovo il valore nell'interfaccia web.",
   "Could not establish direct connection to JDownloader.": "Impossibile stabilire una connessione diretta con JDownloader.",
-  "Could not establish secure connection to JDownloader. Is your time / timezone correct?": "Impossibile stabilire una connessione sicura con JDownloader. L'ora e il fuso orario sono corretti?",
   "Could not extract release slug from URL: {url}": "Impossibile estrarre lo slug della release dall'URL: {url}",
   "Could not extract search ID, stopping pagination": "Impossibile estrarre l'ID di ricerca, paginazione interrotta",
   "Could not extract slug from URL: {url}": "Impossibile estrarre lo slug dall'URL: {url}",
@@ -805,7 +804,6 @@
   "error expanding Jahresthema thread {thread_url}: {e}": "errore nel suddividere il thread Jahresthema {thread_url}: {e}",
   "error parsing Forum item: {e}": "errore nell'analizzare l'elemento del forum: {e}",
   "error parsing search result: {e}": "errore nell'analizzare il risultato della ricerca: {e}",
-  "failed to determine imdb_id for title {title}": "impossibile determinare imdb_id per il titolo {title}",
   "feed load error: {e}": "errore di caricamento del feed: {e}",
   "feed parse error: {e}": "errore di analisi del feed: {e}",
   "filecrypt banned the IP for now, so \"{title}\" on {label} cannot be opened - \"{source_url}\"": "FileCrypt ha temporaneamente bannato l'IP, quindi \"{title}\" su {label} non può essere aperto - \"{source_url}\"",
@@ -999,5 +997,8 @@
   "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "La risoluzione automatica dei CAPTCHA è attiva, ma non è configurata alcuna chiave API 2Captcha.",
   "2Captcha rejected the configured API key.": "2Captcha ha rifiutato la chiave API configurata.",
   "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "Il saldo 2Captcha è 0. La risoluzione automatica dei CAPTCHA è bloccata.",
-  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Il saldo 2Captcha è basso ({balance}). Ricaricalo prima che la risoluzione si fermi."
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Il saldo 2Captcha è basso ({balance}). Ricaricalo prima che la risoluzione si fermi.",
+  "Quasarr stopped with unsent notifications: {count}": "Quasarr si è arrestato con notifiche non inviate: {count}",
+  "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "Troppe notifiche in attesa. La più vecchia, per <y>{title}</y>, è stata scartata",
+  "Notification error for <y>{title}</y>: {e}": "Errore di notifica per <y>{title}</y>: {e}"
 }

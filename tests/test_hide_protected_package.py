@@ -50,11 +50,11 @@ class HideProtectedPackageTests(unittest.TestCase):
                 "quasarr.downloads.filter_offline_links",
                 {"side_effect": lambda x, **_: x},
             ),
-            ("quasarr.downloads.send_tracked_notification", {"return_value": {}}),
-            ("quasarr.downloads.send_notification", {}),
-            ("quasarr.downloads.update_release_notification", {}),
-            ("quasarr.api.companion.update_release_notification", {}),
+            ("quasarr.downloads.queue_grab_notification", {}),
+            ("quasarr.downloads.queue_release_update", {}),
+            ("quasarr.api.companion.queue_release_update", {}),
             ("quasarr.api.captcha.submission_ready", {"return_value": True}),
+            ("quasarr.api.companion.submission_ready", {"return_value": True}),
             ("quasarr.providers.auth.is_auth_enabled", {"return_value": False}),
         ):
             self.enterContext(patch(target, **options))
