@@ -1179,7 +1179,7 @@ class RemovalTests(PyloadTestCase):
                     if replaced:
                         self.assertNotEqual(claims[0]["nonce"], jobs[0]["nonce"])
                         self.assertEqual("removing_package", jobs[0]["state"])
-                        store.drop_removals(self.state)
+                        store.drop_jobs(self.state)
                     else:
                         self.assertEqual([], jobs)
 
@@ -1286,7 +1286,7 @@ class ConfigTests(PyloadTestCase):
     def test_only_the_selected_server_is_set_up_until_it_is_ready(self):
         checks = []
         answers = iter((False, True, True, False, True))
-        selected = iter(("pyload", "pyload", "pyload", "pyload", "haul"))
+        selected = iter(("pyload",) * 4 + ("haul", "pyload"))
 
         def validate(config, configure):
             checks.append(configure)
@@ -1297,14 +1297,14 @@ class ConfigTests(PyloadTestCase):
                 "reason": "",
             }
 
-        module = SimpleNamespace(validate_config=validate, has_jobs=lambda _: True)
+        module = SimpleNamespace(validate_config=validate)
         with (
             patch.object(lifecycle, "selected_backend", lambda _: next(selected)),
             patch.object(lifecycle.shared_state, "update"),
             patch.object(
                 lifecycle,
                 "time",
-                Mock(sleep=Mock(side_effect=[None] * 4 + [KeyboardInterrupt])),
+                Mock(sleep=Mock(side_effect=[None] * 5 + [KeyboardInterrupt])),
             ),
             self.assertRaises(KeyboardInterrupt),
         ):
@@ -1318,7 +1318,8 @@ class ConfigTests(PyloadTestCase):
                 lambda _: None,
                 60,
             )
-        self.assertEqual([True, True, False, False, False], checks)
+        # Nothing is asked while Haul is selected. Back on pyLoad it is set up again.
+        self.assertEqual([True, True, False, False, True], checks)
 
     def test_old_versions_and_missing_permissions(self):
         self.server.version = "0.4.20"

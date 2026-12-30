@@ -1310,7 +1310,7 @@
   "Manage categories used for organizing downloads.": "管理用于整理下载的分类。",
   "Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.": "您的应用可以像使用 Usenet 索引器和下载客户端一样使用 Quasarr。Quasarr 在您的站点上查找资源，并将链接交给 JDownloader、Haul 或 pyLoad，由其下载文件，供您的应用导入。",
   "Open the web UI and follow the setup: your downloader, then at least one site.": "打开 Web 界面并按设置步骤操作：先设置下载器，然后添加至少一个站点。",
-  "Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Running downloads stay with the program that started them.": "Quasarr 支持 JDownloader、Haul 和 pyLoad。初次设置时选择一个，之后可随时在设置中切换。已开始的下载仍由原下载器完成。",
+  "Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Quasarr only uses the selected one, so let running downloads finish before you switch.": "Quasarr 支持 JDownloader、Haul 和 pyLoad。初次设置时选择一个，之后可随时在设置中切换。Quasarr 只使用当前选择的下载器，因此请等正在进行的下载完成后再切换。",
   "Settings → Downloader": "设置 → 下载器",
   "Enter Haul's base URL and API token during Quasarr setup. To change them later, open": "在 Quasarr 设置过程中输入 Haul 的基础 URL 和 API 令牌。如需稍后更改，请打开",
   "Checking links": "正在检查链接",

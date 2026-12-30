@@ -5,7 +5,6 @@
 from bottle import redirect, request
 
 from quasarr.downloads.backends import (
-    mixed_mode,
     pyload,
     removal_pending,
     submission_ready,
@@ -20,7 +19,10 @@ from quasarr.web.packages import render_packages, render_packages_content
 
 
 def _downloads():
-    if mixed_mode(shared_state) or submission_ready(shared_state):
+    # Quasarr knows the jobs of Haul and pyLoad itself, also during an outage.
+    if selected_backend(shared_state) in ("haul", "pyload") or submission_ready(
+        shared_state
+    ):
         return get_packages(shared_state)
     return None
 
@@ -55,13 +57,7 @@ def setup_packages_routes(app):
     def packages_content_api():
         """AJAX endpoint - returns just the packages content HTML for background refresh."""
         downloads = _downloads()
-        return compressed(
-            render_packages_content(
-                downloads,
-                _pyload_ids(downloads),
-                backend=selected_backend(shared_state),
-            )
-        )
+        return compressed(render_packages_content(downloads, _pyload_ids(downloads)))
 
     @app.get("/api/packages/status")
     @require_api_key
@@ -95,5 +91,4 @@ def setup_packages_routes(app):
             downloads,
             request.query.get("deleted"),
             _pyload_ids(downloads),
-            backend=selected_backend(shared_state),
         )

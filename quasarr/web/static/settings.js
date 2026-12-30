@@ -178,8 +178,6 @@ const jdUser = $('jd-user');
 const jdPass = $('jd-pass');
 
 const selectJD = $('select-jdownloader');
-// Only there while another downloader is in use.
-const jdClear = $('jdClearBtn');
 function resetVerification() {
     ++jdList;
     if (selectJD) selectJD.disabled = true;
@@ -245,7 +243,6 @@ function showDevices(names, chosen) {
             if (selectJD) selectJD.disabled = false;
             connectLabel($('verifyJDCredentials'), true);
             saved('jd-save-status');
-            if (jdClear) showDisconnect(jdClear, true);
             refreshPageStatus();
         },
         $('jd-current-device').value
@@ -267,47 +264,6 @@ async function listJDDevices() {
         showDevices(data.devices, $('jd-current-device').value);
     } catch {
         // Without the list the account group still works.
-    }
-}
-
-// Forgets the account and the device, so Quasarr stops contacting JDownloader. Undo saves them
-// again without a connection, because JDownloader is often switched off by then.
-async function disconnectJD(event) {
-    const name = 'JDownloader';
-    const keyboard = Groups.byKeyboard(event);
-    jdClear.disabled = true;
-    try {
-        // no device save may land after this
-        for (let seen; seen !== jdSaves;) { seen = jdSaves; await seen; }
-        const before = {user: jdUser.value, pass: jdPass.value, device: $('jd-current-device').value};
-        const {ok, data} = await send('/api/jdownloader/disconnect', {});
-        if (!ok) {
-            note('jd-status', 'error', failure(data, 'Could not disconnect {name}'), {name});
-            return;
-        }
-        const show = values => {
-            jdUser.value = values.user;
-            jdPass.value = values.pass;
-            $('jd-current-device').value = values.device;
-            resetVerification();
-            showDisconnect(jdClear, Boolean(values.device));
-            refreshPageStatus();
-        };
-        show({user: '', pass: '', device: ''});
-        Groups.toast('{name} disconnected', {name}, async () => {
-            const back = await send('/api/jdownloader/save', {...before, restore: true});
-            if (!back.ok) {
-                note('jd-status', 'error', failure(back.data, 'Could not connect to {name}'), {name});
-                return {error: failure(back.data, uiText('Could not connect to {name}', {name}))};
-            }
-            show(before);
-            if (selectJD) selectJD.disabled = false;
-            listJDDevices();
-        }, {focus: keyboard, returnFocus: jdUser});
-    } catch (error) {
-        note('jd-status', 'error', error.message);
-    } finally {
-        jdClear.disabled = false;
     }
 }
 
@@ -701,7 +657,6 @@ for (const backend of ['haul', 'pyload']) {
 }
 onClick('confirmRegenerateApiKey', () => confirmRegenerateApiKey());
 onClick('verifyJDCredentials', () => verifyJDCredentials());
-onClick('jdClearBtn', disconnectJD);
 if (jdUser) {
     jdUser.addEventListener('input', resetVerification);
     jdPass.addEventListener('input', resetVerification);

@@ -26,7 +26,6 @@ from quasarr.storage.setup.hostnames import (
     import_hostnames_from_url,
 )
 from quasarr.storage.setup.jdownloader import (
-    disconnect_jdownloader,
     save_jdownloader_settings,
     verify_jdownloader_credentials,
 )
@@ -70,7 +69,6 @@ __all__ = [
     "check_credentials",
     "delete_skip_radarr_preference",
     "delete_skip_sonarr_preference",
-    "disconnect_jdownloader",
     "get_crypter_settings_data",
     "get_notification_settings_data",
     "get_radarr_settings_data",

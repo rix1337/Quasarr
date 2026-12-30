@@ -8,7 +8,6 @@ from quasarr.downloads.backends import jd_connection
 from quasarr.downloads.backends.config import (
     haul_config,
     jd_configured,
-    jd_enabled,
     pyload_config,
     selected_backend,
 )
@@ -76,18 +75,18 @@ def pyload_health(state):
 
 
 def _watch_server(name, key, module, read_config, failed, status_fields, log, interval):
-    """Keep the health of one server current while it is selected or holds jobs."""
+    """Keep the health of one server current while it is selected."""
     logged = None
     configured = False
     while True:
         config = read_config(shared_state)
-        selected = selected_backend(shared_state) == name
         ready = False
-        if config and (selected or module.has_jobs(shared_state)):
+        if selected_backend(shared_state) != name:
+            logged = None
+            configured = False
+        elif config:
             try:
-                health = module.validate_config(
-                    config, configure=selected and not configured
-                )
+                health = module.validate_config(config, configure=not configured)
             except Exception:
                 health = {
                     "configured": True,
@@ -103,7 +102,7 @@ def _watch_server(name, key, module, read_config, failed, status_fields, log, in
                 log(health)
             logged = (health["ready"], health["reason"])
             ready = health["ready"]
-            configured = selected and ready
+            configured = ready
         time.sleep(interval if ready else HEALTH_INTERVAL)
 
 
@@ -190,33 +189,28 @@ def haul_status_fields(health, config):
     return fields
 
 
+def _jd_selected():
+    return selected_backend(shared_state) == "jdownloader"
+
+
 def _maintain_jd():
-    if selected_backend(shared_state) == "jdownloader":
+    if _jd_selected():
         try:
             jd_connection.set_device_settings()
         except Exception as e:
             error(translate("Error checking settings: {e}", e=e))
 
-    if selected_backend(shared_state) == "jdownloader":
+    if _jd_selected():
         try:
             jd_connection.update_jdownloader()
         except Exception as e:
             error(translate("Error updating JDownloader: {e}", e=e))
 
-    if selected_backend(shared_state) == "jdownloader":
+    if _jd_selected():
         try:
             jd_connection.start_downloads()
         except Exception as e:
             error(translate("Error starting downloads: {e}", e=e))
-
-
-def _jd_check_interval(selected):
-    from quasarr.downloads.backends import mixed_mode
-
-    # Next to another downloader no request reconnects JDownloader, only this worker.
-    if selected and not mixed_mode(shared_state):
-        return JD_CHECK_INTERVAL
-    return HEALTH_INTERVAL
 
 
 def jdownloader_connection(shared_state_dict, shared_state_lock):
@@ -225,15 +219,15 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
         configure_error_log(os.path.dirname(shared_state.values["configfile"]))
 
         while True:
-            if not jd_enabled(shared_state):
-                # A reconnect may still have finished after it was disconnected.
+            if not _jd_selected():
+                # A reconnect may still have finished after the switch.
                 if shared_state.values.get("device"):
                     shared_state.update("device", False)
                 time.sleep(HEALTH_INTERVAL)
                 continue
 
             jd_connection.set_device_from_config()
-            device = jd_connection.get_device(lambda: jd_enabled(shared_state))
+            device = jd_connection.get_device()
             if device is None:
                 continue
             try:
@@ -251,13 +245,11 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
                 )
                 sys.exit(1)
 
-            maintained = False
-            while jd_enabled(shared_state):
-                selected = selected_backend(shared_state) == "jdownloader"
-                if selected and not maintained:
-                    _maintain_jd()
-                maintained = selected
-                time.sleep(_jd_check_interval(selected))
+            _maintain_jd()
+            while True:
+                time.sleep(JD_CHECK_INTERVAL)
+                if not _jd_selected():
+                    break
                 if not jd_connection.check_device(shared_state.values.get("device")):
                     warn(translate("Lost connection to JDownloader. Reconnecting..."))
                     shared_state.update("device", False)

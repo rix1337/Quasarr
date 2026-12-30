@@ -803,27 +803,6 @@ class SettingsLiveTests(unittest.TestCase):
             (config.get("user"), config.get("password"), config.get("device")),
         )
 
-    def test_jdownloader_disconnects_beside_another_downloader_with_undo(self):
-        account = {"user": "sample@example.invalid", "password": "p", "device": "pc"}
-        Config("JDownloader").save_many(account)
-        Config("Downloader").save("backend", "jdownloader")
-        page = f"{self.base}/settings/downloader?client=jdownloader"
-        self.page.goto(page)
-        expect(self.page.locator("#jdClearBtn")).to_have_count(0)
-        Config("Downloader").save("backend", "haul")
-        self.page.goto(page)
-        self.page.locator("#jdClearBtn").click()
-        expect(self.page.locator("#jdClearBtn")).to_be_hidden()
-        expect(self.page.locator("#jd-user")).to_have_value("")
-        expect(self.page.locator("#select-jdownloader")).to_be_disabled()
-        self.assertFalse(any(Config("JDownloader").get_many(account).values()))
-        # JDownloader is often switched off by now
-        with patch.object(shared_state, "set_device", return_value=False):
-            self.page.get_by_role("button", name="Undo").click()
-            expect(self.page.locator("#jdClearBtn")).to_be_visible()
-        expect(self.page.locator("#jd-user")).to_have_value(account["user"])
-        self.assertEqual(account, Config("JDownloader").get_many(account))
-
     def test_radarr_and_sonarr_connect_and_disconnect_with_undo(self):
         for name in ("radarr", "sonarr"):
             title = name.capitalize()

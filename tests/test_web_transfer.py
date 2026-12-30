@@ -309,9 +309,7 @@ class PackagesTransferTests(TransferCase):
         token = re.search(r'name="browser-action" content="([^"]+)"', page)[1]
         self.assertIn(json.dumps(API_KEY), page)
         fragment = gzip.decompress(self.poll(accept_encoding="gzip")[1]).decode()
-        self.assertEqual(
-            fragment, render_packages_content(self.downloads, backend="jdownloader")
-        )
+        self.assertEqual(fragment, render_packages_content(self.downloads))
         for secret in (API_KEY, token, "csrf", "apikey"):
             self.assertNotIn(secret, fragment)
 

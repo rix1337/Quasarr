@@ -142,12 +142,11 @@ CREATE TABLE IF NOT EXISTS {table} (
             not job["state"].startswith("removing_") for job in self.jobs(shared_state)
         )
 
-    def drop_removals(self, shared_state):
-        """Give up on removals from a server that is no longer configured."""
+    def drop_jobs(self, shared_state):
+        """Give up on the jobs of a server that is no longer configured."""
         with self._write(shared_state) as conn:
             conn.execute(
-                f"""UPDATE {self.table} SET state = 'removed'
-                    WHERE state IN ('removing_package', 'removing_files')"""
+                f"UPDATE {self.table} SET state = 'removed' WHERE state != 'removed'"
             )
 
     def claim(self, shared_state, package_id, title, instance, target_dir):
@@ -224,13 +223,4 @@ CREATE TABLE IF NOT EXISTS {table} (
                            AND (? OR native_id IS NULL)""",
                     (job["package_id"], job["nonce"], staged),
                 ).rowcount
-            )
-
-    def forget_receipt(self, shared_state, package_id):
-        if not self.jobs(shared_state, package_id, include_removed=True):
-            return
-        with self._write(shared_state) as conn:
-            conn.execute(
-                f"DELETE FROM {self.table} WHERE package_id = ? AND state = 'removed'",
-                (package_id,),
             )

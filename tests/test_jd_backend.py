@@ -3,7 +3,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from quasarr.downloads.backends import lifecycle
 from quasarr.downloads.backends.contract import DownloadRequest, Snapshot
 from quasarr.downloads.backends.jdownloader import JDownloaderBackend
 from quasarr.downloads.packages import delete_package, get_packages
@@ -170,18 +169,6 @@ class JDownloaderBackendTests(unittest.TestCase):
         self.assertEqual([PACKAGE_ID], [row["nzo_id"] for row in snapshot.queue])
         self.assertFalse(snapshot.available)
 
-    def test_worker_checks_jdownloader_more_often_next_to_another_downloader(self):
-        for mixed, selected, expected in (
-            (False, True, lifecycle.JD_CHECK_INTERVAL),
-            (True, True, lifecycle.HEALTH_INTERVAL),
-            (True, False, lifecycle.HEALTH_INTERVAL),
-        ):
-            with (
-                self.subTest(mixed=mixed, selected=selected),
-                patch("quasarr.downloads.backends.mixed_mode", return_value=mixed),
-            ):
-                self.assertEqual(expected, lifecycle._jd_check_interval(selected))
-
     def _delete_by_title(self, packages, title, local=(), package_id=PACKAGE_ID):
         """Delete with JDownloader holding these packages. Return what it removed."""
         packages = list(packages)
@@ -251,24 +238,19 @@ class JDownloaderBackendTests(unittest.TestCase):
             self._delete_by_title([with_id], "Sample.Release", record),
         )
 
-    def test_haul_row_suppresses_stale_local_and_same_id_jd_rows(self):
+    def test_haul_row_suppresses_a_stale_local_row(self):
         state = Mock()
         state.values = {}
         state.get_db.return_value.retrieve_all_titles.side_effect = [
             [(PACKAGE_ID, json.dumps({"title": "Sample.Release", "links": []}))],
             [],
         ]
-        jd = Mock()
-        jd.snapshot.return_value = Snapshot(
-            [], [{"nzo_id": PACKAGE_ID, "status": "Completed"}]
-        )
         haul = Mock()
         haul.snapshot.return_value = Snapshot(
             [{"nzo_id": PACKAGE_ID}], [], available=False
         )
         with patch(
-            "quasarr.downloads.backends.active_backends",
-            return_value=[("jdownloader", jd), ("haul", haul)],
+            "quasarr.downloads.backends.active_backend", return_value=("haul", haul)
         ):
             result = get_packages(state)
 
@@ -300,36 +282,3 @@ class JDownloaderBackendTests(unittest.TestCase):
             (row["nzo_id"], row["status"], row["extraction_status"], row["storage"]),
             (PACKAGE_ID, "Completed", "SUCCESSFUL", package["saveTo"]),
         )
-
-    def test_local_record_next_to_haul_stays_removable_without_jdownloader(self):
-        self.enterContext(
-            patch("quasarr.downloads.backends.mixed_mode", return_value=True)
-        )
-        self.state.values["device"] = False
-        self.state.get_db = Mock()
-        protected = Mock()
-        failed = Mock()
-        protected.retrieve_all_titles.return_value = [
-            (PACKAGE_ID, json.dumps({"title": "Sample.Release", "links": []})),
-        ]
-        failed.retrieve_all_titles.return_value = []
-        protected.retrieve.return_value = failed.retrieve.return_value = None
-        self.state.get_db.side_effect = {"protected": protected, "failed": failed}.get
-
-        with (
-            patch(
-                "quasarr.downloads.backends.active_backends",
-                return_value=[("jdownloader", self.backend)],
-            ),
-            patch(
-                "quasarr.downloads.backends.owner_for_delete",
-                return_value="jdownloader",
-            ),
-        ):
-            result = get_packages(self.state)
-            self.assertTrue(delete_package(self.state, PACKAGE_ID))
-
-        self.assertEqual(result["queue"][0]["nzo_id"], PACKAGE_ID)
-        self.assertEqual(result["unavailable_backends"], ["jdownloader"])
-        protected.delete.assert_called_once_with(PACKAGE_ID)
-        failed.delete.assert_called_once_with(PACKAGE_ID)

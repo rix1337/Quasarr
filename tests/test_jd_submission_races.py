@@ -1,6 +1,5 @@
 """One release goes to one downloader while JDownloader is getting its links."""
 
-import json
 import multiprocessing
 import threading
 import unittest
@@ -14,19 +13,14 @@ from quasarr.downloads.backends import (
     backend_for,
     contains,
     existing_submission,
-    haul,
     jd_connection,
     jd_submissions,
-    mixed_mode,
-    owner_for_delete,
     submit,
 )
 from quasarr.downloads.backends.contract import DownloadRequest
 from quasarr.downloads.backends.job_store import selection_lock
-from quasarr.downloads.packages import delete_package
 from quasarr.providers import shared_state
 from quasarr.providers.myjd_api import RequestTimeoutException
-from quasarr.storage.sqlite_database import DataBase
 
 _REQUEST = races._REQUEST
 _OTHER = DownloadRequest("Quasarr_tv_" + "e" * 32, "Other.Release", _REQUEST.urls)
@@ -141,23 +135,6 @@ class JDSubmissionRaceTests(unittest.TestCase):
                 self.assertEqual("accepted", self.grab())
                 self.assertEqual(1, self.native_count("haul"))
 
-    def test_retry_sends_nothing_once_another_downloader_has_the_release(self):
-        self.prepare()
-        self.add_links.side_effect = RequestTimeoutException("fixture")
-
-        def grab_elsewhere_while_reconnecting():
-            self.config.save("backend", "haul")
-            self.assertEqual("accepted", self.grab())
-            self.config.save("backend", "jdownloader")
-            return self.reconnect()
-
-        with patch.object(
-            jd_connection, "connect_device", grab_elsewhere_while_reconnecting
-        ):
-            self.assertEqual("accepted", self.grab())
-        self.add_links.assert_called_once()
-        self.assertEqual(1, self.native_count("haul"))
-
     def test_later_grab_is_sent_again_after_a_removal_in_jdownloader_itself(self):
         self.prepare()
         self.assertEqual("accepted", self.grab())
@@ -192,57 +169,6 @@ class JDSubmissionRaceTests(unittest.TestCase):
             self.assertTrue(here.poll(30))
             self.assertEqual("unavailable", here.recv())
             worker.join(30)
-
-    def test_old_receipt_does_not_hide_links_jdownloader_may_have(self):
-        for answer in (RequestTimeoutException("fixture"), False, None):
-            with self.subTest(answer=answer):
-                self.prepare("haul")
-                self.assertEqual("accepted", self.grab())
-                self.assertTrue(self.remove("haul"))
-                self.assertEqual("haul", owner_for_delete(shared_state, _ID))
-                self.config.save("backend", "jdownloader")
-                self.add_links.side_effect = [answer, answer]
-                self.grab()
-                self.assertEqual("jdownloader", owner_for_delete(shared_state, _ID))
-
-    def test_receipt_stays_while_nothing_was_sent(self):
-        self.prepare("haul")
-        self.assertEqual("accepted", self.grab())
-        self.assertTrue(self.remove("haul"))
-        self.config.save("backend", "jdownloader")
-        shared_state.update("device", False)
-
-        def switch_back():
-            self.config.save("backend", "haul")
-            return self.reconnect()
-
-        with patch.object(jd_connection, "connect_device", switch_back):
-            self.assertEqual("unavailable", self.grab())
-        self.add_links.assert_not_called()
-        self.assertTrue(haul.owns(shared_state, _ID, include_removed=True))
-
-    def test_mixed_mode_follows_the_selection_and_jobs_not_saved_servers(self):
-        self.prepare()
-        self.assertFalse(mixed_mode(shared_state))
-        for name in _SERVERS:
-            with self.subTest(name):
-                self.config.save("backend", name)
-                self.assertTrue(mixed_mode(shared_state))
-        self.config.save("backend", "haul")
-        self.assertEqual("accepted", self.grab())
-        self.config.save("backend", "jdownloader")
-        self.assertTrue(mixed_mode(shared_state))
-        # An unreachable JDownloader must not stall the jobs still on Haul.
-        shared_state.update("device", False)
-        with patch.object(jd_connection, "connect_device", side_effect=AssertionError):
-            self.assertFalse(contains(shared_state, _OTHER.package_id))
-            failed = DataBase("failed")
-            failed.store(_OTHER.package_id, json.dumps({"title": "Other.Release"}))
-            with patch.object(shared_state, "get_db", DataBase, create=True):
-                self.assertTrue(delete_package(shared_state, _OTHER.package_id))
-            self.assertIsNone(failed.retrieve(_OTHER.package_id))
-        self.assertTrue(self.remove("haul"))
-        self.assertFalse(mixed_mode(shared_state))
 
     def test_failed_duplicate_check_reconnects_instead_of_raising(self):
         self.prepare()

@@ -49,14 +49,6 @@ def jd_configured(shared_state):
     return all(config.get_many(("user", "password", "device")).values())
 
 
-def jd_enabled(shared_state):
-    # JDownloader keeps its own jobs, so a configured device stays in use while
-    # another downloader is selected.
-    return selected_backend(shared_state) == "jdownloader" or jd_configured(
-        shared_state
-    )
-
-
 def downloader_configured(shared_state):
     servers = {"haul": haul_config, "pyload": pyload_config}
     if selected_backend(shared_state) in servers:

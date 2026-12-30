@@ -4,6 +4,7 @@
 
 import json
 
+from quasarr.downloads.backends.contract import Snapshot
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.downloads.packages.presentation import history_slot, queue_slot
 from quasarr.i18n import translate
@@ -209,92 +210,66 @@ def _format_rows(packages):
     return downloads
 
 
-def _snapshots(shared_state, advance, last_known=False):
-    from quasarr.downloads.backends import active_backends, mixed_mode
+def _snapshot(shared_state, advance, last_known=False):
+    """The selected downloader and its jobs."""
+    from quasarr.downloads.backends import active_backend
 
-    # Next to another downloader, an unreachable JDownloader neither blocks the
-    # queue nor drops its jobs from it. On its own, the legacy API waits for JDownloader.
-    keep_jd_jobs = last_known or mixed_mode(shared_state)
-    return [
-        (
-            name,
-            backend.snapshot(advance=advance, last_known=True)
-            if name == "jdownloader" and keep_jd_jobs
-            else backend.snapshot(advance=advance),
-        )
-        for name, backend in active_backends(shared_state)
-    ]
+    name, backend = active_backend(shared_state)
+    if backend is None:
+        return name, Snapshot([], [])
+    if name == "jdownloader" and last_known:
+        return name, backend.snapshot(advance=advance, last_known=True)
+    # The legacy API waits for JDownloader, so its jobs never look gone.
+    return name, backend.snapshot(advance=advance)
 
 
 def collect_packages(shared_state, auto_start=True):
-    """Collect package records for the native API without waiting for a downloader.
+    """Collect package records for the native API without waiting for the downloader.
 
-    A downloader that cannot be read answers with its last known records and is
-    listed in "unread". Nothing is started or removed based on those.
+    If it cannot be read, it answers with its last known records and is listed in
+    "unread". Nothing is started or removed based on those.
     """
     records = _local_records(shared_state)
-    snapshots = _snapshots(shared_state, auto_start, last_known=True)
-    server_ids = {
-        record["comment"]
-        for name, snapshot in snapshots
-        if name != "jdownloader"
-        for record in snapshot.records
-    }
-    records = [
-        record
-        for record in records
-        if (record.get("package_id") or record.get("comment")) not in server_ids
-    ]
-    for name, snapshot in snapshots:
-        for record in snapshot.records:
-            package_id = record.get("comment")
-            if name == "jdownloader" and package_id in server_ids:
-                continue
-            records.append(record)
-            if snapshot.available and record.get("error"):
-                failed_id = package_id or record.get("uuid")
-                if failed_id:
-                    StatsHelper(shared_state).record_failed_package(failed_id)
-    return {
-        "packages": records,
-        "unread": [name for name, snapshot in snapshots if not snapshot.available],
-    }
+    name, snapshot = _snapshot(shared_state, auto_start, last_known=True)
+    if name != "jdownloader":
+        # Quasarr recorded these jobs, so they replace what it had before.
+        server_ids = {record["comment"] for record in snapshot.records}
+        records = [
+            record
+            for record in records
+            if (record.get("package_id") or record.get("comment")) not in server_ids
+        ]
+    for record in snapshot.records:
+        records.append(record)
+        if snapshot.available and record.get("error"):
+            failed_id = record.get("comment") or record.get("uuid")
+            if failed_id:
+                StatsHelper(shared_state).record_failed_package(failed_id)
+    return {"packages": records, "unread": [] if snapshot.available else [name]}
 
 
 def get_packages(shared_state, auto_start=True):
-    """Merge Quasarr records with the snapshots of backends that own jobs."""
+    """Merge Quasarr records with the jobs of the selected downloader."""
     downloads = _local_packages(shared_state)
-    downloads["linkgrabber"] = {"is_collecting": False, "is_stopped": True}
-    snapshots = _snapshots(shared_state, auto_start)
-    server_ids = {
-        row["nzo_id"]
-        for name, snapshot in snapshots
-        if name != "jdownloader"
-        for row in snapshot.queue + snapshot.history
+    name, snapshot = _snapshot(shared_state, auto_start)
+    downloads["linkgrabber"] = snapshot.linkgrabber or {
+        "is_collecting": False,
+        "is_stopped": True,
     }
-    for section in ("queue", "history"):
-        downloads[section] = [
-            row for row in downloads[section] if row["nzo_id"] not in server_ids
-        ]
-
-    for name, snapshot in snapshots:
-        if not snapshot.available:
-            downloads.setdefault("unavailable_backends", []).append(name)
-        if snapshot.linkgrabber is not None:
-            downloads["linkgrabber"] = snapshot.linkgrabber
+    if not snapshot.available:
+        downloads["unavailable_backends"] = [name]
+    if name != "jdownloader":
+        server_ids = {row["nzo_id"] for row in snapshot.queue + snapshot.history}
         for section in ("queue", "history"):
-            for row in getattr(snapshot, section):
-                package_id = row["nzo_id"]
-                if name == "jdownloader" and package_id in server_ids:
-                    continue
-                downloads[section].append(row)
-                if (
-                    auto_start
-                    and section == "history"
-                    and row["status"] == "Failed"
-                    and package_id
-                ):
-                    StatsHelper(shared_state).record_failed_package(package_id)
+            downloads[section] = [
+                row for row in downloads[section] if row["nzo_id"] not in server_ids
+            ]
+    downloads["queue"] += snapshot.queue
+    downloads["history"] += snapshot.history
+    if auto_start:
+        for row in snapshot.history:
+            if row["status"] == "Failed" and row["nzo_id"]:
+                StatsHelper(shared_state).record_failed_package(row["nzo_id"])
 
     for index, row in enumerate(downloads["queue"]):
         row["index"] = index

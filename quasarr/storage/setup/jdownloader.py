@@ -5,7 +5,6 @@
 from bottle import request, response
 
 from quasarr.downloads.backends.config import selected_backend
-from quasarr.downloads.backends.job_store import selection_lock
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_fail,
@@ -50,9 +49,6 @@ def save_jdownloader_settings(shared_state, is_setup=False):
         device = request.forms.getunicode("device")
 
     if username and password and device:
-        if not is_setup and request.json and request.json.get("restore"):
-            return _restore_jdownloader(username, password, device)
-
         if shared_state.set_device(username, password, device):
             config = Config("JDownloader")
             config.save_many({"user": username, "password": password, "device": device})
@@ -61,6 +57,10 @@ def save_jdownloader_settings(shared_state, is_setup=False):
                 Config("Downloader", create=False).save("backend", "jdownloader")
                 web_server.finish_setup_step()
                 return render_reconnect_success("Credentials set")
+
+            if selected_backend(shared_state) != "jdownloader":
+                # Only the selected downloader stays connected.
+                shared_state.update("device", False)
 
             response.content_type = "application/json"
             return {
@@ -82,24 +82,3 @@ def save_jdownloader_settings(shared_state, is_setup=False):
 
     response.content_type = "application/json"
     return {"success": False, "message": "Missing required fields"}
-
-
-def _restore_jdownloader(username, password, device):
-    """Undo a disconnect. JDownloader may be off, so the worker connects to it later."""
-    Config("JDownloader").save_many(
-        {"user": username, "password": password, "device": device}
-    )
-    response.content_type = "application/json"
-    return {"success": True}
-
-
-def disconnect_jdownloader(shared_state):
-    """Forget the saved account and device, so Quasarr stops contacting JDownloader."""
-    response.content_type = "application/json"
-    with selection_lock:
-        if selected_backend(shared_state) == "jdownloader":
-            response.status = 409
-            return {"success": False}
-        Config("JDownloader").save_many({"user": "", "password": "", "device": ""})
-    shared_state.update("device", False)
-    return {"success": True}

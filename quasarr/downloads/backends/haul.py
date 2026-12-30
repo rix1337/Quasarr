@@ -6,6 +6,7 @@ import time
 
 from filelock import Timeout
 
+from quasarr.downloads.backends import jd_submissions
 from quasarr.downloads.backends.contract import Snapshot, Submission
 from quasarr.downloads.backends.haul_http import (
     HaulHTTP,
@@ -35,8 +36,7 @@ from quasarr.storage.categories import get_download_category_from_package_id
 
 __all__ = [
     "HaulBackend",
-    "drop_removals",
-    "forget_receipt",
+    "drop_jobs",
     "has_jobs",
     "holds_server",
     "jobs",
@@ -51,12 +51,11 @@ LINK_CHECK_TIMEOUT = 120
 CLAIM_TIMEOUT = 120
 
 haul_store = JobStore("haul_downloads", "haul-cleanup", ("url", "done_dir"))
-forget_receipt = haul_store.forget_receipt
 owns = haul_store.owns
 removing = haul_store.removing
 holds_server = haul_store.holds_server
 jobs = haul_store.jobs
-drop_removals = haul_store.drop_removals
+drop_jobs = haul_store.drop_jobs
 _last_known = {}
 _observed = Observations()
 # What downloads without a user need, whatever the user chose for other packages.
@@ -215,8 +214,6 @@ class HaulBackend:
         return result
 
     def _submit(self, request):
-        from quasarr.downloads.backends import existing_submission
-
         job = self._job(request.package_id, include_removed=True)
         if job is not None and job["state"] != "removed":
             return _existing(job)
@@ -238,10 +235,8 @@ class HaulBackend:
             job = self._job(request.package_id, include_removed=True)
             if job is not None and job["state"] != "removed":
                 return _existing(job)
-            # A parallel grab may have used another downloader before a switch.
-            existing = existing_submission(
-                self.shared_state, request.package_id, skip="haul"
-            )
+            # A parallel grab may have used JDownloader before a switch.
+            existing = jd_submissions.existing(self.shared_state, request.package_id)
             if existing is not None:
                 return existing
             if self.shared_state.values.get("configfile"):

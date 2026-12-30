@@ -38,10 +38,7 @@ from quasarr.constants import (
 )
 from quasarr.downloads import download, generate_deterministic_package_id
 from quasarr.downloads.backends import (
-    any_ready,
     config,
-    existing_submission,
-    owner_for_delete,
     removal_pending,
     submission_ready,
 )
@@ -129,10 +126,8 @@ def _empty_response(status, headers=None):
     return result
 
 
-def _downloader_unavailable(backend=None):
-    name = config.BACKENDS.get(
-        backend or config.selected_backend(shared_state), "A downloader"
-    )
+def _downloader_unavailable():
+    name = config.BACKENDS.get(config.selected_backend(shared_state), "A downloader")
     return ApiError(
         503, "downloader_unavailable", f"{name} is not connected to Quasarr"
     )
@@ -631,28 +626,10 @@ def _require_downloader():
         raise _downloader_unavailable()
 
 
-def _require_owner(download_id, unread):
-    """Only the downloader holding a download has to be reachable to change it."""
+def _require_read(unread):
+    """A stale list cannot tell what the downloader really holds."""
     if unread:
-        owner = owner_for_delete(shared_state, download_id)
-        if owner is None or owner in unread:
-            raise _downloader_unavailable(owner)
-
-
-def _blocked_by_jdownloader_only(download_id, unread):
-    """Whether an offline JDownloader is asked about a download it does not have.
-
-    Any download without a job elsewhere could be in JDownloader. While another
-    downloader is selected, that must not block what only Quasarr has recorded,
-    unless its links are just being sent somewhere.
-    """
-    return (
-        "jdownloader" in unread
-        and config.selected_backend(shared_state) in ("haul", "pyload")
-        and owner_for_delete(shared_state, download_id) == "jdownloader"
-        and existing_submission(shared_state, download_id) is None
-        and native_downloads.only_in_quasarr(download_id)
-    )
+        raise _downloader_unavailable()
 
 
 def _expected_package_id(reference, client_type, category):
@@ -687,7 +664,7 @@ def _run_grab(release_id, reference, category, request_from):
         # One fresh snapshot answers both "does it exist?" and "what state is
         # it in?" and is reused by the next GET /downloads.
         items, unread = native_downloads.downloads_snapshot(max_age=0)
-        if config.selected_backend(shared_state) in unread:
+        if unread:
             # A stale list can't tell whether the download already exists
             raise _downloader_unavailable()
         existing = next((i for i in items if i["id"] == expected_id), None)
@@ -930,9 +907,7 @@ def _remove(download_id, delete_data=True):
         # A fresh read first: removing while the downloader is offline must
         # answer instead of waiting for it
         items, unread = native_downloads.downloads_snapshot(max_age=0)
-        local_only = _blocked_by_jdownloader_only(download_id, unread)
-        if not local_only:
-            _require_owner(download_id, unread)
+        _require_read(unread)
         if not any(item["id"] == download_id for item in items):
             return False
         removed = delete_package(
@@ -952,8 +927,7 @@ def _remove(download_id, delete_data=True):
         # to the downloader is in both), so only a fresh read tells
         items, unread = native_downloads.downloads_snapshot(max_age=0)
         still_there = any(item["id"] == download_id for item in items)
-        if not local_only:
-            _require_owner(download_id, unread)
+        _require_read(unread)
         if still_there:
             raise ApiError(
                 503,
@@ -968,8 +942,7 @@ def _remove(download_id, delete_data=True):
 
 def remove_download(download_id):
     delete_data = _delete_data()
-    if not any_ready(shared_state):
-        raise _downloader_unavailable()
+    _require_downloader()
     if not _remove(download_id, delete_data):
         raise ApiError(
             404, "download_not_found", "Unknown download", {"id": download_id}
@@ -979,8 +952,7 @@ def remove_download(download_id):
 
 def remove_downloads():
     delete_data = _delete_data()
-    if not any_ready(shared_state):
-        raise _downloader_unavailable()
+    _require_downloader()
     ids = _query_list("ids")
     if not ids:
         raise ApiError(400, "invalid_parameter", "'ids' is required", {"field": "ids"})
@@ -1023,8 +995,7 @@ def retry_download(download_id):
     # two retries cannot both delete and re-grab
     with _grab_lock(download_id):
         items, unread = native_downloads.downloads_snapshot(max_age=0)
-        if not _blocked_by_jdownloader_only(download_id, unread):
-            _require_owner(download_id, unread)
+        _require_read(unread)
         item = next((i for i in items if i["id"] == download_id), None)
         if item is None:
             raise ApiError(
@@ -1058,7 +1029,6 @@ def retry_download(download_id):
         # it so the retried download keeps its identity.
         request_from = origin.get("client") or ""
         failed_record = shared_state.get_db("failed").retrieve(download_id)
-        downloader = config.selected_backend(shared_state)
 
         def keep_failed(raw):
             """Keep the download visible and retryable instead of losing it."""
@@ -1069,7 +1039,7 @@ def retry_download(download_id):
             if not shared_state.get_db("failed").retrieve(download_id):
                 reason = (item.get("error") or {}).get("message") or "Retry failed"
                 native_downloads.restore_failure(
-                    download_id, raw, reference["title"], reason, downloader
+                    download_id, raw, reference["title"], reason
                 )
                 native_downloads.invalidate_snapshot()
 

@@ -34,7 +34,7 @@ NAMES = {
 CODE_WORDS = {
     "-silent", "-status", "-save-status", "ApiKey", "ClearBtn", "SaveBtn", "Url", "center",
     "application/x-www-form-urlencoded", "confirmRegenerateApiKey", "crypter-status",
-    "crypters", "fs-status", "fsClearBtn", "fsUrl", "jdClearBtn", "jd-pass", "jd-save-status",
+    "crypters", "fs-status", "fsClearBtn", "fsUrl", "jd-pass", "jd-save-status",
     "jd-status", "jd-user", "notification-discord-webhook", "notification-pushover-token",
     "notification-pushover-user-key", "notification-save-status",
     "slack", "notification-slack-token", "notification-slack-channel-id",

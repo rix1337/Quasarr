@@ -17,7 +17,6 @@ from quasarr.downloads.backends.contract import DownloadRequest
 from quasarr.downloads.backends.haul import (
     HaulBackend,
     _starter,
-    forget_receipt,
     has_jobs,
     haul_store,
     owns,
@@ -583,8 +582,6 @@ class TestHaulBackend(unittest.TestCase):
         self.assertEqual(
             deletes.count(("files/delete", {"paths": [self.server.target]})), 3
         )
-        forget_receipt(self.state, _ID)
-        self.assertFalse(owns(self.state, _ID, include_removed=True))
 
     def test_cleanup_checks_root_and_extraction_in_progress_after_settings_change(self):
         self.assertTrue(self.backend.submit(self.request))
@@ -1054,7 +1051,7 @@ class TestHaulBackend(unittest.TestCase):
 
     def grab_again(self):
         """Replace the job by a later grab of the same release, already loaded."""
-        haul_store.drop_removals(self.state)
+        haul_store.drop_jobs(self.state)
         self.server.packages.clear()
         self.server.collector.clear()
         self.assertEqual(self.restart().submit(self.request).status, "accepted")
@@ -1119,7 +1116,7 @@ class TestHaulBackend(unittest.TestCase):
         def replace(job, state, *args):
             changed = change(job, state, *args)
             if state == step:
-                haul_store.drop_removals(self.state)
+                haul_store.drop_jobs(self.state)
                 self.server.link_outcome = "timeout"
                 self.restart().submit(self.request)
                 # Haul does not list the package of the new grab yet.

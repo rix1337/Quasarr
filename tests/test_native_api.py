@@ -1415,7 +1415,9 @@ class LegacyCompatibilityTests(unittest.TestCase):
                 "quasarr.downloads.packages._local_records",
                 return_value=[protected_record()],
             ),
-            mock.patch("quasarr.downloads.backends.active_backends", return_value=[]),
+            mock.patch(
+                "quasarr.downloads.backends.active_backend", return_value=(None, None)
+            ),
         ):
             queue = get_packages(FakeSharedState())["queue"]
         self.assertEqual(

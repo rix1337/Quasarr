@@ -193,7 +193,7 @@ def render_help(hostnames):
   <p data-ui><span data-ui>If a crypter stops working for a while, switch it off under</span> <a href="/settings/crypters"><strong data-ui>Settings → Link protection services</strong></a>. <span data-ui>New grabs that only have links from it then fail, so your app can try another release instead of stalling.</span></p>
 
   <h3 id="downloader" data-ui>Downloader</h3>
-  <p data-ui>Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Running downloads stay with the program that started them.</p>
+  <p data-ui>Quasarr works with JDownloader, Haul and pyLoad. Choose one during setup and switch at any time in Settings. Quasarr only uses the selected one, so let running downloads finish before you switch.</p>
 
   <h4 id="jdownloader" translate="no">JDownloader</h4>
   <blockquote>

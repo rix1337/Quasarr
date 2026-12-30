@@ -608,13 +608,14 @@ def _pyload_settings(ctx, active):
 
 
 def _jdownloader(ctx, active):
-    configured = all(ctx[key] for key in ("jd_user", "jd_pass", "jd_device"))
     select = (
         [
             _action(
                 "select-jdownloader",
                 "Use JDownloader",
-                attributes="" if configured else " disabled",
+                attributes=""
+                if all(ctx[key] for key in ("jd_user", "jd_pass", "jd_device"))
+                else " disabled",
             )
         ]
         if not active
@@ -664,7 +665,6 @@ def _jdownloader(ctx, active):
         f'<input type="hidden" id="jd-current-device" value="{escape(str(ctx["jd_device"]))}">'
         + account
         + device
-        + ("" if active else _disconnect("jdClearBtn", configured, [], "JDownloader"))
     )
 
 

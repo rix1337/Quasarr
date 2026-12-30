@@ -1,9 +1,8 @@
-"""Resolve new work separately from existing package ownership."""
+"""Dispatch every request to the selected downloader. No other one is contacted."""
 
 from quasarr.downloads.backends.contract import (
     Downloader,
     DownloadRequest,
-    RemovalRetry,
     Submission,
 )
 from quasarr.i18n import LogMessage
@@ -27,100 +26,57 @@ def backend_for(shared_state, name) -> Downloader:
     raise ValueError("Unknown downloader")
 
 
-def _job_modules():
-    """Downloaders whose jobs Quasarr records itself. JDownloader keeps its own."""
+def _selected(shared_state):
+    """The selected downloader and the module with its jobs.
+
+    JDownloader keeps its own jobs, so it has no module.
+    """
     from . import haul, pyload
+    from .config import selected_backend
 
-    return {"haul": haul, "pyload": pyload}
+    name = selected_backend(shared_state)
+    return name, {"haul": haul, "pyload": pyload}.get(name)
 
 
-def _job_owner(shared_state, package_id, include_removed=False):
-    modules = _job_modules().items()
-    # A live job outweighs the receipt of one removed from another downloader.
-    for removed in (False, True) if include_removed else (False,):
-        for name, module in modules:
-            if module.owns(shared_state, package_id, include_removed=removed):
-                return name
-    return None
+def active_backend(shared_state):
+    name, _ = _selected(shared_state)
+    return name, backend_for(shared_state, name) if name else None
 
 
 def removal_pending(shared_state, package_id):
     """Whether a download was removed and its server still has to follow."""
-    return any(
-        module.removing(shared_state, package_id) for module in _job_modules().values()
-    )
+    _, module = _selected(shared_state)
+    return module is not None and module.removing(shared_state, package_id)
 
 
-def _current_jobs(shared_state, package_id, skip=None):
-    if not package_id:
-        return []
-    return [
-        (name, job)
-        for name, module in _job_modules().items()
-        if name != skip
-        for job in module.jobs(shared_state, package_id)
-    ]
-
-
-def existing_submission(shared_state, package_id, skip=None):
-    """The answer to a grab that another job already covers, or None."""
-    jobs = _current_jobs(shared_state, package_id, skip)
-    if any(not job["state"].startswith("removing_") for _, job in jobs):
-        return Submission("accepted")
+def existing_submission(shared_state, package_id):
+    """The answer to a grab that another one already covers, or None."""
+    _, module = _selected(shared_state)
+    jobs = module.jobs(shared_state, package_id) if module and package_id else []
     if jobs:
-        return Submission.removal_pending()
+        if jobs[0]["state"].startswith("removing_"):
+            return Submission.removal_pending()
+        return Submission("accepted")
     from . import jd_submissions
 
     return jd_submissions.existing(shared_state, package_id)
 
 
-def forget_receipts(shared_state, package_id, skip=None):
-    """Drop receipts of earlier downloads that would hide a new one elsewhere."""
-    for name, module in _job_modules().items():
-        if name != skip:
-            module.forget_receipt(shared_state, package_id)
-
-
-def mixed_mode(shared_state):
-    """Whether another downloader than JDownloader is in use, not only set up."""
-    from .config import selected_backend
-
-    modules = _job_modules()
-    return selected_backend(shared_state) in modules or any(
-        module.has_jobs(shared_state) for module in modules.values()
-    )
-
-
-def active_backends(shared_state):
-    from .config import jd_enabled, selected_backend
-
-    if jd_enabled(shared_state):
-        yield "jdownloader", backend_for(shared_state, "jdownloader")
-    selected = selected_backend(shared_state)
-    for name, module in _job_modules().items():
-        if selected == name or module.has_jobs(shared_state):
-            yield name, backend_for(shared_state, name)
-
-
 def owner_for_delete(shared_state, package_id):
-    from .config import jd_enabled
-
-    owner = _job_owner(shared_state, package_id, include_removed=True)
-    if owner:
-        return owner
-    if jd_enabled(shared_state):
-        return "jdownloader"
-    return None
+    """The selected downloader if it may hold this package, or None."""
+    name, module = _selected(shared_state)
+    if module and not module.owns(shared_state, package_id, include_removed=True):
+        return None
+    return name
 
 
 def contains(shared_state, package_id):
-    from .config import jd_enabled
-
-    if _job_owner(shared_state, package_id):
-        return not removal_pending(shared_state, package_id)
-    if not jd_enabled(shared_state):
-        return False
-    return backend_for(shared_state, "jdownloader").contains(package_id)
+    name, module = _selected(shared_state)
+    if module:
+        return module.owns(shared_state, package_id) and not module.removing(
+            shared_state, package_id
+        )
+    return name is not None and backend_for(shared_state, name).contains(package_id)
 
 
 def submit(shared_state, request: DownloadRequest) -> Submission:
@@ -131,41 +87,25 @@ def submit(shared_state, request: DownloadRequest) -> Submission:
 
 
 def _submit(shared_state, request):
-    from .config import selected_backend
     from .jd_connection import mark_lost
 
-    for owner, job in _current_jobs(shared_state, request.package_id):
-        if job["state"].startswith("removing_"):
-            backend = backend_for(shared_state, owner)
-            if isinstance(backend, RemovalRetry):
+    name, module = _selected(shared_state)
+    if module and request.package_id:
+        for job in module.jobs(shared_state, request.package_id):
+            if job["state"].startswith("removing_"):
                 # Only this job. A parallel grab may have replaced it by now.
-                backend.retry_removal(job)
-    # Read the selection first: a job claimed before a switch is then seen below.
-    name = selected_backend(shared_state)
-    existing = existing_submission(shared_state, request.package_id)
-    if existing is not None:
-        if existing.status == "unavailable":
-            mark_lost()
-        return existing
-    if name is None:
-        return Submission("unavailable", LogMessage("Choose a downloader first."))
-    # Every backend rechecks selection and ownership under the settings lock.
-    result = backend_for(shared_state, name).submit(request)
+                backend_for(shared_state, name).retry_removal(job)
+    result = existing_submission(shared_state, request.package_id)
+    if result is None:
+        # The retry can take a while, so the selection may have changed.
+        name, _ = _selected(shared_state)
+        if name is None:
+            return Submission("unavailable", LogMessage("Choose a downloader first."))
+        # Every backend rechecks selection and ownership under the settings lock.
+        result = backend_for(shared_state, name).submit(request)
     if result.status == "unavailable":
         mark_lost()
-    if result:
-        forget_receipts(shared_state, request.package_id, skip=name)
     return result
-
-
-def any_ready(shared_state):
-    """Whether at least one downloader that may hold jobs can be reached."""
-    from .lifecycle import haul_health, jd_health, pyload_health
-
-    return any(
-        health(shared_state)["ready"]
-        for health in (jd_health, haul_health, pyload_health)
-    )
 
 
 def submission_ready(shared_state):
