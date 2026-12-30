@@ -999,5 +999,8 @@
   "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "自动 CAPTCHA 破解已启用，但尚未配置 2Captcha API 密钥。",
   "2Captcha rejected the configured API key.": "2Captcha 拒绝了已配置的 API 密钥。",
   "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "2Captcha 余额为 0。自动 CAPTCHA 破解已被阻止。",
-  "2Captcha balance is low ({balance}). Top it up before solving stops.": "2Captcha 余额较低（{balance}）。请在破解停止前充值。"
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "2Captcha 余额较低（{balance}）。请在破解停止前充值。",
+  "Quasarr stopped with unsent notifications: {count}": "Quasarr 已停止，未发送的通知：{count}",
+  "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "等待发送的通知过多，已丢弃最早的一条：<y>{title}</y>",
+  "Notification error for <y>{title}</y>: {e}": "<y>{title}</y> 的通知出错：{e}"
 }

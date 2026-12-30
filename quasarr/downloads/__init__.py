@@ -21,12 +21,12 @@ from quasarr.providers.hostname_issues import (
     mark_hostname_issue,
 )
 from quasarr.providers.log import error, info, warn
-from quasarr.providers.notifications import (
-    send_notification,
-    send_tracked_notification,
-    update_release_notification,
-)
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.notifications.outbox import (
+    hold_queue,
+    queue_grab_notification,
+    queue_release_update,
+)
 from quasarr.providers.shared_state import connection_lost
 from quasarr.providers.solver_transport import browser_was_busy, track_browser_busy
 from quasarr.providers.statistics import StatsHelper
@@ -288,10 +288,11 @@ def submit_final_download_urls(
             remove_protected=remove_protected,
         )
         if protected_release:
-            update_release_notification(
+            queue_release_update(
                 shared_state,
                 protected_release,
                 NotificationType.FAILED,
+                package_id,
                 details={"reason": reason},
             )
         return result
@@ -320,10 +321,11 @@ def submit_final_download_urls(
         if remove_protected:
             _delete_protected_package(shared_state, package_id)
             if protected_release:
-                update_release_notification(
+                queue_release_update(
                     shared_state,
                     protected_release,
                     NotificationType.SOLVED,
+                    package_id,
                     details=notification_details,
                 )
         return {"success": True, "links": final_urls}
@@ -367,7 +369,6 @@ def store_protected_links(
     size_mb=None,
     original_url=None,
     imdb_id=None,
-    notifications=None,
     archive_password=None,
     source=None,
     source_data=None,
@@ -389,8 +390,6 @@ def store_protected_links(
         blob_data["original_url"] = original_url
     if imdb_id:
         blob_data["imdb_id"] = imdb_id
-    if notifications:
-        blob_data["notifications"] = notifications
 
     shared_state.values["database"]("protected").update_store(
         package_id, json.dumps(blob_data)
@@ -515,10 +514,11 @@ def process_links(
             source_result.get("archive_password"),
         )
         if result["success"]:
-            send_notification(
+            queue_grab_notification(
                 shared_state,
-                title=title,
-                case=NotificationType.UNPROTECTED,
+                package_id,
+                title,
+                NotificationType.UNPROTECTED,
                 imdb_id=imdb_id,
                 source=source_url,
             )
@@ -538,27 +538,30 @@ def process_links(
                 title=title,
             )
         )
-        notification_references = send_tracked_notification(
-            shared_state,
-            title=title,
-            case=NotificationType.CAPTCHA,
-            imdb_id=imdb_id,
-            source=source_url,
-        )
-        store_protected_links(
-            shared_state,
-            classified["protected"],
-            title,
-            password,
-            package_id,
-            size_mb=size_mb,
-            original_url=source_url,
-            imdb_id=imdb_id,
-            notifications=notification_references,
-            archive_password=source_result.get("archive_password"),
-            source=source_key,
-            source_data=source_result.get("source_data"),
-        )
+        # Solvers see the package once it is stored. Holding the queue keeps their
+        # updates behind the first message without making the grab wait for it.
+        with hold_queue():
+            store_protected_links(
+                shared_state,
+                classified["protected"],
+                title,
+                password,
+                package_id,
+                size_mb=size_mb,
+                original_url=source_url,
+                imdb_id=imdb_id,
+                archive_password=source_result.get("archive_password"),
+                source=source_key,
+                source_data=source_result.get("source_data"),
+            )
+            queue_grab_notification(
+                shared_state,
+                package_id,
+                title,
+                NotificationType.CAPTCHA,
+                imdb_id=imdb_id,
+                source=source_url,
+            )
         return {"success": True, "title": title}
 
     reason = LogMessage(

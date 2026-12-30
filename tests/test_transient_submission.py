@@ -77,8 +77,7 @@ class TransientSubmissionTests(unittest.TestCase):
             ("get_download_sources", {"return_value": {"xx": self.source}}),
             ("filter_offline_links", {"side_effect": lambda links, **_: links}),
             ("clear_hostname_issue", {}),
-            ("send_notification", {}),
-            ("send_tracked_notification", {"return_value": {}}),
+            ("queue_grab_notification", {}),
             ("StatsHelper", {"return_value": self.stats}),
         ):
             self.enterContext(patch(f"quasarr.downloads.{name}", **options))

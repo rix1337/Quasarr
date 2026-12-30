@@ -70,7 +70,7 @@ class RoutingTests(unittest.TestCase):
             ),
         )
         self.server.link_outcome = "timeout"
-        with patch("quasarr.downloads.update_release_notification"):
+        with patch("quasarr.downloads.queue_release_update"):
             result = submit_final_download_urls(
                 shared_state, [_LINK], _TITLE, "archive", _ID, remove_protected=True
             )

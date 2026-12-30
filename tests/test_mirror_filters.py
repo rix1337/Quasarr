@@ -153,7 +153,7 @@ class SubmitFinalDownloadUrlsTests(unittest.TestCase):
         shared_state = MagicMock()
         shared_state.get_db.return_value = protected_db
 
-        with patch("quasarr.downloads.update_release_notification") as mock_update:
+        with patch("quasarr.downloads.queue_release_update") as mock_update:
             result = submit_final_download_urls(
                 shared_state,
                 ["https://rapidgator.net/file/abc"],
@@ -194,7 +194,7 @@ class SubmitFinalDownloadUrlsTests(unittest.TestCase):
         shared_state = MagicMock()
         shared_state.get_db.return_value = protected_db
 
-        with patch("quasarr.downloads.update_release_notification") as mock_update:
+        with patch("quasarr.downloads.queue_release_update") as mock_update:
             result = submit_final_download_urls(
                 shared_state,
                 ["https://mirror.ddownload.com/file/def"],
