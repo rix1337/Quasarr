@@ -270,8 +270,8 @@ async function listJDDevices() {
     }
 }
 
-// Forgets the account and the device, so Quasarr stops contacting JDownloader. It can be undone
-// while JDownloader still answers, because saving a device connects to it.
+// Forgets the account and the device, so Quasarr stops contacting JDownloader. Undo saves them
+// again without a connection, because JDownloader is often switched off by then.
 async function disconnectJD(event) {
     const name = 'JDownloader';
     const keyboard = Groups.byKeyboard(event);
@@ -295,7 +295,7 @@ async function disconnectJD(event) {
         };
         show({user: '', pass: '', device: ''});
         Groups.toast('{name} disconnected', {name}, async () => {
-            const back = await send('/api/jdownloader/save', before);
+            const back = await send('/api/jdownloader/save', {...before, restore: true});
             if (!back.ok) {
                 note('jd-status', 'error', failure(back.data, 'Could not connect to {name}'), {name});
                 return {error: failure(back.data, uiText('Could not connect to {name}', {name}))};

@@ -817,8 +817,10 @@ class SettingsLiveTests(unittest.TestCase):
         expect(self.page.locator("#jd-user")).to_have_value("")
         expect(self.page.locator("#select-jdownloader")).to_be_disabled()
         self.assertFalse(any(Config("JDownloader").get_many(account).values()))
-        self.page.get_by_role("button", name="Undo").click()
-        expect(self.page.locator("#jdClearBtn")).to_be_visible()
+        # JDownloader is often switched off by now
+        with patch.object(shared_state, "set_device", return_value=False):
+            self.page.get_by_role("button", name="Undo").click()
+            expect(self.page.locator("#jdClearBtn")).to_be_visible()
         expect(self.page.locator("#jd-user")).to_have_value(account["user"])
         self.assertEqual(account, Config("JDownloader").get_many(account))
 

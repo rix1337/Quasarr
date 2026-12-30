@@ -50,6 +50,9 @@ def save_jdownloader_settings(shared_state, is_setup=False):
         device = request.forms.getunicode("device")
 
     if username and password and device:
+        if not is_setup and request.json and request.json.get("restore"):
+            return _restore_jdownloader(username, password, device)
+
         if shared_state.set_device(username, password, device):
             config = Config("JDownloader")
             config.save_many({"user": username, "password": password, "device": device})
@@ -79,6 +82,15 @@ def save_jdownloader_settings(shared_state, is_setup=False):
 
     response.content_type = "application/json"
     return {"success": False, "message": "Missing required fields"}
+
+
+def _restore_jdownloader(username, password, device):
+    """Undo a disconnect. JDownloader may be off, so the worker connects to it later."""
+    Config("JDownloader").save_many(
+        {"user": username, "password": password, "device": device}
+    )
+    response.content_type = "application/json"
+    return {"success": True}
 
 
 def disconnect_jdownloader(shared_state):
