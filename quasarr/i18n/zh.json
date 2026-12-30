@@ -1000,5 +1000,10 @@
   "2Captcha balance is low ({balance}). Top it up before solving stops.": "2Captcha 余额较低（{balance}）。请在破解停止前充值。",
   "Quasarr stopped with unsent notifications: {count}": "Quasarr 已停止，未发送的通知：{count}",
   "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "等待发送的通知过多，已丢弃最早的一条：<y>{title}</y>",
-  "Notification error for <y>{title}</y>: {e}": "<y>{title}</y> 的通知出错：{e}"
+  "Notification error for <y>{title}</y>: {e}": "<y>{title}</y> 的通知出错：{e}",
+  "Slack rate limit reached.": "已达到 Slack 速率限制。",
+  "Slack notification request failed.": "Slack 通知请求失败。",
+  "Slack notification failed.": "Slack 通知失败。",
+  "Slack request failed with HTTP status {status}.": "Slack 请求失败，HTTP 状态为 {status}。",
+  "Slack rejected the notification: {error}.": "Slack 拒绝了通知：{error}。"
 }

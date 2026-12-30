@@ -337,7 +337,7 @@ def render_help(hostnames):
   <p data-ui><span data-ui>Keep</span> <code translate="no">/config</code> <span data-ui>on persistent storage. It holds your settings, including your own sites.</span></p>
 
   <h3 data-ui>Notifications</h3>
-  <p data-ui><span data-ui>Quasarr notifies you through Discord, Telegram or Pushover. Configure them under</span> <a href="/settings/notifications"><strong data-ui>Settings → Notifications</strong></a><span data-ui>: set provider credentials and choose which notifications each provider gets.</span> <em data-ui>Silent</em> <span data-ui>notifications play no sound.</span></p>
+  <p data-ui><span data-ui>Quasarr notifies you through Discord, Telegram, Pushover or Slack. Configure them under</span> <a href="/settings/notifications"><strong data-ui>Settings → Notifications</strong></a><span data-ui>: set provider credentials and choose which notifications each provider gets.</span> <em data-ui>Silent</em> <span data-ui>notifications play no sound.</span></p>
 
   <h4 data-ui>Discord</h4>
   <details>
@@ -384,6 +384,18 @@ def render_help(hostnames):
       <li data-ui><span data-ui>Click</span> <strong data-ui>Save Notification Settings</strong><span data-ui>, then</span> <strong data-ui>Send Pushover Test</strong>.</li>
     </ol>
     <p data-ui><span data-ui>Notifications arrive with their links, and with the poster when one is available.</span> <em data-ui>Silent</em> <span data-ui>notifications use Pushover's lowest priority: they show up in the app without a sound or an alert.</span></p>
+  </details>
+
+  <h4 data-ui>Slack</h4>
+  <details>
+    <summary data-ui>Configure Slack</summary>
+    <ol>
+      <li data-ui><span data-ui>Create a Slack app at</span> <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer" translate="no">api.slack.com/apps</a>.</li>
+      <li data-ui>Under OAuth &amp; Permissions, add the chat:write bot scope and install the app to your workspace.</li>
+      <li data-ui>Invite the bot to the target channel and copy the channel ID from the channel details.</li>
+      <li><span data-ui>Copy the Bot User OAuth Token and enter it with the Channel ID under</span> <span data-ui>Settings → Notifications</span><span translate="no"> → Slack.</span></li>
+      <li><span data-ui>Click</span> <strong data-ui>Test and turn on</strong> <span data-ui>to send a test message.</span></li>
+    </ol>
   </details>
 </div>
 """

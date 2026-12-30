@@ -111,6 +111,67 @@ class NotificationSettingsTests(unittest.TestCase):
         self.assertFalse(result["settings"]["toggles"]["pushover"]["captcha"])
         self.assertTrue(result["settings"]["silent"]["pushover"]["captcha"])
 
+    def test_slack_settings_save_reload_and_test(self):
+        self.providers = (*self.providers, "slack")
+        payload = self._save_payload(
+            slack_bot_token="xoxb-synthetic-token",
+            slack_channel_id="C1234567890",
+            toggles={"slack": {"solved": False}},
+        )
+        with (
+            self._patch_storage(),
+            patch(
+                "quasarr.storage.setup.notifications.request",
+                SimpleNamespace(json=payload),
+            ),
+        ):
+            result = notifications.save_notification_settings(self.shared_state)
+            self.assertTrue(result["success"])
+            settings = notifications.refresh_notification_settings(self.shared_state)
+            self.assertEqual(settings["slack_bot_token"], "xoxb-synthetic-token")
+            self.assertEqual(settings["slack_channel_id"], "C1234567890")
+            self.assertFalse(settings["toggles"]["slack"]["solved"])
+
+        with (
+            self._patch_storage(),
+            patch(
+                "quasarr.storage.setup.notifications.request",
+                SimpleNamespace(json={"provider": "slack"}),
+            ),
+            patch(
+                "quasarr.storage.setup.notifications.build_notification_message",
+                return_value=object(),
+            ),
+            patch(
+                "quasarr.providers.notifications.slack.send", return_value=True
+            ) as send,
+        ):
+            self.assertTrue(
+                notifications.send_notification_test(self.shared_state)["success"]
+            )
+            send.assert_called_once()
+
+        from quasarr.providers.notifications.slack import SlackError
+
+        with (
+            self._patch_storage(),
+            patch(
+                "quasarr.storage.setup.notifications.request",
+                SimpleNamespace(json={"provider": "slack"}),
+            ),
+            patch(
+                "quasarr.storage.setup.notifications.build_notification_message",
+                return_value=object(),
+            ),
+            patch(
+                "quasarr.providers.notifications.slack.send",
+                side_effect=SlackError("not_in_channel"),
+            ),
+        ):
+            result = notifications.send_notification_test(self.shared_state)
+            self.assertFalse(result["success"])
+            self.assertEqual(result["values"]["error"], "not_in_channel")
+
     def test_save_preserves_missing_toggle_values(self):
         FakeDatabase.values["pushover_captcha"] = "false"
         FakeDatabase.values["pushover_captcha_silent"] = "true"
