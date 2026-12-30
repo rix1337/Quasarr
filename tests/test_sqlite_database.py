@@ -96,6 +96,43 @@ class SQLiteDatabaseTests(unittest.TestCase):
                 db.increment("stop", marker=("failedpkg:other", "today"))
             self.assertIsNone(db.retrieve("failedpkg:other"))
 
+    def test_update_many_sets_and_deletes_in_one_transaction(self):
+        db = DataBase("statistics")
+        self.addCleanup(db._conn.close)
+        for key, value in (("a", "1"), ("b", "1"), ("b", "2"), ("c", "1")):
+            db.store(key, value)
+        before = db._conn.total_changes
+        db.update_many({"a": "1"})
+        self.assertEqual(db._conn.total_changes, before)
+
+        db.update_many({"a": "2", "b": "1", "d": "1"}, delete=["c", "missing"])
+        self.assertEqual(
+            db._conn.execute(
+                "SELECT key, value FROM statistics ORDER BY key"
+            ).fetchall(),
+            [("a", "2"), ("b", "1"), ("d", "1")],
+        )
+
+        # a value sqlite cannot bind fails the whole batch
+        with self.assertRaises(sqlite3.Error):
+            db.update_many({"a": "3", "e": object()}, delete=["d"])
+        self.assertFalse(db._conn.in_transaction)
+        self.assertEqual(db.retrieve_all_titles(), [["a", "2"], ["b", "1"], ["d", "1"]])
+
+    def test_update_many_retries_a_locked_database(self):
+        db = DataBase("statistics")
+        self.addCleanup(db._conn.close)
+        db._conn.execute("PRAGMA busy_timeout = 0")
+        with closing(sqlite3.connect(self.dbfile)) as other:
+            other.execute("BEGIN IMMEDIATE")
+            with patch(
+                "quasarr.storage.sqlite_database.time.sleep",
+                side_effect=lambda _delay: other.rollback(),
+            ) as sleep:
+                db.update_many({"a": "1"})
+        sleep.assert_called_once()
+        self.assertEqual(db.retrieve("a"), "1")
+
     def test_crud_operations_survive_maintenance(self):
         db = DataBase("example_table")
 

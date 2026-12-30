@@ -41,17 +41,15 @@ def prune_daily(db):
     if db.retrieve(marker) is not None:
         return
 
-    for key in LEGACY_KEYS:
-        db.delete(key)
-
+    expired = list(LEGACY_KEYS)
     cutoff = (today - timedelta(days=HISTORY_DAYS - 1)).isoformat()
     for key, value in db.retrieve_all_titles() or []:
         parts = key.split(":")
         # failedpkg rows are keyed by package id and carry their date as the value
         stamp = value if parts[0] == "failedpkg" else parts[1] if len(parts) > 1 else ""
         if parts[0] in ROW_KINDS and stamp and stamp < cutoff:
-            db.delete(key)
-    db.update_store(marker, "1")
+            expired.append(key)
+    db.update_many({marker: "1"}, delete=expired)
 
     # one snapshot per day even when the hostname config never changes
     try:
