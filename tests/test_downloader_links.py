@@ -32,6 +32,15 @@ class DownloaderLinkTests(unittest.TestCase):
             download(3, third, "a", "b"),
         ]
         self.assertEqual(choose_mirror(downloads), set())
+        # nor does it let the shorter hoster pass, even without a gap in the numbers
+        downloads = [
+            download(1, first, "a", "b"),
+            download(2, second, "b"),
+            download(3, third, "b") | {"online": "offline"},
+        ]
+        self.assertEqual(choose_mirror(downloads), set())
+        downloads[1]["online"] = "offline"
+        self.assertEqual(choose_mirror(downloads), set())
         # a file that only the other hoster has is left out
         extra = download(4, second, "a")
         downloads = [download(1, first, "b", "a"), extra, download(5, second, "b")]

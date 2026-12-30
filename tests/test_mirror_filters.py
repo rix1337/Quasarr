@@ -64,6 +64,14 @@ class FilterFinalDownloadUrlsTests(unittest.TestCase):
             ["https://1fichier.com/?part2", "https://rapidgator.net/file/abc"],
         )
 
+    def test_links_tagged_offline_are_dropped_with_and_without_whitelist(self):
+        live = "https://rapidgator.net/file/abc"
+        dead = "[offline]https://ddownload.com/xyz?Example.part1.rar"
+        for mirrors in (["ddownload", "rapidgator"], []):
+            result = filter_final_download_urls([dead, live], mirrors)
+            self.assertEqual(result["urls"], [live])
+            self.assertEqual(result["dropped"], [{"url": dead, "token": "offline"}])
+
     def test_without_whitelist_every_link_is_kept(self):
         urls = ["https://rapidgator.net/file/abc", "https://ddownload.com/xyz"]
         self.assertEqual(filter_final_download_urls(urls, [])["urls"], urls)
@@ -95,6 +103,30 @@ class MirrorAllowedTests(unittest.TestCase):
 
 
 class SubmitFinalDownloadUrlsTests(unittest.TestCase):
+    def test_a_release_with_only_offline_links_fails_as_offline(self):
+        for mirrors in (["ddownload"], []):
+            with (
+                patch("quasarr.downloads.download_package") as download,
+                patch(
+                    "quasarr.downloads.get_download_category_mirrors",
+                    return_value=mirrors,
+                ),
+                patch(
+                    "quasarr.downloads.get_download_category_from_package_id",
+                    return_value="tv",
+                ),
+                patch("quasarr.downloads._persist_failed_package") as persist,
+            ):
+                submit_final_download_urls(
+                    MagicMock(),
+                    ["[offline]https://ddownload.com/xyz"],
+                    "Example.Release",
+                    "",
+                    "Quasarr_tv_deadbeefdeadbeefdeadbeefdeadbeef",
+                )
+            download.assert_not_called()
+            self.assertIn("offline", str(persist.call_args.args[3]))
+
     @patch("quasarr.downloads.download_package", return_value=True)
     @patch(
         "quasarr.downloads.get_download_category_mirrors", return_value=["DDownload"]
