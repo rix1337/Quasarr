@@ -690,6 +690,11 @@ def _link_is_valid(download, native_id):
         _download_is_valid(download, native_id)
         and positive_int(download.get("id"))
         and isinstance(download.get("url"), str)
+        and isinstance(download.get("mirrors") or [], list)
+        and all(
+            isinstance(mirror, dict) and isinstance(mirror.get("url"), str)
+            for mirror in download.get("mirrors") or ()
+        )
     )
 
 

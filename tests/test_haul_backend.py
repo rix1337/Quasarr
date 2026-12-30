@@ -668,6 +668,23 @@ class TestHaulBackend(unittest.TestCase):
         self.assertEqual(package["id"], 1)
         self.assertEqual([d["id"] for d in package["downloads"]], [3, 4])
 
+    def test_files_grouped_with_their_mirrors_start_the_complete_hoster(self):
+        self.assertTrue(self.backend.submit(self.request))
+        mirror = {"id": 9, "url": "https://two.invalid/b1", "online": "online"}
+        self.collect(
+            (
+                "https://one.invalid/a1",
+                "Example.part1.rar",
+                "online",
+                {"mirrors": [mirror]},
+            ),
+            ("https://two.invalid/b2", "Example.part2.rar", "online"),
+        )
+        self.assertFalse(self.poll().history)
+        self.assertEqual(
+            [d["id"] for d in self.server.packages[0]["downloads"]], [1, 2]
+        )
+
     def test_start_waits_for_link_checks_and_survives_a_failed_cleanup(self):
         self.assertTrue(self.backend.submit(self.request))
         self.assertEqual(len(self.backend.snapshot().queue), 1)
