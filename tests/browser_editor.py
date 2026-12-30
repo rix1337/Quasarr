@@ -877,6 +877,30 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.locator("#packages-content").get_by_text("Updated").wait_for()
         self.assertEqual(len(calls), 1)
 
+    def test_packages_refresh_survives_a_response_that_never_arrives(self):
+        self.pending = 0
+        self.page.clock.install()
+        calls = []
+
+        def contents(route):
+            calls.append(route)
+            if len(calls) > 1:
+                route.fulfill(body="<p>Updated</p>", content_type="text/html")
+
+        self.page.route("**/api/packages/content", contents)
+        self.render_fixture(lambda: render_packages({"queue": []}, None))
+        with self.page.expect_request("**/api/packages/content"):
+            self.page.clock.fast_forward(5000)
+        # A busy downloader may answer late. That is not a lost response yet.
+        self.page.clock.fast_forward(50000)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(self.page.evaluate("isFetching"))
+        self.page.clock.fast_forward(11000)
+        self.page.wait_for_function("!isFetching")
+        self.page.clock.fast_forward(5000)
+        self.page.locator("#packages-content").get_by_text("Updated").wait_for()
+        self.assertEqual(len(calls), 2)
+
     def test_package_status_and_delete_warning_match_the_selected_row(self):
         self.pending = 1
         self.render_fixture(
