@@ -1,3 +1,4 @@
+import random
 import sqlite3
 import tempfile
 import threading
@@ -15,6 +16,7 @@ import requests
 from quasarr.downloads.backends.contract import DownloadRequest
 from quasarr.downloads.backends.haul import (
     HaulBackend,
+    _starter,
     forget_receipt,
     has_jobs,
     haul_store,
@@ -22,8 +24,16 @@ from quasarr.downloads.backends.haul import (
     validate_config,
 )
 from quasarr.downloads.backends.haul_http import HaulReadError
-from quasarr.downloads.backends.haul_packages import archive_name
-from quasarr.downloads.backends.locations import is_release_folder, release_folder
+from quasarr.downloads.backends.haul_packages import (
+    PackageIndex,
+    archive_name,
+    owned_package,
+)
+from quasarr.downloads.backends.locations import (
+    is_release_folder,
+    normalize_root,
+    release_folder,
+)
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.providers import shared_state as runtime_state
 
@@ -181,6 +191,9 @@ class _Haul:
         for row in [row for row in self.collector if row["id"] == native_id]:
             self.collector.remove(row)
             self.packages.append(row)
+            for download in row["downloads"]:
+                if download["status"] == "collected":
+                    download["status"] = "queued"
 
     @staticmethod
     def dir_entry(path, extracting=None):
@@ -219,6 +232,43 @@ class _Haul:
         }
 
 
+def _outcome(find, *args):
+    try:
+        return find(*args)
+    except HaulReadError:
+        return HaulReadError
+
+
+def _compare_every_package(job, packages):
+    """The plain rule that decides which files may be deleted."""
+
+    def within(path, folder):
+        path, folder = path.casefold(), folder.casefold()
+        return path == folder or path.startswith(folder + "/")
+
+    matches = [
+        package
+        for package in packages
+        if package["targetDir"] == job["target_dir"]
+        and package["source"] == "quasarr"
+        and package.get("externalId") in (None, job["package_id"])
+        and (job["native_id"] is None or package["id"] == job["native_id"])
+    ]
+    folder = normalize_root(f"{job['done_dir']}/{job['target_dir']}")
+    conflicts = [
+        package
+        for package in packages
+        if package not in matches
+        and (
+            package["id"] == job["native_id"]
+            or within(normalize_root(package["folder"]), folder)
+        )
+    ]
+    if conflicts or len(matches) > 1:
+        raise HaulReadError()
+    return matches[0] if matches else None
+
+
 class TestHaulBackend(unittest.TestCase):
     def setUp(self):
         self.directory = self.enterContext(tempfile.TemporaryDirectory())
@@ -241,8 +291,25 @@ class TestHaulBackend(unittest.TestCase):
             _ID, _TITLE, (_LINK, _LINK), "synthetic-download", "synthetic-archive"
         )
 
+        self.addCleanup(self.wait_for_starts)
+
     def restart(self):
         return HaulBackend(self.state, dict(_CONFIG))
+
+    def wait_for_starts(self):
+        deadline = time.monotonic() + 10
+        while _starter._jobs:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.005)
+
+    def poll(self):
+        """One poll and the starts it causes."""
+        snapshot = self.restart().snapshot()
+        self.wait_for_starts()
+        return snapshot
+
+    def requests(self, *wanted):
+        return [call[:2] for call in self.server.calls if call[0] in wanted]
 
     def test_submit_deduplicates_and_keeps_secrets_out_of_db(self):
         self.assertEqual(self.backend.submit(self.request).status, "accepted")
@@ -595,7 +662,7 @@ class TestHaulBackend(unittest.TestCase):
         )
         self.assertFalse(self.backend.snapshot(advance=False).history)
         self.assertEqual(len(self.server.collector[0]["downloads"]), 5)
-        self.assertEqual(self.backend.snapshot().queue[0]["nzo_id"], _ID)
+        self.assertEqual(self.poll().queue[0]["nzo_id"], _ID)
         self.assertEqual(self.server.collector, [])
         package = self.server.packages[0]
         self.assertEqual(package["id"], 1)
@@ -608,20 +675,20 @@ class TestHaulBackend(unittest.TestCase):
         crawling = ("https://b.invalid/f", "f", "unknown", {"status": "crawling"})
         for links in ((pending,), (crawling,)):
             self.collect(*links)
-            self.backend.snapshot()
+            self.poll()
             self.assertEqual(len(self.server.collector), 1)
         with patch("quasarr.downloads.backends.haul.time.time", return_value=2**40):
-            self.backend.snapshot()
+            self.poll()
             self.assertEqual(len(self.server.collector), 1)
         self.collect(
             (_LINK, "Example.txt", "online"),
             ("https://b.invalid/f", "Example.txt", "online"),
         )
         self.server.link_delete_works = False
-        self.backend.snapshot()
+        self.poll()
         self.assertEqual(len(self.server.collector), 1)
         self.server.link_delete_works = True
-        self.restart().snapshot()
+        self.poll()
         self.assertEqual(len(self.server.packages[0]["downloads"]), 1)
 
     def test_failed_read_while_starting_lists_the_job_once(self):
@@ -634,7 +701,7 @@ class TestHaulBackend(unittest.TestCase):
         self.assertTrue(self.backend.submit(self.request))
         self.collect((_LINK, "Example.txt", "unknown"))
         with patch("quasarr.downloads.backends.haul.time.time", return_value=2**40):
-            self.backend.snapshot()
+            self.poll()
         self.assertEqual(len(self.server.packages), 1)
 
     def test_release_without_a_complete_hoster_fails_and_can_be_removed(self):
@@ -711,7 +778,7 @@ class TestHaulBackend(unittest.TestCase):
             with patch(
                 "quasarr.downloads.backends.haul.time.time", return_value=now + elapsed
             ):
-                self.backend.snapshot()
+                self.poll()
             self.assertEqual(len(self.server.packages), started)
 
     def test_refused_start_is_not_logged_and_repeats(self):
@@ -719,10 +786,10 @@ class TestHaulBackend(unittest.TestCase):
         self.collect((_LINK, "Example.txt", "online"))
         self.server.start_works = False
         with patch("quasarr.downloads.backends.haul.info") as logged:
-            self.backend.snapshot()
+            self.poll()
         logged.assert_not_called()
         self.server.start_works = True
-        self.backend.snapshot()
+        self.poll()
         self.assertEqual(len(self.server.packages), 1)
 
     def test_link_left_behind_by_the_start_fails_the_release(self):
@@ -992,10 +1059,10 @@ class TestHaulBackend(unittest.TestCase):
         resume = self.backend._resume_removal
         calls = []
 
-        def grabbed_first(stale):
+        def grabbed_first(stale, timeout):
             self.grab_again()
             calls.append(len(self.server.calls))
-            return resume(stale)
+            return resume(stale, timeout)
 
         with patch.object(self.backend, "_resume_removal", grabbed_first):
             self.backend.snapshot()
@@ -1066,6 +1133,228 @@ class TestHaulBackend(unittest.TestCase):
         self.collect((_LINK, "Example.txt", "online"))
         self.backend._start(stale)
         self.assertEqual(self.server.packages, [])
+
+    def staged(self, number, hosts=3, links=4):
+        """A checked release that waits for its start. Only the first hoster stays."""
+        package_id = f"Quasarr_test_{number}"
+        request = replace(
+            self.request, package_id=package_id, title=f"Example {number}"
+        )
+        self.assertTrue(self.backend.submit(request))
+        package = self.server.collector[-1]
+        package["downloads"] = [
+            {
+                "id": package["id"] * 1000 + host * 100 + link,
+                "packageId": package["id"],
+                "url": f"https://host{host}.invalid/{link}",
+                "name": f"Example.part{link}.rar",
+                "online": "online",
+                "status": "collected",
+                "bytesDone": 0,
+                "size": 12,
+            }
+            for host in range(hosts)
+            for link in range(1, links + 1)
+        ]
+        return package_id
+
+    def hold(self, path):
+        """Let Haul answer a request only once the test allows it."""
+        asked, answer = threading.Event(), threading.Event()
+        self.addCleanup(answer.set)
+        request = self.server.request
+
+        def held(method, url, **kwargs):
+            if method != "GET" and url.endswith(path):
+                asked.set()
+                self.assertTrue(answer.wait(timeout=5), "Nothing else went on")
+            return request(method, url, **kwargs)
+
+        self.enterContext(
+            patch("quasarr.downloads.backends.haul_http.requests.request", held)
+        )
+        return asked, answer
+
+    def test_polls_do_not_wait_for_a_start_and_never_start_twice(self):
+        self.staged(1)
+        asked, answer = self.hold("/downloads/1101")
+        for _ in range(3):
+            (row,) = self.restart().snapshot().queue
+            self.assertEqual(str(row["phase"]), "Checking links")
+            self.assertTrue(asked.wait(timeout=5))
+        self.assertEqual(self.requests("DELETE"), [])
+        answer.set()
+        self.wait_for_starts()
+        self.assertEqual(len(self.requests("DELETE")), 8)
+        self.assertEqual(self.requests("POST")[1:], [("POST", "packages/1/start")])
+        self.assertEqual(str(self.poll().queue[0]["phase"]), "Queued")
+
+    def test_two_workers_start_a_package_once(self):
+        # Another process has a worker of its own. Only the lock is shared.
+        self.staged(1)
+        (job,) = haul_store.jobs(self.state)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for future in [pool.submit(self.restart()._start, job) for _ in range(2)]:
+                future.result(timeout=5)
+        self.assertEqual(len(self.requests("DELETE")), 8)
+        self.assertEqual(self.requests("POST")[1:], [("POST", "packages/1/start")])
+
+    def test_removal_during_a_start_wins_over_queued_starts(self):
+        first, second = self.staged(1), self.staged(2)
+        asked, answer = self.hold("/downloads/1101")
+        self.backend.snapshot()
+        self.assertTrue(asked.wait(timeout=5))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            removals = [pool.submit(self.restart().remove, i) for i in (first, second)]
+            time.sleep(0.1)
+            answer.set()
+            self.assertTrue(all(removal.result(timeout=5) for removal in removals))
+        self.wait_for_starts()
+        self.assertEqual(self.server.collector + self.server.packages, [])
+        self.assertNotIn(("POST", "packages/2/start"), self.requests("POST"))
+
+    def test_poll_with_a_pending_removal_does_not_wait_for_a_start(self):
+        self.staged(1)
+        removed = self.staged(2)
+        self.server.package_readable = False
+        self.assertFalse(self.backend.remove(removed))
+        self.server.package_readable = True
+        self.server.collector.reverse()
+        asked, answer = self.hold("/downloads/1101")
+        (starting,) = haul_store.jobs(self.state, "Quasarr_test_1")
+        _starter.add(self.backend, starting)
+        self.assertTrue(asked.wait(timeout=5))
+        phases = [str(row["phase"]) for row in self.backend.snapshot().queue]
+        self.assertEqual(phases, ["Checking links", "Removal pending"])
+        answer.set()
+        self.wait_for_starts()
+        self.assertEqual(len(self.poll().queue), 1)
+        self.assertFalse(haul_store.removing(self.state, removed))
+
+    def test_failed_request_ends_a_start_and_the_next_poll_finishes_it(self):
+        # The first part alone would look like a verified and complete mirror.
+        self.staged(1, hosts=2)
+        downloads = self.server.collector[0]["downloads"]
+        downloads[1]["online"] = "offline"
+        for download in downloads[4:]:
+            download["online"] = "unknown"
+        request = self.server.request
+        for failure in (requests.Timeout(), _Response(500)):
+
+            def fail(method, url, failure=failure, **kwargs):
+                if not url.endswith("downloads/1001"):
+                    return request(method, url, **kwargs)
+                if isinstance(failure, Exception):
+                    raise failure
+                return failure
+
+            with (
+                patch("quasarr.downloads.backends.haul_http.requests.request", fail),
+                patch("quasarr.downloads.backends.haul.LINK_CHECK_TIMEOUT", -1),
+            ):
+                self.poll()
+            self.assertEqual(self.requests("DELETE"), [])
+        with patch("quasarr.downloads.backends.haul.LINK_CHECK_TIMEOUT", -1):
+            self.poll()
+        kept = [download["id"] for download in self.server.packages[0]["downloads"]]
+        self.assertEqual(kept, [1101, 1102, 1103, 1104])
+
+    def test_failed_start_does_not_stop_the_others(self):
+        self.staged(1)
+        self.staged(2)
+        start = HaulBackend._start
+
+        def fail_first(backend, job):
+            if job["package_id"] == "Quasarr_test_1":
+                raise RuntimeError("synthetic")
+            start(backend, job)
+
+        with (
+            patch.object(HaulBackend, "_start", fail_first),
+            patch("quasarr.downloads.backends.haul.error") as logged,
+        ):
+            self.poll()
+        logged.assert_called_once()
+        self.assertEqual([package["id"] for package in self.server.packages], [2])
+        self.poll()
+        self.assertEqual(len(self.server.packages), 2)
+
+    def poll_while_moving(self, **changes):
+        """Start the first package after the Linksammler was read."""
+        request = self.server.request
+
+        def move(method, url, **kwargs):
+            result = request(method, url, **kwargs)
+            if kwargs.get("params", {}).get("view") == "collector":
+                self.server.start(1)
+                for package in self.server.packages:
+                    package.update(changes)
+            return result
+
+        with patch("quasarr.downloads.backends.haul_http.requests.request", move):
+            return self.backend.snapshot(advance=False)
+
+    def test_package_that_starts_between_two_reads_stays_known(self):
+        self.staged(1)
+        self.staged(2)
+        snapshot = self.poll_while_moving()
+        self.assertTrue(snapshot.available)
+        self.assertNotIn(
+            "Haul unavailable", [str(row["phase"]) for row in snapshot.queue]
+        )
+
+    def test_two_packages_with_one_id_are_no_reliable_read(self):
+        self.staged(1)
+        snapshot = self.poll_while_moving(source="manual")
+        self.assertFalse(snapshot.available)
+        self.assertEqual(str(snapshot.queue[0]["phase"]), "Haul unavailable")
+
+    def test_one_poll_prepares_each_folder_once(self):
+        for number in range(1, 31):
+            self.staged(number, hosts=1, links=1)
+        with patch(
+            "quasarr.downloads.backends.haul_packages.normalize_root",
+            side_effect=normalize_root,
+        ) as normalized:
+            self.assertEqual(len(self.backend.snapshot(advance=False).queue), 30)
+        # Checked, prepared and compared, each once per package.
+        self.assertLessEqual(normalized.call_count, 3 * 30)
+
+    def test_index_finds_the_same_owner_as_comparing_every_package(self):
+        rng = random.Random(1)
+        roots = ("/completed", "/Completed/", "/", "C:\\done", "C:/done", "done", "")
+        names = ("a", "A", "a/b", "A/B/c", "ab", "Straße", "STRASSE", "a//b", "../a")
+        names += ("İ", "i̇", "a/", "a b", "", " a ")
+        seen = {"none": 0, "owner": 0, "error": 0}
+        for _ in range(10_000):
+            packages = [
+                {
+                    "id": rng.randint(1, 4),
+                    "targetDir": rng.choice(names),
+                    "source": rng.choice(("quasarr", "quasarr", "manual")),
+                    "externalId": rng.choice((None, "one", "one", "two")),
+                    "folder": f"{rng.choice(roots)}/{rng.choice(names)}",
+                }
+                for _ in range(rng.randint(0, 4))
+            ]
+            for package in packages:
+                if rng.random() < 0.2:
+                    del package["externalId"]
+            packages += [dict(p) for p in packages if rng.random() < 0.05]
+            index = PackageIndex(packages)
+            for _ in range(3):
+                job = {
+                    "target_dir": rng.choice(names),
+                    "done_dir": rng.choice(roots),
+                    "package_id": rng.choice(("one", "two")),
+                    "native_id": rng.choice((None, 1, 2, 3)),
+                }
+                expected = _outcome(_compare_every_package, job, packages)
+                self.assertIs(_outcome(index.owned, job), expected, (job, packages))
+                self.assertIs(_outcome(owned_package, job, packages), expected)
+                kind = {None: "none", HaulReadError: "error"}
+                seen["owner" if isinstance(expected, dict) else kind[expected]] += 1
+        self.assertGreater(min(seen.values()), 300, seen)
 
     def check_racing_submission(self, steps, delete_files):
         self.assertEqual(self.backend.submit(self.request).status, "unknown")
