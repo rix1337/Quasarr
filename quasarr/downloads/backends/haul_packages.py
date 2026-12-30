@@ -1,6 +1,7 @@
 """Which Haul packages and output files belong to a job."""
 
 import re
+from collections import defaultdict
 
 from quasarr.downloads.backends.haul_http import HaulReadError
 from quasarr.downloads.backends.locations import normalize_root
@@ -23,22 +24,31 @@ def positive_int(value):
     return type(value) is int and 0 < value <= 2**63 - 1
 
 
-def within(path, folder):
-    """A parent does not count: a manual package may use the completed folder itself."""
-    path, folder = path.casefold(), folder.casefold()
-    return path == folder or path.startswith(folder + "/")
-
-
 def archive_name(name):
     return _ARCHIVE.search(name) is not None
 
 
 def package_views(http):
     """Read the Linksammler first: packages only ever move out of it."""
-    packages = _view(http, collector=True) + _view(http, collector=False)
+    collected = _view(http, collector=True)
+    packages = _view(http, collector=False)
+    started = {package["id"]: package for package in packages}
+    # A package that starts between the two reads is in both. The later one counts.
+    packages = [
+        package
+        for package in collected
+        if not _same_package(package, started.get(package["id"]))
+    ] + packages
     if len({package["id"] for package in packages}) != len(packages):
         raise HaulReadError()
     return packages
+
+
+def _same_package(package, other):
+    return other is not None and all(
+        package.get(key) == other.get(key)
+        for key in ("targetDir", "source", "externalId")
+    )
 
 
 def _view(http, collector):
@@ -61,32 +71,51 @@ def _view(http, collector):
     return [dict(package, collector=collector) for package in packages]
 
 
-def owned_package(job, packages):
-    """Report one exact owner. A foreign package in or below the folder blocks action.
+class PackageIndex:
+    """One read of all packages, prepared once to find the owners of many jobs."""
 
-    Jobs from before Quasarr sent it have no external ID.
-    """
-    matches = [
-        package
-        for package in packages
-        if package["targetDir"] == job["target_dir"]
-        and package["source"] == SOURCE
-        and package.get("externalId") in (None, job["package_id"])
-        and (job["native_id"] is None or package["id"] == job["native_id"])
-    ]
-    folder = normalize_root(f"{job['done_dir']}/{job['target_dir']}")
-    conflicts = [
-        package
-        for package in packages
-        if package not in matches
-        and (
-            package["id"] == job["native_id"]
-            or within(normalize_root(package["folder"]), folder)
-        )
-    ]
-    if conflicts or len(matches) > 1:
-        raise HaulReadError()
-    return matches[0] if matches else None
+    def __init__(self, packages):
+        self._by_id = defaultdict(list)
+        self._by_target = defaultdict(list)
+        self._by_folder = defaultdict(list)
+        for package in packages:
+            self._by_id[package["id"]].append(package)
+            self._by_target[package["targetDir"]].append(package)
+            # Below every parent folder too, so that one lookup finds a whole tree.
+            path = normalize_root(package["folder"]).casefold()
+            self._by_folder[path].append(package)
+            for index, char in enumerate(path):
+                if char == "/":
+                    self._by_folder[path[:index]].append(package)
+
+    def owned(self, job):
+        """Report one exact owner. A foreign package in or below the folder blocks action.
+
+        A parent does not count: a manual package may use the completed folder itself.
+        Jobs from before Quasarr sent it have no external ID.
+        """
+        matches = [
+            package
+            for package in self._by_target.get(job["target_dir"], ())
+            if package["source"] == SOURCE
+            and package.get("externalId") in (None, job["package_id"])
+            and (job["native_id"] is None or package["id"] == job["native_id"])
+        ]
+        if len(matches) > 1:
+            raise HaulReadError()
+        match = matches[0] if matches else None
+        folder = normalize_root(f"{job['done_dir']}/{job['target_dir']}").casefold()
+        for package in (
+            *self._by_id.get(job["native_id"], ()),
+            *self._by_folder.get(folder, ()),
+        ):
+            if package is not match:
+                raise HaulReadError()
+        return match
+
+
+def owned_package(job, packages):
+    return PackageIndex(packages).owned(job)
 
 
 class JobFiles:
