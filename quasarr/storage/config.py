@@ -206,6 +206,8 @@ class Config(object):
             ("telegram_chat_id", "secret", ""),
             ("pushover_api_token", "secret", ""),
             ("pushover_user_key", "secret", ""),
+            ("slack_bot_token", "secret", ""),
+            ("slack_channel_id", "secret", ""),
         ],
         "SponsorsHelper": [
             ("github_token", "secret", ""),

@@ -8,6 +8,11 @@ Unlike the shipped userscripts it is readable and has no update URL: users add
 their own code to it, and Quasarr must never overwrite that code.
 """
 
+from bottle import response
+
+from quasarr.providers.auth import public_endpoint
+from quasarr.storage.custom_sources import load_definitions
+
 _TEMPLATE = r"""// ==UserScript==
 // @name         Quasarr: my own site (template)
 // @namespace    quasarr-own-sites
@@ -112,3 +117,19 @@ def custom_user_js(hostnames):
         for host in hosts
     )
     return _TEMPLATE.replace("{matches}", matches)
+
+
+def setup_custom_userscript_route(app):
+    """Serve the template the site editor links to, also during setup."""
+
+    @app.get("/captcha/custom.user.js")
+    @public_endpoint
+    def serve_custom_user_js():
+        hosts = [
+            str(d.get("hostname") or "")
+            for d in load_definitions().values()
+            if (d.get("download") or {}).get("userscript") and d.get("hostname")
+        ]
+        response.content_type = "application/javascript"
+        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        return custom_user_js(hosts)

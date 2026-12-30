@@ -8,7 +8,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from bottle import HTTPResponse, redirect, request, response
 
-from quasarr.api.captcha.custom_userscript import custom_user_js
+from quasarr.api.captcha.custom_userscript import setup_custom_userscript_route
 from quasarr.downloads import fail, submit_final_download_urls
 from quasarr.downloads.backends import submission_ready
 from quasarr.downloads.linkcrypters.hide import (
@@ -341,19 +341,7 @@ def setup_captcha_routes(app):
     for provider in view.PROVIDERS:
         register_provider(provider)
 
-    @app.get("/captcha/custom.user.js")
-    @public_endpoint
-    def serve_custom_user_js():
-        from quasarr.storage.custom_sources import load_definitions
-
-        hosts = [
-            str(d.get("hostname") or "")
-            for d in load_definitions().values()
-            if (d.get("download") or {}).get("userscript") and d.get("hostname")
-        ]
-        response.content_type = "application/javascript"
-        response.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        return custom_user_js(hosts)
+    setup_custom_userscript_route(app)
 
     @app.get("/api/captcha/pending")
     @require_api_key

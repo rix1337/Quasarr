@@ -28,6 +28,7 @@ NAMES = {
     "Sonarr",
     "Quasarr",
     "Discord",
+    "Slack",
 }
 # Event names, element ids and CSS states that the scripts build or compare.
 CODE_WORDS = {
@@ -36,6 +37,7 @@ CODE_WORDS = {
     "crypters", "fs-status", "fsClearBtn", "fsUrl", "jd-pass", "jd-save-status",
     "jd-status", "jd-user", "notification-discord-webhook", "notification-pushover-token",
     "notification-pushover-user-key", "notification-save-status",
+    "slack", "notification-slack-token", "notification-slack-channel-id",
     "notification-telegram-chat-id", "notification-telegram-token", "notifications",
     "radarr", "radio", "sonarr", "tile-packages", "timeout-slow-mode-status", "timeouts",
     "verifyJDCredentials", "tile-sites", "change", "copy", "ok", "pageshow", "primary", "start", "warn",

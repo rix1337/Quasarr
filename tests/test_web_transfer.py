@@ -258,7 +258,7 @@ class PackagesTransferTests(TransferCase):
                 shared_state, "values", {"config": lambda _: {}, "helper_active": False}
             )
         )
-        self.enterContext(patch.object(auth, "is_auth_enabled", return_value=False))
+        self.enterContext(patch.object(auth, "_AUTH_PASS", ""))
         for module in (
             "quasarr.providers.auth.Config",
             "quasarr.providers.html_templates.Config",

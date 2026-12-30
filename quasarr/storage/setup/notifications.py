@@ -68,6 +68,8 @@ def _read_notification_settings():
         "telegram_chat_id": notification_config.get("telegram_chat_id") or "",
         "pushover_api_token": notification_config.get("pushover_api_token") or "",
         "pushover_user_key": notification_config.get("pushover_user_key") or "",
+        "slack_bot_token": notification_config.get("slack_bot_token") or "",
+        "slack_channel_id": notification_config.get("slack_channel_id") or "",
         "toggles": {provider: {} for provider in NOTIFICATION_PROVIDERS},
         "silent": {provider: {} for provider in NOTIFICATION_PROVIDERS},
     }
@@ -93,6 +95,8 @@ def _validate_notification_provider_credentials(
     telegram_chat_id,
     pushover_api_token,
     pushover_user_key,
+    slack_bot_token="",
+    slack_channel_id="",
 ):
     discord_webhook_pattern = r"^https://discord\.com/api/webhooks/\d+/[\w-]+$"
     telegram_token_pattern = r"^\d+:[A-Za-z0-9_-]{35,}$"
@@ -114,6 +118,16 @@ def _validate_notification_provider_credentials(
             return "Invalid Pushover API token format"
         if not re.match(pushover_credential_pattern, pushover_user_key):
             return "Invalid Pushover user key format"
+
+    if slack_bot_token or slack_channel_id:
+        from quasarr.providers.notifications.slack import valid_channel
+
+        if not slack_bot_token or not slack_channel_id:
+            return "Slack setup requires both bot token and channel ID"
+        if not re.fullmatch(r"xoxb-[A-Za-z0-9-]+", slack_bot_token):
+            return "Invalid Slack bot token format"
+        if not valid_channel(slack_channel_id):
+            return "Invalid Slack channel ID"
 
     return None
 
@@ -150,6 +164,8 @@ def save_notification_settings(shared_state):
     telegram_chat_id = str(data.get("telegram_chat_id", "")).strip()
     pushover_api_token = str(data.get("pushover_api_token", "")).strip()
     pushover_user_key = str(data.get("pushover_user_key", "")).strip()
+    slack_bot_token = str(data.get("slack_bot_token", "")).strip()
+    slack_channel_id = str(data.get("slack_channel_id", "")).strip()
     toggles = data.get("toggles") if isinstance(data.get("toggles"), dict) else {}
     silent = data.get("silent") if isinstance(data.get("silent"), dict) else {}
 
@@ -159,6 +175,8 @@ def save_notification_settings(shared_state):
         telegram_chat_id,
         pushover_api_token,
         pushover_user_key,
+        slack_bot_token,
+        slack_channel_id,
     )
     if validation_error:
         return {"success": False, "message": validation_error}
@@ -169,6 +187,8 @@ def save_notification_settings(shared_state):
     notification_config.save("telegram_chat_id", telegram_chat_id)
     notification_config.save("pushover_api_token", pushover_api_token)
     notification_config.save("pushover_user_key", pushover_user_key)
+    notification_config.save("slack_bot_token", slack_bot_token)
+    notification_config.save("slack_channel_id", slack_channel_id)
     notification_settings_db = DataBase(NOTIFICATION_SETTINGS_TABLE)
 
     for provider in NOTIFICATION_PROVIDERS:
@@ -236,6 +256,43 @@ def send_notification_test(shared_state):
     settings = refresh_notification_settings(shared_state)
     title = "Quasarr Notification Test"
     test_image_url = QUASARR_AVATAR
+
+    if provider == "slack":
+        if not settings["slack_bot_token"] or not settings["slack_channel_id"]:
+            return {
+                "success": False,
+                "message": "Slack bot token and channel ID are required",
+            }
+        from quasarr.providers.notifications import slack
+
+        message = build_notification_message(
+            shared_state,
+            title=title,
+            case=NotificationType.TEST,
+            details={"provider": "Slack"},
+            image_url=test_image_url,
+        )
+        try:
+            sent = message is not None and slack.send(
+                shared_state,
+                message,
+                raise_errors=True,
+                retry_seconds=slack.SETTINGS_RETRY_SECONDS,
+            )
+        except slack.SlackError as error:
+            return {
+                "success": False,
+                "message": "Failed to send Slack test message: {error}",
+                "values": {"error": str(error)},
+            }
+        except Exception:
+            sent = False
+        return {
+            "success": bool(sent),
+            "message": "Slack test message sent"
+            if sent
+            else "Failed to send Slack test message",
+        }
 
     if provider == "discord":
         if not settings["discord_webhook"]:

@@ -33,6 +33,7 @@ from quasarr.storage.setup.downloader import (
     downloader_status,
     save_downloader_settings,
 )
+from quasarr.storage.setup.hostnames import hostnames_config
 
 
 class DownloaderSetupTests(unittest.TestCase):
@@ -159,6 +160,27 @@ class DownloaderSetupTests(unittest.TestCase):
             app.catchall = True
             for path in ("/settings", "/settings/downloader", "/packages", "/sites"):
                 self.assertEqual(self.request(path, app=app)[0], 404, path)
+
+    def test_sites_setup_opens_its_help_without_leaving_the_wizard(self):
+        with patch.object(web_server, "serve_setup", side_effect=lambda app: app):
+            app = hostnames_config(shared_state)
+        self.assertIn(b'href="/help#adding-sites"', self.request("/", app=app)[1])
+        status, page = self.request("/help", app=app)
+        self.assertEqual(status, 200)
+        self.assertIn(b'id="adding-sites"', page)
+        self.assertNotIn(b'id="primary-nav"', page)
+        # Setup serves none of the other pages the full guide links to.
+        links = set(re.findall(rb'<a [^>]*href="(/[^"]*)"', page))
+        self.assertEqual(links, {b"/"})
+
+    def test_the_editor_can_install_its_userscript_template_during_setup(self):
+        with patch.object(web_server, "serve_setup", side_effect=lambda app: app):
+            app = hostnames_config(shared_state)
+        path = "/captcha/custom.user.js"
+        self.assertIn(path.encode(), self.request("/sources/custom", app=app)[1])
+        status, script = self.request(path, app=app)
+        self.assertEqual(status, 200)
+        self.assertIn(b"// ==UserScript==", script)
 
     def test_help_during_setup_needs_the_login(self):
         with (

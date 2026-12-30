@@ -431,9 +431,10 @@ function setupNotifications() {
     const fields = {
         discord: {discord_webhook: 'notification-discord-webhook'},
         telegram: {telegram_bot_token: 'notification-telegram-token', telegram_chat_id: 'notification-telegram-chat-id'},
+        slack: {slack_bot_token: 'notification-slack-token', slack_channel_id: 'notification-slack-channel-id'},
         pushover: {pushover_api_token: 'notification-pushover-token', pushover_user_key: 'notification-pushover-user-key'}
     };
-    const names = {discord: 'Discord', telegram: 'Telegram', pushover: 'Pushover'};
+    const names = {discord: 'Discord', telegram: 'Telegram', pushover: 'Pushover', slack: 'Slack'};
     const cases = settingsConfig.notification_cases;
     const providers = settingsConfig.notification_providers;
     // What the server holds. Typing changes a field; only Test and Remove change this.
@@ -474,7 +475,7 @@ function setupNotifications() {
         setMessage(row.querySelector('.channel-state'), on ? 'On' : 'Off');
         row.querySelector('.status-light').className = 'status-light ' + (on ? 'ok' : 'none');
         $('events-' + provider).hidden = !on;
-        $('silent-' + provider).hidden = !on || !cases.some(kind => $('notif-' + provider + '-' + kind).checked);
+        $('silent-' + provider).hidden = provider === 'slack' || !on || !cases.some(kind => $('notif-' + provider + '-' + kind).checked);
         $('clear-' + provider).hidden = !on;
         setMessage($('test-' + provider), on ? 'Test and save' : 'Test and turn on');
     }
@@ -510,7 +511,7 @@ function setupNotifications() {
         if (box.id.endsWith('-silent')) return;
         const [, provider, kind] = box.id.match(/^notif-(\w+?)-(.+)$/);
         $('silent-row-' + provider + '-' + kind).hidden = !box.checked;
-        $('silent-' + provider).hidden = !complete(provider, stored) || !cases.some(other => $('notif-' + provider + '-' + other).checked);
+        $('silent-' + provider).hidden = provider === 'slack' || !complete(provider, stored) || !cases.some(other => $('notif-' + provider + '-' + other).checked);
     };
     const run = Groups.autosave(
         () => Object.fromEntries(switches.map(box => [box.id, box.checked])),

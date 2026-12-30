@@ -184,7 +184,7 @@ a.link-button { display: inline-block; }
 .sites .group-list > .row-wrap + .row-wrap, .sites .group-list > .row-wrap + .row { border-top: 1px solid var(--divider-color); }
 
 .sites-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; position: sticky; bottom: 0; z-index: 20; margin: 8px 0; padding: 12px 0;
-  background: var(--bg-color); border-top: 1px solid var(--divider-color); }
+  background: var(--card-bg); border-top: 1px solid var(--divider-color); }
 .sites-footer .btn-primary { min-width: 12rem; }
 .sites .hint { color: var(--text-muted); font-size: .9rem; margin: 4px 0 10px; }
 @keyframes sites-fade { from { opacity: 0; } }

@@ -106,6 +106,7 @@ _context_replace = {
     "discord": "💬",  # /quasarr/providers/notifications/discord.py
     "telegram": "📱",  # /quasarr/providers/notifications/telegram.py
     "pushover": "📲",  # /quasarr/providers/notifications/pushover.py
+    "slack": "💬",  # /quasarr/providers/notifications/slack.py
     "outbox": "📤",  # /quasarr/providers/notifications/outbox.py
     "shared_state": "🧠",  # /quasarr/providers/shared_state.py
     "sessions": "🍪",  # /quasarr/providers/sessions/*

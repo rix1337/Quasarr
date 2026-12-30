@@ -61,6 +61,12 @@ def _has_pushover(notification_settings):
     )
 
 
+def _has_slack(notification_settings):
+    return bool(notification_settings.get("slack_bot_token")) and bool(
+        notification_settings.get("slack_channel_id")
+    )
+
+
 def _build_message(
     shared_state,
     title,
@@ -116,7 +122,7 @@ def send_notification(
     :param source: Optional source of the notification, sent as a field in the embed.
     :return: True if at least one provider sent successfully, False otherwise.
     """
-    from quasarr.providers.notifications import discord, pushover, telegram
+    from quasarr.providers.notifications import discord, pushover, slack, telegram
 
     notification_type = normalize_notification_type(case)
     if notification_type is None:
@@ -126,9 +132,10 @@ def send_notification(
     notification_settings = _get_notification_settings(shared_state)
     has_discord = _has_discord(notification_settings)
     has_telegram = _has_telegram(notification_settings)
+    has_slack = _has_slack(notification_settings)
     has_pushover = _has_pushover(notification_settings)
 
-    if not has_discord and not has_telegram and not has_pushover:
+    if not has_discord and not has_telegram and not has_pushover and not has_slack:
         return False
 
     message = _build_message(
@@ -138,7 +145,8 @@ def send_notification(
         imdb_id=imdb_id,
         details=details,
         source=source,
-        include_poster=notification_type
+        include_poster=(has_discord or has_telegram or has_pushover)
+        and notification_type
         in (NotificationType.UNPROTECTED, NotificationType.CAPTCHA),
     )
     if message is None:
@@ -187,6 +195,13 @@ def send_notification(
         except Exception as e:
             info(translate("Pushover notification error: {e}", e=e))
 
+    if has_slack and _provider_case_enabled(shared_state, "slack", notification_type):
+        try:
+            if slack.send(shared_state, message):
+                any_success = True
+        except Exception:
+            info(translate("Slack notification failed."))
+
     return any_success
 
 
@@ -194,7 +209,7 @@ def send_tracked_notification(
     shared_state, title, case, imdb_id=None, details=None, source=None
 ):
     """Send a notification and return provider references needed for later edits."""
-    from quasarr.providers.notifications import discord, pushover, telegram
+    from quasarr.providers.notifications import discord, pushover, slack, telegram
 
     notification_type = normalize_notification_type(case)
     if notification_type is None:
@@ -212,7 +227,16 @@ def send_tracked_notification(
         shared_state, "pushover", notification_type
     )
 
-    if not discord_enabled and not telegram_enabled and not pushover_enabled:
+    slack_enabled = _has_slack(notification_settings) and _provider_case_enabled(
+        shared_state, "slack", notification_type
+    )
+
+    if (
+        not discord_enabled
+        and not telegram_enabled
+        and not pushover_enabled
+        and not slack_enabled
+    ):
         return {}
 
     message = _build_message(
@@ -222,7 +246,8 @@ def send_tracked_notification(
         imdb_id=imdb_id,
         details=details,
         source=source,
-        include_poster=notification_type
+        include_poster=(discord_enabled or telegram_enabled or pushover_enabled)
+        and notification_type
         in (NotificationType.UNPROTECTED, NotificationType.CAPTCHA),
     )
     if message is None:
@@ -268,12 +293,21 @@ def send_tracked_notification(
         except Exception as e:
             info(translate("Pushover notification error: {e}", e=e))
 
+    if slack_enabled:
+        try:
+            reference = slack.send_tracked(shared_state, message)
+            if reference:
+                reference["case"] = notification_type.value
+                references["slack"] = reference
+        except Exception:
+            info(translate("Slack notification failed."))
+
     return references
 
 
 def update_release_notification(shared_state, release, case, details=None):
     """Update a release and preserve configured silence transitions."""
-    from quasarr.providers.notifications import discord, pushover, telegram
+    from quasarr.providers.notifications import discord, pushover, slack, telegram
 
     notification_type = normalize_notification_type(case)
     if notification_type is None or not isinstance(release, dict):
@@ -428,5 +462,41 @@ def update_release_notification(shared_state, release, case, details=None):
                 any_success = True
         except Exception as e:
             info(translate("Pushover notification error: {e}", e=e))
+
+    if _has_slack(notification_settings) and _provider_case_enabled(
+        shared_state, "slack", notification_type
+    ):
+        message = _build_message(
+            shared_state,
+            title,
+            notification_type,
+            imdb_id=imdb_id,
+            details=details,
+            source=source,
+            include_poster=False,
+            include_captcha_action=True,
+        )
+        references = release.get("notifications")
+        reference = references.get("slack") if isinstance(references, dict) else None
+        try:
+            if (
+                message
+                and isinstance(reference, dict)
+                and slack.edit(shared_state, reference, message)
+            ):
+                reference["case"] = notification_type.value
+                any_success = True
+            elif message and notification_type == NotificationType.DISABLED:
+                reference = slack.send_tracked(shared_state, message)
+                if reference:
+                    reference["case"] = notification_type.value
+                    if not isinstance(release.get("notifications"), dict):
+                        release["notifications"] = {}
+                    release["notifications"]["slack"] = reference
+                    any_success = True
+            elif message and slack.send(shared_state, message):
+                any_success = True
+        except Exception:
+            info(translate("Slack notification failed."))
 
     return any_success
