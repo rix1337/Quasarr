@@ -4,6 +4,8 @@
 
 from bottle import request, response
 
+from quasarr.downloads.backends.config import selected_backend
+from quasarr.downloads.backends.job_store import selection_lock
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_fail,
@@ -77,3 +79,15 @@ def save_jdownloader_settings(shared_state, is_setup=False):
 
     response.content_type = "application/json"
     return {"success": False, "message": "Missing required fields"}
+
+
+def disconnect_jdownloader(shared_state):
+    """Forget the saved account and device, so Quasarr stops contacting JDownloader."""
+    response.content_type = "application/json"
+    with selection_lock:
+        if selected_backend(shared_state) == "jdownloader":
+            response.status = 409
+            return {"success": False}
+        Config("JDownloader").save_many({"user": "", "password": "", "device": ""})
+    shared_state.update("device", False)
+    return {"success": True}

@@ -34,6 +34,7 @@ from quasarr.storage.setup.downloader import (
     save_downloader_settings,
 )
 from quasarr.storage.setup.hostnames import hostnames_config
+from quasarr.storage.setup.jdownloader import disconnect_jdownloader
 
 
 class DownloaderSetupTests(unittest.TestCase):
@@ -287,6 +288,44 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertEqual(set(json.loads(body)["backends"]), {"jdownloader", "haul"})
         self.assertEqual(haul_config(shared_state)["token"], "synthetic-new-token")
         self.assertEqual(selected_backend(shared_state), "jdownloader")
+
+    def test_disconnect_forgets_jdownloader_only_beside_another_downloader(self):
+        account = {"user": "user@example.invalid", "password": "p", "device": "Device"}
+        Config("JDownloader").save_many(account)
+        Config("Downloader").save("backend", "jdownloader")
+        self.assertFalse(disconnect_jdownloader(shared_state)["success"])
+        self.assertTrue(jd_enabled(shared_state))
+        Config("Downloader").save("backend", "haul")
+        shared_state.update("device", object())
+        self.assertTrue(disconnect_jdownloader(shared_state)["success"])
+        self.assertFalse(any(Config("JDownloader").get_many(account).values()))
+        self.assertFalse(jd_enabled(shared_state))
+        self.assertFalse(shared_state.values["device"])
+
+    def test_worker_stops_reconnecting_once_jdownloader_is_disconnected(self):
+        class Stop(Exception):
+            pass
+
+        Config("JDownloader").save_many(
+            {"user": "user@example.invalid", "password": "p", "device": "Device"}
+        )
+        Config("Downloader").save("backend", "haul")
+        connection = lifecycle.jd_connection
+
+        def reconnect():
+            disconnect_jdownloader(shared_state)
+            return False
+
+        with (
+            patch.object(lifecycle, "configure_error_log"),
+            patch.object(connection, "set_device_from_config"),
+            patch.object(connection, "connect_device", side_effect=reconnect) as tries,
+            patch.object(connection.time, "sleep"),
+            patch.object(lifecycle.time, "sleep", side_effect=Stop),
+            self.assertRaises(Stop),
+        ):
+            lifecycle.jdownloader_connection(shared_state.values, shared_state.lock)
+        tries.assert_called_once()
 
     def test_jobs_of_the_first_release_survive_the_removed_folder_mapping(self):
         store = haul.haul_store

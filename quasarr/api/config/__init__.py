@@ -29,6 +29,7 @@ from quasarr.storage.categories import (
 )
 from quasarr.storage.setup import (
     check_credentials,
+    disconnect_jdownloader,
     get_crypter_settings_data,
     get_notification_settings_data,
     get_radarr_settings_data,
@@ -129,6 +130,11 @@ def setup_config(app, shared_state):
     @require_api_key
     def save_jdownloader_api():
         return save_jdownloader_settings(shared_state, is_setup=False)
+
+    @app.post("/api/jdownloader/disconnect")
+    @require_api_key
+    def disconnect_jdownloader_api():
+        return disconnect_jdownloader(shared_state)
 
     @app.get("/api/notifications/settings")
     @require_api_key

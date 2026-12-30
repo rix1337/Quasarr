@@ -226,11 +226,16 @@ def jdownloader_connection(shared_state_dict, shared_state_lock):
 
         while True:
             if not jd_enabled(shared_state):
+                # A reconnect may still have finished after it was disconnected.
+                if shared_state.values.get("device"):
+                    shared_state.update("device", False)
                 time.sleep(HEALTH_INTERVAL)
                 continue
 
             jd_connection.set_device_from_config()
-            device = jd_connection.get_device()
+            device = jd_connection.get_device(lambda: jd_enabled(shared_state))
+            if device is None:
+                continue
             try:
                 info(
                     translate(
