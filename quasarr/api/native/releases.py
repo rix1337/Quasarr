@@ -25,7 +25,11 @@ from quasarr.downloads.backends import config
 from quasarr.providers import shared_state
 from quasarr.providers.utils import normalize_download_title, parse_payload
 from quasarr.storage.config import native_release_secret
-from quasarr.storage.publish_dates import EstimatedDate, fallback_date
+from quasarr.storage.publish_dates import (
+    EstimatedDate,
+    fallback_date,
+    store_dates,
+)
 
 RELEASE_ID_PREFIX = "r1."
 _TOKEN_VERSION = 1
@@ -127,6 +131,29 @@ def _published(date_value):
     return iso, isinstance(date_value, EstimatedDate)
 
 
+def with_readable_dates(releases):
+    """Copies of the releases, with a stable estimate for every date that is
+    missing or unreadable, as in the legacy API."""
+    all_details = [release.get("details", {}) for release in releases]
+    dates = store_dates(
+        [
+            details.get("date")
+            if _published(details.get("date"))[0]
+            else fallback_date(
+                str(details.get("hostname", "")),
+                str(details.get("source", "") or "")
+                + "\0"
+                + str(details.get("title", "")),
+            )
+            for details in all_details
+        ]
+    )
+    return [
+        {**release, "details": {**details, "date": date}}
+        for release, details, date in zip(releases, all_details, dates, strict=True)
+    ]
+
+
 def serialize_release(release, category, sources, release_id=None):
     """Native representation of a release found by search.
 
@@ -144,24 +171,7 @@ def serialize_release(release, category, sources, release_id=None):
 
     source_key = (reference.get("source_key") or "").lower() or None
     source = sources.get(source_key) if source_key else None
-    date_value = details.get("date")
-    if not str(date_value or "").strip():
-        # Same stable fallback as the legacy API, so the date survives restarts
-        date_value = fallback_date(
-            str(details.get("hostname", "")),
-            str(details.get("source", "") or "") + "\0" + str(details.get("title", "")),
-        )
-    published_at, estimated = _published(date_value)
-    if published_at is None:
-        # Unreadable source dates get the same stable estimate
-        published_at, estimated = _published(
-            fallback_date(
-                str(details.get("hostname", "")),
-                str(details.get("source", "") or "")
-                + "\0"
-                + str(details.get("title", "")),
-            )
-        )
+    published_at, estimated = _published(details.get("date"))
     size_bytes = _size_bytes(reference.get("size_mb"))
 
     warnings = []

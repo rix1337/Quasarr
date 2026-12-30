@@ -31,9 +31,21 @@ from quasarr.providers.solver_transport import browser_was_busy, track_browser_b
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.categories import get_search_category_sources
+from quasarr.storage.publish_dates import EstimatedDate, store_dates
 
 # Share workers across requests so excess searches wait for an available worker.
 _search_pool = ThreadPoolExecutor(max_workers=64)
+
+
+def _store_fallback_dates(releases):
+    estimated = [
+        release["details"]
+        for release in releases
+        if isinstance(release["details"].get("date"), EstimatedDate)
+    ]
+    dates = store_dates([details["date"] for details in estimated])
+    for details, date in zip(estimated, dates, strict=True):
+        details["date"] = date
 
 
 def _run_source_search(func, future, cache_meta, deadline):
@@ -43,6 +55,8 @@ def _run_source_search(func, future, cache_meta, deadline):
         with track_browser_busy(until=deadline + SEARCH_BROWSER_GRACE_SECONDS):
             result = func()
             complete = browser_was_busy() is None
+        # here, so a source that outlives the response still stores its dates
+        _store_fallback_dates(result)
         # what a busy browser left out must be found by the next search
         if cache_meta and complete:
             key, ttl = cache_meta
