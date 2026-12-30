@@ -183,6 +183,11 @@ def settings_status(ctx):
                 notification.get("pushover_api_token")
                 and notification.get("pushover_user_key"),
             ),
+            (
+                "Slack",
+                notification.get("slack_bot_token")
+                and notification.get("slack_channel_id"),
+            ),
         )
         if ready
     ]
@@ -813,6 +818,20 @@ CHANNELS = (
             ),
         ),
     ),
+    (
+        "slack",
+        "Slack",
+        images.slack,
+        (
+            ("notification-slack-token", "Bot Token", "slack_bot_token", "xoxb-..."),
+            (
+                "notification-slack-channel-id",
+                "Channel ID",
+                "slack_channel_id",
+                "C1234567890",
+            ),
+        ),
+    ),
 )
 
 
@@ -823,6 +842,7 @@ def _channel_ready(provider, settings):
             "discord": get("discord_webhook"),
             "telegram": get("telegram_bot_token") and get("telegram_chat_id"),
             "pushover": get("pushover_api_token") and get("pushover_user_key"),
+            "slack": get("slack_bot_token") and get("slack_channel_id"),
         }[provider]
     )
 
@@ -868,7 +888,7 @@ def _notifications(ctx):
                 settings.get(key) or "",
                 placeholder=placeholder,
                 mono=True,
-                secret=key != "telegram_chat_id",
+                secret=key not in ("telegram_chat_id", "slack_channel_id"),
             )
             for input_id, label, key, placeholder in fields
         ]
@@ -889,7 +909,7 @@ def _notifications(ctx):
             f'<button type="button" class="row" id="channel-{provider}" aria-expanded="false" '
             f'aria-controls="panel-{provider}" data-provider="{provider}">'
             f'<img src="{logo}" type="image/webp" alt="" class="inline-icon"/>'
-            f'<span class="row-label">{name}</span><span class="row-value">{state}</span>'
+            f'<span class="row-label" data-ui>{name}</span><span class="row-value">{state}</span>'
             f'<span class="row-go" aria-hidden="true">›</span></button>' + panel
         )
         provider_toggles = toggles.get(provider, {})
@@ -924,7 +944,7 @@ def _notifications(ctx):
                 silent_rows,
                 f"{name}: deliver silently",
                 title_id=f"silent-title-{provider}",
-                attributes=f' id="silent-{provider}"{"" if ready and any_on else " hidden"}',
+                attributes=f' id="silent-{provider}"{"" if ready and any_on and provider != "slack" else " hidden"}',
             )
         )
     channels = group(

@@ -1000,5 +1000,10 @@
   "2Captcha balance is low ({balance}). Top it up before solving stops.": "Das 2Captcha-Guthaben ist niedrig ({balance}). Lade es auf, bevor die Lösung stoppt.",
   "Quasarr stopped with unsent notifications: {count}": "Quasarr wurde mit nicht gesendeten Benachrichtigungen beendet: {count}",
   "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "Zu viele Benachrichtigungen warten. Die älteste für <y>{title}</y> wurde verworfen",
-  "Notification error for <y>{title}</y>: {e}": "Fehler bei Benachrichtigung für <y>{title}</y>: {e}"
+  "Notification error for <y>{title}</y>: {e}": "Fehler bei Benachrichtigung für <y>{title}</y>: {e}",
+  "Slack rate limit reached.": "Slack-Ratenlimit erreicht.",
+  "Slack notification request failed.": "Slack-Benachrichtigungsanfrage fehlgeschlagen.",
+  "Slack notification failed.": "Slack-Benachrichtigung fehlgeschlagen.",
+  "Slack request failed with HTTP status {status}.": "Slack-Anfrage mit HTTP-Status {status} fehlgeschlagen.",
+  "Slack rejected the notification: {error}.": "Slack hat die Benachrichtigung abgelehnt: {error}."
 }

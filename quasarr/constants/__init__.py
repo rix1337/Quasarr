@@ -149,7 +149,7 @@ SEARCH_FANOUT_DEADLINE_SECONDS = 60
 SEARCH_BROWSER_GRACE_SECONDS = 60
 
 # Notification providers exposed in config/UI.
-NOTIFICATION_PROVIDERS = ("discord", "telegram", "pushover")
+NOTIFICATION_PROVIDERS = ("discord", "telegram", "pushover", "slack")
 
 
 # ==============================================================================

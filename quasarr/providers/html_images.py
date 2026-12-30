@@ -7,6 +7,8 @@ logo = "/static/images/logo.webp"
 discord = "/static/images/discord.webp"
 telegram = "/static/images/telegram.webp"
 pushover = "/static/images/pushover.webp"
+# Slack icon from https://commons.wikimedia.org/wiki/File:Slack_icon_2019.svg
+slack = "/static/images/slack.webp"
 
 # Language flag emoji shown in the hostname editor. Windows lacks regional-
 # indicator flag glyphs, so the editor swaps these for the inline SVGs below.
