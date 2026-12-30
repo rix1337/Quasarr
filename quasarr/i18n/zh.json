@@ -805,7 +805,6 @@
   "error expanding Jahresthema thread {thread_url}: {e}": "拆分 Jahresthema 主题帖 {thread_url} 时出错：{e}",
   "error parsing Forum item: {e}": "解析论坛条目时出错：{e}",
   "error parsing search result: {e}": "解析搜索结果时出错：{e}",
-  "failed to determine imdb_id for title {title}": "无法确定标题 {title} 的 imdb_id",
   "feed load error: {e}": "订阅源加载错误：{e}",
   "feed parse error: {e}": "订阅源解析错误：{e}",
   "filecrypt banned the IP for now, so \"{title}\" on {label} cannot be opened - \"{source_url}\"": "FileCrypt 目前封禁了该 IP，因此无法打开 {label} 上的“{title}” - “{source_url}”",

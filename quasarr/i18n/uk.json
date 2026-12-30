@@ -805,7 +805,6 @@
   "error expanding Jahresthema thread {thread_url}: {e}": "помилка розділення теми Jahresthema {thread_url}: {e}",
   "error parsing Forum item: {e}": "помилка розбору елемента форуму: {e}",
   "error parsing search result: {e}": "помилка розбору результату пошуку: {e}",
-  "failed to determine imdb_id for title {title}": "не вдалося визначити imdb_id для назви {title}",
   "feed load error: {e}": "помилка завантаження стрічки: {e}",
   "feed parse error: {e}": "помилка розбору стрічки: {e}",
   "filecrypt banned the IP for now, so \"{title}\" on {label} cannot be opened - \"{source_url}\"": "FileCrypt тимчасово заблокував IP-адресу, тому \"{title}\" на {label} неможливо відкрити - \"{source_url}\"",

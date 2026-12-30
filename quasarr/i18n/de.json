@@ -805,7 +805,6 @@
   "error expanding Jahresthema thread {thread_url}: {e}": "Fehler beim Aufteilen von Jahresthema {thread_url}: {e}",
   "error parsing Forum item: {e}": "Fehler beim Lesen des Forumseintrags: {e}",
   "error parsing search result: {e}": "Fehler beim Lesen des Suchergebnisses: {e}",
-  "failed to determine imdb_id for title {title}": "imdb_id für Titel {title} nicht ermittelt",
   "feed load error: {e}": "Fehler beim Laden des Feeds: {e}",
   "feed parse error: {e}": "Fehler beim Lesen des Feeds: {e}",
   "filecrypt banned the IP for now, so \"{title}\" on {label} cannot be opened - \"{source_url}\"": "FileCrypt hat die IP vorübergehend gesperrt. „{title}“ auf {label} kann nicht geöffnet werden: „{source_url}“",
