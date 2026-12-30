@@ -4,11 +4,14 @@
 """Config wrapper for Quasarr.ini.
 
 Locking contract:
-- Write paths (__init__, save, save_many, delete, prune_unsupported_keys) take
-  the module-level `lock`. `__init__` is locked because it can write
-  defaults when a section is missing.
-- get() takes the lock because plaintext secrets are encrypted on
-  first read. It uses `self.__config__`, the snapshot
+- Write paths (save, save_many, delete, prune_unsupported_keys) take the
+  module-level `lock`. So does `__init__` when it writes defaults for a
+  missing section.
+- Reads that cannot write take no lock: every write replaces the ini
+  atomically, so they see one complete file. Searches read hostnames and the
+  API key from many threads at once, and a blocked FileLock sleeps 50 ms.
+- get() and get_many() take the lock when a plaintext secret has to be
+  encrypted or the encryption key is not loaded yet. They use the snapshot
   loaded at __init__ time. Concurrent writes by other processes are
   not visible to long-lived Config instances; construct fresh
   instances per logical operation if cross-process freshness matters.
@@ -78,7 +81,9 @@ def _write_ini_atomically(configfile, config):
         raise
 
 
-# the key never changes once stored, so each process reads it once per database
+# the key never changes once stored, so each process reads it once per database.
+# Config also files it under its ini path, which is set together with the
+# database path: looking up the latter asks the manager process every time
 _encryption_params = {}
 
 
@@ -151,9 +156,12 @@ def encrypt_secret(value: str) -> str:
     ).decode()
 
 
-def decrypt_secret(token: str) -> str:
+def decrypt_secret(token: str, configfile: str | None = None) -> str:
     """Reverse encrypt_secret; raises when the key does not match."""
-    crypt_key, crypt_iv = _get_encryption_params()
+    params = _encryption_params.get(configfile) or _get_encryption_params()
+    if configfile:
+        _encryption_params[configfile] = params
+    crypt_key, crypt_iv = params
     cipher = AES.new(crypt_key, AES.MODE_CBC, crypt_iv)
     return unpad(cipher.decrypt(base64.b64decode(token)), AES.block_size).decode(
         "utf-8"
@@ -210,9 +218,7 @@ class Config(object):
         "NX": [("user", "secret", ""), ("password", "secret", "")],
         "JUNKIES": [("user", "secret", ""), ("password", "secret", "")],
     }
-    __config__ = []
 
-    @with_lock(lock)
     def __init__(self, section, *, create=True):
         self._configfile = shared_state.values["configfile"]
         self._section = section
@@ -221,11 +227,7 @@ class Config(object):
         try:
             self._config = _read_ini(self._configfile)
             if create and not self._config.has_section(self._section):
-                # never change the shared parser: add the section to a fresh one
-                self._config = configparser.RawConfigParser()
-                self._config.read(self._configfile)
                 self._set_default_config(self._section)
-            self.__config__ = self._read_config(self._section)
         except configparser.DuplicateSectionError:
             print(translate("Duplicate Section in Config File"))
             raise
@@ -233,7 +235,13 @@ class Config(object):
             print(translate("Unknown error while reading config file: {e}", e=e))
             raise
 
+    @with_lock(lock)
     def _set_default_config(self, section):
+        # never change the shared parser: add the section to a fresh one
+        self._config = configparser.RawConfigParser()
+        self._config.read(self._configfile)
+        if self._config.has_section(section):
+            return  # another thread or process added it before we got the lock
         self._config.add_section(section)
         for key, _key_type, value in self._DEFAULT_CONFIG[section]:
             self._config.set(section, key, value)
@@ -341,10 +349,10 @@ class Config(object):
         # Re-sync under outer lock. configparser.read() merges into the
         # existing parser, so keys removed by other processes would survive
         # in memory and get revived on writeback. Use a fresh parser.
-        self._config = configparser.RawConfigParser()
-        self._config.read(self._configfile)
-        if not self._config.has_section(section):
-            self._config.add_section(section)
+        config = configparser.RawConfigParser()
+        config.read(self._configfile)
+        if not config.has_section(section):
+            config.add_section(section)
         secret_keys = {
             key
             for key, key_type, _ in self._DEFAULT_CONFIG[section]
@@ -353,7 +361,8 @@ class Config(object):
         for key, value in values.items():
             if key in secret_keys and value:
                 value = "secret|" + encrypt_secret(value)
-            self._config.set(section, key, value)
+            config.set(section, key, value)
+        self._config = config  # complete, for readers that hold no lock
         self._write_config()
 
     def _read_config(self, section):
@@ -383,7 +392,7 @@ class Config(object):
             value = res[0].strip("'\"")
             if value.startswith("secret|"):
                 try:
-                    return decrypt_secret(value[7:])
+                    return decrypt_secret(value[7:], self._configfile)
                 except ValueError as e:
                     # The key lives in Quasarr.db, so an ini restored without its
                     # matching database decrypts to garbage. Report it as unset
@@ -419,33 +428,45 @@ class Config(object):
     @with_lock(lock)
     def save_many(self, values):
         self._set_to_config(self._section, values)
-        self.__config__ = self._read_config(self._section)
 
     def has_stored_value(self, key):
         """A missing value may be initialized. An unreadable one must be preserved."""
         return bool(self._config.get(self._section, key, fallback="").strip("'\""))
 
-    @with_lock(lock)
-    def get(self, key):
-        self.__config__ = self._read_config(self._section)
-        return self._get_from_config(self.__config__, key)
+    def _read_may_write(self, keys):
+        """Whether reading keys encrypts a plaintext secret or creates the key."""
+        for key, key_type, _ in self._DEFAULT_CONFIG[self._section]:
+            if key_type != "secret" or key not in keys:
+                continue
+            value = self._config.get(self._section, key, fallback="").strip("'\"")
+            if value and not (
+                value.startswith("secret|") and self._configfile in _encryption_params
+            ):
+                return True
+        return False
 
-    @with_lock(lock)
+    def get(self, key):
+        return self.get_many([key])[key]
+
     def get_many(self, keys):
-        scope = self._read_config(self._section)
-        return {key: self._get_from_config(scope, key) for key in keys}
+        keys = list(keys)
+        with lock if self._read_may_write(keys) else contextlib.nullcontext():
+            scope = self._read_config(self._section)
+            return {key: self._get_from_config(scope, key) for key in keys}
 
     @with_lock(lock)
     def delete(self, key):
         # Re-sync under outer lock. configparser.read() merges into the
         # existing parser, so keys removed by other processes would survive
         # in memory and get revived on writeback. Use a fresh parser.
-        self._config = configparser.RawConfigParser()
-        self._config.read(self._configfile)
-        if self._config.has_option(self._section, key):
-            self._config.remove_option(self._section, key)
+        config = configparser.RawConfigParser()
+        config.read(self._configfile)
+        removed = config.has_option(self._section, key)
+        if removed:
+            config.remove_option(self._section, key)
+        self._config = config  # complete, for readers that hold no lock
+        if removed:
             self._write_config()
-            self.__config__ = self._read_config(self._section)
         return
 
 
