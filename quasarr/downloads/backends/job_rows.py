@@ -5,7 +5,10 @@ import threading
 from quasarr.downloads.backends.locations import map_path
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.downloads.packages.presentation import history_slot, queue_slot
-from quasarr.storage.categories import get_download_category_from_package_id
+from quasarr.storage.categories import (
+    download_categories_reader,
+    get_download_category_from_package_id,
+)
 
 _last_known_lock = threading.Lock()
 
@@ -22,6 +25,12 @@ class JobRows:
         self._last_known = last_known
         self._unavailable_label = unavailable_label
         self._log_state = log_state
+        self._read_categories = download_categories_reader()
+
+    def _category(self, job):
+        return get_download_category_from_package_id(
+            job["package_id"], self._read_categories
+        )
 
     def wait(
         self,
@@ -36,7 +45,9 @@ class JobRows:
     ):
         # Known once the download runs, as with JDownloader.
         folder = None if stage == "link_collection" else _folder(job)
-        self.queue.append(_queue(job, label, total, loaded, archive, eta, folder))
+        self.queue.append(
+            _queue(job, self._category(job), label, total, loaded, archive, eta, folder)
+        )
         self.records.append(
             _record(job, state, stage, total, loaded, archive, folder=folder, eta=eta)
         )
@@ -51,7 +62,7 @@ class JobRows:
         total=None,
     ):
         """A failed job keeps its real total, or None while that is unknown."""
-        row = _history(job, loaded, archive, failure)
+        row = _history(job, self._category(job), loaded, archive, failure)
         self.history.append(row)
         if failure:
             self.failures[job["package_id"]] = failure
@@ -80,13 +91,16 @@ class JobRows:
             self.history.append(
                 _history(
                     job,
+                    self._category(job),
                     known["details"]["bytesLoaded"],
                     known["is_archive"],
                     known["error"],
                 )
             )
         else:
-            self.queue.append(_queue(job, label or self._unavailable_label))
+            self.queue.append(
+                _queue(job, self._category(job), label or self._unavailable_label)
+            )
         self.records.append(known or _record(job, "queued", "link_collection"))
 
     def remember(self):
@@ -136,12 +150,14 @@ def _folder(job):
     return map_path(job["done_dir"], job["target_dir"])
 
 
-def _queue(job, label, total=None, loaded=0, archive=False, eta=None, folder=None):
+def _queue(
+    job, category, label, total=None, loaded=0, archive=False, eta=None, folder=None
+):
     return queue_slot(
         package_id=job["package_id"],
         title=job["title"],
         phase=label,
-        category=get_download_category_from_package_id(job["package_id"]),
+        category=category,
         total=total,
         loaded=loaded,
         archive=archive,
@@ -150,11 +166,11 @@ def _queue(job, label, total=None, loaded=0, archive=False, eta=None, folder=Non
     )
 
 
-def _history(job, loaded, archive, failure=""):
+def _history(job, category, loaded, archive, failure=""):
     return history_slot(
         package_id=job["package_id"],
         title=job["title"],
-        category=get_download_category_from_package_id(job["package_id"]),
+        category=category,
         size=loaded,
         storage="/" if failure else _folder(job),
         failure=failure,

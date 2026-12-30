@@ -4,7 +4,7 @@
 
 import json
 import time
-from functools import wraps
+from functools import cache, wraps
 
 from bottle import HTTPResponse, abort, request, response
 
@@ -27,6 +27,7 @@ from quasarr.providers.notifications.helpers.notification_types import Notificat
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.twocaptcha import remember_account
 from quasarr.storage.categories import (
+    download_categories_reader,
     get_download_category_from_package_id,
     get_download_category_mirrors,
 )
@@ -135,6 +136,8 @@ def prioritize_helper_supported_links(
 def select_helper_package(
     protected_packages, supported_url_patterns, supported_mirrors=None
 ):
+    read_categories = download_categories_reader()
+    read_mirrors = cache(get_download_category_mirrors)
     for package in protected_packages:
         data = json.loads(package[1])
         if "disabled" in data:
@@ -148,8 +151,10 @@ def select_helper_package(
         # legacy rapidgator-first default.
         mirror_priority = []
         try:
-            category = get_download_category_from_package_id(package[0])
-            mirror_priority = get_download_category_mirrors(category, lowercase=True)
+            category = get_download_category_from_package_id(
+                package[0], read_categories
+            )
+            mirror_priority = read_mirrors(category, lowercase=True)
         except Exception:
             mirror_priority = []
 

@@ -142,7 +142,7 @@ class NativeTestCase(unittest.TestCase):
             mock.patch("quasarr.api.native.downloads.shared_state", self.state),
             mock.patch(
                 "quasarr.api.native.downloads.get_download_category_from_package_id",
-                side_effect=lambda package_id: str(package_id).split("_")[1],
+                side_effect=lambda package_id, _=None: str(package_id).split("_")[1],
             ),
             mock.patch("quasarr.downloads.download_category_exists", return_value=True),
         ]
