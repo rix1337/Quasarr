@@ -54,6 +54,7 @@ class HideProtectedPackageTests(unittest.TestCase):
             ("quasarr.downloads.queue_release_update", {}),
             ("quasarr.api.companion.queue_release_update", {}),
             ("quasarr.api.captcha.submission_ready", {"return_value": True}),
+            ("quasarr.api.companion.submission_ready", {"return_value": True}),
             ("quasarr.providers.auth.is_auth_enabled", {"return_value": False}),
         ):
             self.enterContext(patch(target, **options))

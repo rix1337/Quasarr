@@ -562,8 +562,19 @@ class QuasarrCompanionApiTests(unittest.TestCase):
                 return_value=[],
             ),
         ):
-            result = route.callback()
+            with (
+                mock.patch(
+                    "quasarr.api.companion.submission_ready", return_value=False
+                ),
+                self.assertRaises(HTTPError) as unavailable,
+            ):
+                route.callback()
+            with mock.patch(
+                "quasarr.api.companion.submission_ready", return_value=True
+            ):
+                result = route.callback()
 
+        self.assertEqual(503, unavailable.exception.status_code)
         self.assertEqual("al", result["to_decrypt"]["source"])
         self.assertEqual("Synthetic.AL.Release", result["to_decrypt"]["name"])
         self.assertEqual(

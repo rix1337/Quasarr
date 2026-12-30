@@ -11,6 +11,7 @@ from bottle import HTTPResponse, abort, request, response
 from quasarr.api.config.sponsors import runtime_settings, vip_expiry
 from quasarr.constants import PROTECTED_PATTERNS
 from quasarr.downloads import fail, submit_final_download_urls
+from quasarr.downloads.backends import submission_ready
 from quasarr.downloads.linkcrypters.hide import (
     HideEpisodeError,
     confirm_hide_episode_selection,
@@ -393,6 +394,10 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
 
             if not selected_package:
                 return abort(404, "No valid packages found")
+
+            # Links solved now could not be delivered, so the CAPTCHA would be wasted.
+            if not submission_ready(shared_state):
+                return abort(503, "Downloader is not available")
 
             package_id, data, prioritized_links = selected_package
             title = data["title"]
