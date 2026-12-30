@@ -27,6 +27,7 @@ from quasarr.api.native.releases import (
     decode_release_id,
     serialize_release,
     serialize_release_reference,
+    with_readable_dates,
 )
 from quasarr.constants import (
     SEARCH_CAT_BOOKS,
@@ -570,7 +571,7 @@ def search_releases():
 
     sources = get_sources()
     items = []
-    for release in found:
+    for release in with_readable_dates(found):
         cat_id = release.get("_native_category")
         item = serialize_release(
             release,
