@@ -19,7 +19,6 @@ from quasarr.downloads.backends import haul, lifecycle, submission_ready, submit
 from quasarr.downloads.backends.config import (
     downloader_configured,
     haul_config,
-    jd_enabled,
     migrate_downloader_selection,
     pyload_config,
     selected_backend,
@@ -34,6 +33,7 @@ from quasarr.storage.setup.downloader import (
     save_downloader_settings,
 )
 from quasarr.storage.setup.hostnames import hostnames_config
+from quasarr.storage.setup.jdownloader import save_jdownloader_settings
 
 
 class DownloaderSetupTests(unittest.TestCase):
@@ -116,7 +116,6 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertFalse(migrate_downloader_selection(shared_state))
         self.assertIsNone(selected_backend(shared_state))
         self.assertFalse(downloader_configured(shared_state))
-        self.assertFalse(jd_enabled(shared_state))
         self.assertFalse(submission_ready(shared_state))
         request = DownloadRequest("Quasarr_test", "Example", ("https://a.invalid/x",))
         self.assertEqual(submit(shared_state, request).status, "unavailable")
@@ -126,7 +125,6 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["backend"], "haul")
         self.assertEqual(selected_backend(shared_state), "haul")
-        self.assertFalse(jd_enabled(shared_state))
 
     def test_invalid_candidate_keeps_selection(self):
         self.validate.return_value.update(
@@ -250,7 +248,6 @@ class DownloaderSetupTests(unittest.TestCase):
         connect_jd.assert_not_called()
         self.assertEqual(selected_backend(shared_state), "haul")
         self.assertTrue(downloader_configured(shared_state))
-        self.assertFalse(jd_enabled(shared_state))
         self.assertEqual(haul_config(shared_state)["token"], self.candidate["token"])
         self.assertEqual(
             haul_config(shared_state)["url"], self.candidate["url"].rstrip("/")
@@ -264,29 +261,93 @@ class DownloaderSetupTests(unittest.TestCase):
         self.assertEqual(set(json.loads(status_body)["backends"]), {"haul"})
         self.assertNotIn(self.candidate["token"].encode(), status_body)
 
-    def test_switch_keeps_owned_connection_and_allows_token_rotation(self):
-        Config("JDownloader").save_many(
-            {"user": "user@example.invalid", "password": "test", "device": "Device"}
-        )
+    def test_only_the_selected_downloader_stays_connected(self):
+        jd = {"user": "user@example.invalid", "password": "test", "device": "Device"}
+        Config("JDownloader").save_many(jd)
+        device = object()
+        shared_state.update("device", device)
         self.assertEqual(self.request("/settings", self.candidate)[0], 200)
-        self.assertTrue(jd_enabled(shared_state))
-        with patch.object(shared_state, "set_device", return_value=True):
+        self.assertFalse(shared_state.values["device"])
+        _, body = self.request("/status")
+        self.assertEqual(set(json.loads(body)["backends"]), {"haul"})
+
+        # Changing the saved account does not connect it for good either.
+        self.app.post(
+            "/jdownloader", callback=lambda: save_jdownloader_settings(shared_state)
+        )
+
+        def connect(*_):
+            shared_state.update("device", device)
+            return True
+
+        account = {"user": jd["user"], "pass": "new", "device": "Device"}
+        with patch.object(shared_state, "set_device", connect):
+            self.assertEqual(self.request("/jdownloader", account)[0], 200)
+            self.assertFalse(shared_state.values["device"])
+            self.assertEqual(Config("JDownloader").get("password"), "new")
+
             self.assertEqual(
                 self.request("/settings", {"backend": "jdownloader"})[0], 200
             )
-        self.assertEqual(selected_backend(shared_state), "jdownloader")
+        self.assertIs(device, shared_state.values["device"])
         with self.jobs("haul"):
-            changed = dict(
-                self.candidate, url="https://another.invalid", activate=False
-            )
-            self.assertEqual(self.request("/settings", changed)[0], 409)
-            rotated = dict(self.candidate, token="synthetic-new-token", activate=False)
-            self.assertEqual(self.request("/settings", rotated)[0], 200)
-            self.assertFalse(self.validate.call_args.kwargs["configure"])
             _, body = self.request("/status")
-        self.assertEqual(set(json.loads(body)["backends"]), {"jdownloader", "haul"})
+        self.assertEqual(set(json.loads(body)["backends"]), {"jdownloader"})
+        rotated = dict(self.candidate, token="synthetic-new-token", activate=False)
+        self.assertEqual(self.request("/settings", rotated)[0], 200)
+        self.assertFalse(self.validate.call_args.kwargs["configure"])
+        self.assertIs(device, shared_state.values["device"])
         self.assertEqual(haul_config(shared_state)["token"], "synthetic-new-token")
-        self.assertEqual(selected_backend(shared_state), "jdownloader")
+
+    def test_old_jobs_of_an_unselected_server_do_not_block_a_new_address(self):
+        self.assertEqual(self.request("/settings", self.candidate)[0], 200)
+        config = haul_config(shared_state)
+        instance = (config["url"], config["done_dir"])
+        haul.haul_store.claim(shared_state, "Quasarr_a", "A", instance, "Quasarr/A")
+        moved = dict(self.candidate, url="https://another.invalid")
+        self.assertEqual(self.request("/settings", moved)[0], 409)
+        Config("Downloader").save("backend", "jdownloader")
+        self.assertEqual(self.request("/settings", moved)[0], 200)
+        self.assertEqual(haul_config(shared_state)["url"], moved["url"])
+        self.assertEqual([], haul.jobs(shared_state))
+
+    def test_jdownloader_worker_lets_go_once_another_downloader_is_selected(self):
+        config = Config("Downloader")
+        device = Mock()
+        for when in ("connected", "reconnecting"):
+            with self.subTest(when):
+                config.save("backend", "jdownloader")
+                naps = []
+
+                def connect(when=when):
+                    if when == "connected":
+                        shared_state.update("device", device)
+                    return when == "connected"
+
+                def sleep(seconds, naps=naps):
+                    naps.append(seconds)
+                    config.save("backend", "haul")
+                    if len(naps) == 3:
+                        raise KeyboardInterrupt
+
+                clock = Mock(sleep=sleep, monotonic=Mock(return_value=0))
+                connection = lifecycle.jd_connection
+                with (
+                    patch.object(lifecycle, "configure_error_log"),
+                    patch.object(lifecycle, "time", clock),
+                    patch.object(lifecycle, "_maintain_jd") as maintain,
+                    patch.object(connection, "time", clock),
+                    patch.object(connection, "set_device_from_config", connect),
+                    patch.object(connection, "connect_device", return_value=False),
+                    patch.object(
+                        connection, "check_device", side_effect=lambda d: d is device
+                    ),
+                    patch.object(lifecycle, "warn") as warn,
+                ):
+                    lifecycle.jdownloader_connection(self.values, shared_state.lock)
+                self.assertFalse(shared_state.values["device"])
+                self.assertEqual(when == "connected", maintain.called)
+                warn.assert_not_called()
 
     def test_jobs_of_the_first_release_survive_the_removed_folder_mapping(self):
         store = haul.haul_store
@@ -427,7 +488,7 @@ class DownloaderSetupTests(unittest.TestCase):
                 self.assertEqual(self.request("/settings", rotated)[0], 200)
             self.assertEqual(pyload_config(shared_state)["token"], "pl_new-key")
 
-            # Switching keeps the connection for the jobs that are left.
+            # Switching keeps the saved server for later.
             self.assertEqual(self.request("/settings", self.candidate)[0], 200)
             self.assertEqual(selected_backend(shared_state), "haul")
             kept = dict(candidate, token="", activate=False)

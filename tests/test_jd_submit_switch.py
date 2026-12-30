@@ -149,12 +149,13 @@ class SubmitSwitchTests(unittest.TestCase):
         self.add_links.side_effect = accept
         self.assertEqual("accepted", self.submit())
 
-    def test_other_requests_still_reach_jdownloader_after_a_switch(self):
+    def test_no_request_reaches_jdownloader_after_a_switch(self):
         self.switch()
-        shared_state.update("device", False)
-        self.assertEqual(
-            "state", shared_state.run_device_request("synthetic", lambda _d: "state")
+        self.assertIsNone(shared_state.get_device())
+        self.assertIsNone(
+            shared_state.run_device_request("synthetic", lambda _d: "state")
         )
+        self.connect.assert_not_called()
 
 
 if __name__ == "__main__":

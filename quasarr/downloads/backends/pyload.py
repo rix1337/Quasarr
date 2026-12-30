@@ -5,6 +5,7 @@ import sqlite3
 import time
 from urllib.parse import unquote, urlsplit
 
+from quasarr.downloads.backends import jd_submissions
 from quasarr.downloads.backends.contract import Snapshot, Submission
 from quasarr.downloads.backends.job_rows import JobRows
 from quasarr.downloads.backends.job_store import (
@@ -26,8 +27,7 @@ from quasarr.providers.log import info, warn
 
 __all__ = [
     "PyloadBackend",
-    "drop_removals",
-    "forget_receipt",
+    "drop_jobs",
     "has_jobs",
     "holds_server",
     "jobs",
@@ -64,12 +64,11 @@ _LINK_FAILURES = {OFFLINE, TEMP_OFFLINE, FAILED}
 _NOT_RUN = {401, 403, 404, 405, 413, 429}
 
 pyload_store = JobStore("pyload_downloads", "pyload-cleanup", ("url", "done_dir"))
-forget_receipt = pyload_store.forget_receipt
 owns = pyload_store.owns
 removing = pyload_store.removing
 holds_server = pyload_store.holds_server
 jobs = pyload_store.jobs
-drop_removals = pyload_store.drop_removals
+drop_jobs = pyload_store.drop_jobs
 # Records of the last successful read, for the native API during an outage.
 _last_known = {}
 _observed = Observations()
@@ -195,8 +194,6 @@ class PyloadBackend:
         return result
 
     def _submit(self, request):
-        from quasarr.downloads.backends import existing_submission
-
         job = self._job(request.package_id)
         if job is not None:
             return _existing(job)
@@ -213,10 +210,8 @@ class PyloadBackend:
             job = self._job(request.package_id)
             if job is not None:
                 return _existing(job)
-            # A parallel grab may have used another downloader before a switch.
-            existing = existing_submission(
-                self.shared_state, request.package_id, skip="pyload"
-            )
+            # A parallel grab may have used JDownloader before a switch.
+            existing = jd_submissions.existing(self.shared_state, request.package_id)
             if existing is not None:
                 return existing
             if self.shared_state.values.get("configfile"):

@@ -233,7 +233,7 @@ def _render_history_item(item, pyload_ids=()):
     '''
 
 
-def render_packages_content(downloads, pyload_ids=(), *, backend=None):
+def render_packages_content(downloads, pyload_ids=()):
     """Render just the packages content (used for both full page and AJAX refresh).
 
     `pyload_ids` are the packages pyLoad holds. Deleting those warns differently.
@@ -316,17 +316,9 @@ def render_packages_content(downloads, pyload_ids=(), *, backend=None):
             </div>
         '''
 
-    # JDownloader is read whenever it is configured. Haul and pyLoad are only read
-    # while selected or still holding jobs, so their outages always matter.
-    unavailable = [
-        name
-        for name in downloads.get("unavailable_backends", [])
-        if name in BACKENDS
-        and not (name == "jdownloader" and backend not in (None, "jdownloader"))
-    ]
     warnings = "".join(
         f'<p class="status-line error">{escape(BACKENDS[name])} unavailable</p>'
-        for name in unavailable
+        for name in downloads.get("unavailable_backends", [])
     )
     empty_html = ""
     if not has_any_content and not warnings:
@@ -343,7 +335,7 @@ def render_packages_content(downloads, pyload_ids=(), *, backend=None):
     """
 
 
-def render_packages(downloads, deleted, pyload_ids=(), *, backend=None):
+def render_packages(downloads, deleted, pyload_ids=()):
     if downloads is None:
         return render_centered_html(
             f'<h2>Packages</h2>{render_packages_content(None)}<a href="/">Overview</a>'
@@ -358,7 +350,7 @@ def render_packages(downloads, deleted, pyload_ids=(), *, backend=None):
             '<div class="status-message error" data-ui>Failed to delete package.</div>'
         )
 
-    packages_content = render_packages_content(downloads, pyload_ids, backend=backend)
+    packages_content = render_packages_content(downloads, pyload_ids)
 
     packages_html = f"""
         <div class="section-tools"><h2>Packages</h2>

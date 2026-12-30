@@ -36,7 +36,9 @@ class CategoryLookupTests(unittest.TestCase):
             )
         )
         self.enterContext(
-            patch("quasarr.downloads.backends.active_backends", return_value=[])
+            patch(
+                "quasarr.downloads.backends.active_backend", return_value=(None, None)
+            )
         )
         self.enterContext(patch.dict(native_downloads._pending, clear=True))
         native_downloads.invalidate_snapshot()

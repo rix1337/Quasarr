@@ -12,6 +12,8 @@ _MULTI_LABEL_SUFFIX_PREFIXES = frozenset(
     {"ac", "co", "com", "edu", "gov", "net", "org"}
 )
 _TOKEN_CLEAN_RE = re.compile(r"[^a-z0-9]+")
+# AL puts this in front of links it knows to be dead.
+_OFFLINE_TAG = "[offline]"
 
 
 def _clean_token(value):
@@ -84,25 +86,30 @@ def mirror_allowed(link, mirrors):
 
 
 def filter_final_download_urls(urls, mirrors):
-    """Keep links of whitelisted mirrors, ordered by the category's mirror priority."""
+    """Keep live links of whitelisted mirrors, ordered by the category's mirror priority."""
     allowed_tokens = {
         normalize_mirror_token(mirror) for mirror in (mirrors or []) if mirror
     }
     allowed_tokens.discard("")
 
-    normalized_urls = [str(url) for url in (urls or []) if url]
+    dropped = []
+    normalized_urls = []
+    for url in (str(url) for url in (urls or []) if url):
+        if url.strip().lower().startswith(_OFFLINE_TAG):
+            dropped.append({"url": url, "token": "offline"})
+        else:
+            normalized_urls.append(url)
     if not allowed_tokens:
         return {
             "urls": normalized_urls,
             "allowed_tokens": allowed_tokens,
-            "dropped": [],
+            "dropped": dropped,
             "kept_tokens": {
                 normalize_mirror_token(url) for url in normalized_urls if url
             },
         }
 
     kept_urls = []
-    dropped = []
     kept_tokens = set()
 
     for url in normalized_urls:

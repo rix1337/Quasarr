@@ -58,14 +58,18 @@ def choose_mirror(downloads):
     """Pick the links of one hoster that covers the release, in submission order.
 
     Every link of a package is needed. Parts of different uploads need not fit
-    together, so links are never combined across hosters.
+    together, so links are never combined across hosters. Haul lists the same file
+    on other hosters only as "mirrors" of one download, which counts for each of them.
     """
     mirrors = defaultdict(list)
     for download in downloads:
-        host = (urlsplit(download["url"]).hostname or "").removeprefix("www.")
-        mirrors[download.get("pluginId") or host].append(download)
+        for link in (download, *(download.get("mirrors") or ())):
+            host = (urlsplit(link["url"]).hostname or "").removeprefix("www.")
+            mirrors[link.get("pluginId") or host].append(
+                {**download, "online": link.get("online")}
+            )
 
-    candidates = []
+    candidates, incomplete = [], []
     for links in mirrors.values():
         chosen, names = [], set()
         for link in links:
@@ -82,6 +86,10 @@ def choose_mirror(downloads):
             if link.get("online") != "online" and _file_key(link) not in names
         ]
         if any(link.get("online") == "offline" for link in rest):
+            # Still tells which files the release has, so a shorter mirror cannot pass.
+            incomplete.append(
+                names | {key for key in map(_file_key, rest) if _names_a_file(key[1])}
+            )
             continue
         unchecked = {_file_key(link) for link in rest}
         opaque = {key for key in unchecked if not _names_a_file(key[1])}
@@ -93,9 +101,10 @@ def choose_mirror(downloads):
 
     # Verified mirrors go first, and only another verified one can rule them out.
     pool = [c for c in candidates if c[0]] or candidates
+    listings = [known for _, _, known, _ in pool] + incomplete
     for _, names, _, links in pool:
         # Another mirror with these files and more shows that some are missing.
-        if not any(names < known for _, _, known, _ in pool):
+        if not any(names < known for known in listings):
             return {link["id"] for link in links}
     return set()
 

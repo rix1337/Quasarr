@@ -8,10 +8,17 @@ from unittest.mock import patch
 from test_haul_backend import _CONFIG, _ID, _LINK, _TITLE, _Haul
 from test_pyload_backend import _KEY, _Pyload
 
-from quasarr.downloads.backends import backend_for, haul, pyload, pyload_http, submit
+from quasarr.downloads.backends import (
+    backend_for,
+    contains,
+    haul,
+    pyload,
+    pyload_http,
+    removal_pending,
+    submit,
+)
 from quasarr.downloads.backends.contract import DownloadRequest
 from quasarr.downloads.backends.haul import HaulBackend
-from quasarr.downloads.backends.jdownloader import JDownloaderBackend
 from quasarr.downloads.backends.pyload import PyloadBackend
 from quasarr.providers import shared_state
 from quasarr.storage.config import Config
@@ -173,55 +180,25 @@ class SubmitRaceTests(unittest.TestCase):
 
         self.enterContext(patch.object(backend, check, checked))
 
-    def test_claim_sees_a_job_from_before_a_switch(self):
+    def test_only_the_selected_downloader_counts_after_a_switch(self):
         for first, second in (("haul", "pyload"), ("pyload", "haul")):
-            with self.subTest(second):
-                self.prepare(second)
-
-                def grab_elsewhere_and_switch_back(first=first, second=second):
-                    self.config.save("backend", first)
-                    self.assertEqual("accepted", submit(shared_state, _REQUEST).status)
+            for removing in (False, True):
+                with self.subTest(first, removing=removing):
+                    self.prepare(first)
+                    if removing:
+                        self.pend_removal(first)
+                    else:
+                        submit(shared_state, _REQUEST)
+                    left = tuple(self.job(first))
                     self.config.save("backend", second)
-
-                self.before_claim(second, grab_elsewhere_and_switch_back)
-                self.assertEqual("accepted", submit(shared_state, _REQUEST).status)
-                self.assertIsNone(self.job(second))
-                self.assertEqual("attached", self.job(first)["state"])
-                self.assertEqual(0, self.native_count(second))
-                self.assertEqual(1, self.native_count(first))
-
-    def test_claim_waits_for_a_removal_on_another_downloader(self):
-        for first, second in (("haul", "pyload"), ("pyload", "haul")):
-            with self.subTest(second):
-                self.prepare(second)
-
-                def leave_removal(first=first, second=second):
-                    self.config.save("backend", first)
-                    self.pend_removal(first)
-                    self.config.save("backend", second)
-
-                self.before_claim(second, leave_removal)
-                self.assertEqual("rejected", submit(shared_state, _REQUEST).status)
-                self.assertIsNone(self.job(second))
-                self.assertEqual(0, self.native_count(second))
-
-    def test_jdownloader_gets_nothing_that_a_parallel_grab_already_placed(self):
-        for name in _BACKENDS:
-            with self.subTest(name):
-                self.prepare(name)
-                self.pend_removal(name)
-
-                def grab_and_switch():
-                    submit(shared_state, _REQUEST)
-                    self.config.save("backend", "jdownloader")
-
-                self.before_retry(name, grab_and_switch)
-                with patch.object(
-                    JDownloaderBackend, "submit", side_effect=AssertionError
-                ):
+                    self.assertFalse(contains(shared_state, _ID))
+                    self.assertFalse(removal_pending(shared_state, _ID))
                     self.assertEqual("accepted", submit(shared_state, _REQUEST).status)
-                self.assertEqual("attached", self.job(name)["state"])
-                self.assertEqual(1, self.native_count(name))
+                    self.assertTrue(contains(shared_state, _ID))
+                    self.assertEqual(1, self.native_count(second))
+                    # The other one keeps its job, for when it is selected again.
+                    self.assertEqual(left, tuple(self.job(first)))
+                    self.assertEqual(1, self.native_count(first))
 
 
 if __name__ == "__main__":

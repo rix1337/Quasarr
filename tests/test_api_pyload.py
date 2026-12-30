@@ -21,9 +21,9 @@ from quasarr.api.native import setup_native_routes
 from quasarr.api.native.releases import encode_release_id
 from quasarr.api.packages import setup_packages_routes
 from quasarr.downloads import submit_final_download_urls
-from quasarr.downloads.backends import haul, owner_for_delete, pyload, submit
+from quasarr.downloads.backends import pyload, submit
 from quasarr.downloads.backends import pyload_http as http
-from quasarr.downloads.backends.contract import DownloadRequest
+from quasarr.downloads.backends.contract import DownloadRequest, Snapshot
 from quasarr.downloads.backends.jdownloader import JDownloaderBackend
 from quasarr.downloads.backends.job_store import Observations
 from quasarr.providers import jd_cache, shared_state
@@ -255,18 +255,24 @@ class PyloadApiTests(unittest.TestCase):
                 self.assertEqual(204, self.native("DELETE", path)[0])
                 self.assertEqual(0, self.native("GET", "/downloads")[2]["total"])
 
-    def test_sab_api_keeps_the_job_after_switching_downloaders(self):
+    def test_sab_api_shows_the_job_only_while_pyload_is_selected(self):
         package_id = "Quasarr_tv_" + "a" * 32
         self.assertTrue(
             submit_final_download_urls(shared_state, [_PLAIN], _TITLE, "", package_id)[
                 "success"
             ]
         )
+        calls = len(self.server.calls)
         self.config.save("backend", "jdownloader")
-        with (
-            patch.object(JDownloaderBackend, "remove", side_effect=AssertionError),
-            patch.object(JDownloaderBackend, "submit", side_effect=AssertionError),
-        ):
+        with patch.object(
+            JDownloaderBackend, "snapshot", return_value=Snapshot([], [])
+        ) as snapshot:
+            self.assertEqual([], self.sab("queue")["queue"]["slots"])
+        snapshot.assert_called_once_with(advance=True)
+        self.assertEqual(calls, len(self.server.calls))
+
+        self.config.save("backend", "pyload")
+        with patch.object(JDownloaderBackend, "snapshot", side_effect=AssertionError):
             self.assertTrue(
                 submit_final_download_urls(
                     shared_state, [_PLAIN], _TITLE, "", package_id
@@ -289,19 +295,6 @@ class PyloadApiTests(unittest.TestCase):
                     self.sab("history", name="delete", value=package_id)["status"]
                 )
         self.assertEqual([], self.server.packages)
-
-    def test_retry_on_another_downloader_takes_over_the_id(self):
-        package_id = "Quasarr_tv_" + "b" * 32
-        request = DownloadRequest(package_id, _TITLE, (_PLAIN,))
-        # Removed from Haul earlier, which leaves a receipt behind.
-        with patch.object(
-            haul, "owns", side_effect=lambda *_, include_removed=False: include_removed
-        ):
-            self.assertEqual("haul", owner_for_delete(shared_state, package_id))
-            with patch.object(haul, "forget_receipt") as forget:
-                self.assertEqual("accepted", submit(shared_state, request).status)
-            forget.assert_called_once_with(shared_state, package_id)
-            self.assertEqual("pyload", owner_for_delete(shared_state, package_id))
 
     def test_delete_prompts_follow_the_downloader_that_holds_the_package(self):
         owned = "Quasarr_tv_" + "c" * 32

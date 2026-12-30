@@ -5,7 +5,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from quasarr.downloads.backends.config import log_setting
+from quasarr.downloads.backends.config import log_setting, selected_backend
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.log import error, info, warn
@@ -118,8 +118,8 @@ def connect_device():
 
 
 _reconnect = threading.local()
-# Seconds until a waiting request notices that it is no longer wanted
-WANTED_CHECK_INTERVAL = 3
+# Seconds until a waiting request notices that another downloader was selected
+SELECTION_CHECK_INTERVAL = 3
 
 
 @contextmanager
@@ -149,23 +149,21 @@ def connection_lost():
     return getattr(_reconnect, "lost", False)
 
 
-def _wait_to_reconnect(seconds, wanted):
-    """Sleep between reconnects, but end early once the device is not wanted."""
-    if wanted is None:
-        time.sleep(seconds)
-        return
+def _wanted():
+    return selected_backend(shared_state) in (None, "jdownloader")
+
+
+def _wait_to_reconnect(seconds):
+    """Sleep between reconnects, but end early once another downloader is selected."""
     deadline = time.monotonic() + seconds
-    while wanted() and (remaining := deadline - time.monotonic()) > 0:
-        time.sleep(min(remaining, WANTED_CHECK_INTERVAL))
+    while _wanted() and (remaining := deadline - time.monotonic()) > 0:
+        time.sleep(min(remaining, SELECTION_CHECK_INTERVAL))
 
 
-def get_device(wanted=None):
-    """Wait for a connected device.
-
-    wanted: Optional callable. Once it returns False, stop waiting and return None.
-    """
+def get_device():
+    """Wait for a connected device, or return None once another downloader is selected."""
     attempts = 0
-    while wanted is None or wanted():
+    while _wanted():
         try:
             if check_device(shared_state.values["device"]):
                 break
@@ -227,27 +225,25 @@ def get_device(wanted=None):
         if connect_device():
             break
 
-        _wait_to_reconnect(sleep_time, wanted)
+        _wait_to_reconnect(sleep_time)
     else:
         return None
 
     return shared_state.values["device"]
 
 
-def run_device_request(request_name, request_fn, default=None, wanted=None):
+def run_device_request(request_name, request_fn, default=None):
     """
     Execute a JDownloader request with one graceful reconnect+retry on
-    auth/timeout errors.
+    auth/timeout errors. Selecting another downloader ends it with `default`.
 
     Args:
         request_name: Human-readable operation label for logs
         request_fn: Callable accepting a connected device
         default: Value returned if both attempts fail
-        wanted: Optional callable. Once it returns False, no further reconnect
-            or attempt starts and default is returned
     """
     try:
-        device = get_device() if wanted is None else get_device(wanted)
+        device = get_device()
         if device is None:
             return default
         result = request_fn(device)
@@ -265,7 +261,7 @@ def run_device_request(request_name, request_fn, default=None, wanted=None):
         )
 
     shared_state.update("device", False)
-    if wanted is not None and not wanted():
+    if not _wanted():
         return default
     if not connect_device():
         error(
@@ -309,6 +305,8 @@ def get_devices(user, password):
 
 def set_device_settings():
     device = get_device()
+    if not device:
+        return
 
     settings_to_enforce = [
         {
@@ -529,8 +527,6 @@ def set_device_settings():
 
 def update_jdownloader():
     try:
-        if not get_device():
-            set_device_from_config()
         device = get_device()
 
         if device:
@@ -556,8 +552,6 @@ def update_jdownloader():
 
 def start_downloads():
     try:
-        if not get_device():
-            set_device_from_config()
         device = get_device()
 
         if device:

@@ -273,13 +273,17 @@ def submit_final_download_urls(
             )
         )
 
-    if mirrors and not final_urls:
-        reason = LogMessage(
-            'All final download links were rejected by the mirror-whitelist for category "{category}". Allowed mirrors: {allowed}. Received mirrors: {received}.',
-            category=category,
-            allowed=_format_mirror_token_list(filtered["allowed_tokens"]),
-            received=_format_mirror_token_list({item["token"] for item in dropped}),
-        )
+    if not final_urls and (mirrors or dropped):
+        received = {item["token"] for item in dropped}
+        if received == {"offline"}:
+            reason = LogMessage("Package is offline (0 files online)")
+        else:
+            reason = LogMessage(
+                'All final download links were rejected by the mirror-whitelist for category "{category}". Allowed mirrors: {allowed}. Received mirrors: {received}.',
+                category=category,
+                allowed=_format_mirror_token_list(filtered["allowed_tokens"]),
+                received=_format_mirror_token_list(received),
+            )
         result = _persist_failed_package(
             shared_state,
             title,

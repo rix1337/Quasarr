@@ -56,7 +56,7 @@ class RoutingTests(unittest.TestCase):
         )
         return json.loads(result)
 
-    def test_ambiguous_captcha_handoff_stays_on_haul_after_switch(self):
+    def test_ambiguous_captcha_handoff_is_sent_once(self):
         db = DataBase("protected")
         db.update_store(
             _ID,
@@ -82,7 +82,6 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(
             (body["passwords"], body["downloadPassword"]), ("archive", "download")
         )
-        self.config.save("backend", "jdownloader")
         self.server.package_readable = False
         with (
             patch.object(JDownloaderBackend, "remove", side_effect=AssertionError),
@@ -111,11 +110,10 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(owns(shared_state, _ID))
         self.assertFalse(self.server.folder)
 
-    def test_delete_during_ambiguous_handoff_survives_switch_and_outage(self):
+    def test_delete_during_ambiguous_handoff_survives_an_outage(self):
         self.server.link_outcome = "timeout"
         result = submit_final_download_urls(shared_state, [_LINK], _TITLE, "", _ID)
         self.assertTrue(result["success"])
-        self.config.save("backend", "jdownloader")
         self.server.package_readable = False
         self.assertFalse(self.api("queue", name="delete", value=_ID)["status"])
         self.assertTrue(owns(shared_state, _ID))

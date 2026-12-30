@@ -4,6 +4,7 @@
 
 from bottle import request, response
 
+from quasarr.downloads.backends.config import selected_backend
 from quasarr.providers import web_server
 from quasarr.providers.html_templates import (
     render_fail,
@@ -56,6 +57,10 @@ def save_jdownloader_settings(shared_state, is_setup=False):
                 Config("Downloader", create=False).save("backend", "jdownloader")
                 web_server.finish_setup_step()
                 return render_reconnect_success("Credentials set")
+
+            if selected_backend(shared_state) != "jdownloader":
+                # Only the selected downloader stays connected.
+                shared_state.update("device", False)
 
             response.content_type = "application/json"
             return {

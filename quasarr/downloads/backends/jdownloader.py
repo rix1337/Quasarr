@@ -459,11 +459,6 @@ class JDownloaderBackend:
         self.shared_state = shared_state
 
     def _device(self):
-        from quasarr.downloads.backends import mixed_mode
-
-        if mixed_mode(self.shared_state):
-            # JD reconnects on its own worker. Never stall the other downloaders on it.
-            return self.shared_state.values.get("device")
         # The legacy API waits for JDownloader, so its jobs never look gone.
         return self.shared_state.get_device()
 
@@ -475,8 +470,6 @@ class JDownloaderBackend:
         return selected_backend(self.shared_state) == "jdownloader"
 
     def submit(self, request):
-        from quasarr.downloads.backends import existing_submission, forget_receipts
-
         package_id = request.package_id
         unavailable = object()
 
@@ -487,15 +480,12 @@ class JDownloaderBackend:
             with selection_lock:
                 if not self._selected():
                     return unavailable
-                existing = existing_submission(self.shared_state, package_id)
+                existing = jd_submissions.existing(self.shared_state, package_id)
                 if existing is not None:
                     return existing
                 nonce = jd_submissions.reserve(self.shared_state, package_id)
             accepted = False
             try:
-                # Even without an answer JDownloader may have the links. An old
-                # receipt would then send their removal to the wrong downloader.
-                forget_receipts(self.shared_state, package_id)
                 response = add_links(device)
                 self.shared_state.values.pop(_LINKGRABBER_IDLE, None)
                 accepted = bool(response)
@@ -527,7 +517,6 @@ class JDownloaderBackend:
             "submit links to linkgrabber",
             send,
             default=unavailable,
-            wanted=self._selected,
         )
         if isinstance(response, Submission):
             return response
@@ -560,18 +549,12 @@ class JDownloaderBackend:
         return _snapshot(cache.device, cache, advance, self.shared_state.values)
 
     def contains(self, package_id):
-        from quasarr.downloads.backends import mixed_mode
-
-        if mixed_mode(self.shared_state):
-            # An unreachable JDownloader still holds the jobs it last reported.
-            snapshot = self.snapshot(advance=False, last_known=True)
-        else:
-            snapshot = self.shared_state.run_device_request(
-                "load package state for duplicate detection",
-                lambda device: self.snapshot(
-                    advance=False, cache=JDPackageCache(device, strict=True)
-                ),
-            )
+        snapshot = self.shared_state.run_device_request(
+            "load package state for duplicate detection",
+            lambda device: self.snapshot(
+                advance=False, cache=JDPackageCache(device, strict=True)
+            ),
+        )
         return snapshot is not None and any(
             row["nzo_id"] == package_id for row in snapshot.queue + snapshot.history
         )

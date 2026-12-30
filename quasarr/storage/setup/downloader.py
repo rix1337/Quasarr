@@ -36,19 +36,12 @@ from quasarr.web.setup import (
 
 
 def downloader_status(shared_state):
-    from quasarr.downloads.backends import haul, pyload
-
     selected = selected_backend(shared_state)
-    status = {"selected": selected, "backends": {}}
-    if selected == "jdownloader" or jd_configured(shared_state):
-        status["backends"]["jdownloader"] = jd_health(shared_state)
-    for name, module, health in (
-        ("haul", haul, haul_health),
-        ("pyload", pyload, pyload_health),
-    ):
-        if selected == name or module.has_jobs(shared_state):
-            status["backends"][name] = health(shared_state)
-    return status
+    health = {"jdownloader": jd_health, "haul": haul_health, "pyload": pyload_health}
+    return {
+        "selected": selected,
+        "backends": {selected: health[selected](shared_state)} if selected else {},
+    }
 
 
 def _json_request():
@@ -124,7 +117,13 @@ def _save_server(shared_state, name, data, is_setup):
         "url": url,
         "token": token or (saved.get("token", "") if url == saved.get("url") else ""),
     }
-    if url != saved.get("url", "") and module.holds_server(shared_state):
+
+    def holds_server():
+        # Jobs of an unselected downloader cannot be removed in Quasarr, so they
+        # must not keep its old address either.
+        return selected == name and module.holds_server(shared_state)
+
+    if url != saved.get("url", "") and holds_server():
         return still_owns_jobs()
     if not token and url != saved.get("url"):
         return _failure(
@@ -163,14 +162,16 @@ def _save_server(shared_state, name, data, is_setup):
         moved = module.has_jobs(shared_state) and any(
             saved.get(key) != candidate[key] for key in ("url", "done_dir")
         )
-        if moved and module.holds_server(shared_state):
+        if moved and holds_server():
             return still_owns_jobs()
         updates = {f"{name}_{key}": value for key, value in candidate.items()}
         if activate:
             updates["backend"] = name
         Config("Downloader", create=False).save_many(updates)
+        if activate:
+            shared_state.update("device", False)
         if moved:
-            module.drop_removals(shared_state)
+            module.drop_jobs(shared_state)
         shared_state.update(f"{name}_health", status_fields(health, candidate))
 
     if is_setup:
