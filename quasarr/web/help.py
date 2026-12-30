@@ -25,6 +25,42 @@ if [ "${#id}" -eq 32 ]; then rm -rf -- "$3"; fi</code></pre>
 <script defer src="/static/help.js"></script>
 """
 
+_SITES = """  <h3 id="sites" data-ui>Sites</h3>
+  <p data-ui>Quasarr needs at least one site to start. It does not provide or endorse any sources.</p>
+
+  <h4 id="adding-sites" data-ui>Adding sites</h4>
+  <p data-ui><span data-ui>Add the addresses of the sites you use under</span> <a href="/sites"><strong data-ui>Sites</strong></a> <span data-ui>in the web UI, one per line, or load a list from a URL. Lines such as</span> <code translate="no">xy = example.org</code> <span data-ui>work too. Quasarr opens each site, tells you which built-in reader matches it and adds them in one go. Sites that need your login ask for it right in the list.</span></p>
+
+  <h4 data-ui>Teach Quasarr to read a site</h4>
+  <p data-ui><span data-ui>When no built-in reader matches an address, Quasarr says so and offers</span> <strong data-ui>Teach Quasarr to read it</strong><span data-ui>: a guided setup for experienced users that works on desktop and phones and needs no code.</span></p>
+  <ol>
+    <li data-ui><strong data-ui>Site:</strong> <span data-ui>address, a name and the language of its releases, read from the site. You can also import a reader someone shared.</span></li>
+    <li data-ui><strong data-ui>Feed:</strong> <span data-ui>Quasarr finds the page for each kind in the site menu, uses its RSS feed when the page offers one, picks the release block and the release name, link, size and date, and tests every page. A kind that reads nothing is left out. A preview shows what it read; pick a dropdown entry or click the page to change it.</span></li>
+    <li data-ui><strong data-ui>Search:</strong> <span data-ui>Quasarr finds the site's search and tests it with each kind's newest release, by IMDb ID or, when the site cannot find IDs, by title. When results only link to posts, Quasarr opens the posts. When the search misses a kind, Quasarr tries that kind's own section and the site's other search addresses. Results laid out differently from the feed get their own fields.</span></li>
+    <li data-ui><strong data-ui>Downloads:</strong> <span data-ui>Quasarr opens a release page and frames its download or crypter links. When there are none, the site needs a userscript.</span></li>
+    <li data-ui><strong data-ui>Save:</strong> <span data-ui>a summary of everything set up, with each kind's search test, and the reader to export.</span></li>
+  </ol>
+  <p data-ui>Every step has a test that runs the same code Quasarr uses for your apps, so you see the releases and links before saving.</p>
+  <p data-ui>Sites that need a login cannot be set up this way. They need Python code, contributed as a pull request.</p>
+  <p data-ui>A site you set up yourself is yours to maintain. Issues about it are not supported.</p>
+
+  <details>
+    <summary data-ui>Links that only appear in a browser</summary>
+    <p data-ui>Some sites show their download links only after a CAPTCHA or a click. In the downloads step you can hand such release pages to a userscript you write: when your app grabs a release, the CAPTCHA page opens it in your browser and your script sends the links back.</p>
+    <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>first, then the userscript template the setup links to. The template does not work out of the box. It only connects the page to Quasarr, and you add the code that finds the links. Unlike the shipped userscripts it is not obfuscated, so you can read and extend it. It never updates itself, so your code stays. Do not change the part marked as the Quasarr connection.</span></p>
+  </details>
+
+  <h4 data-ui>Share a site</h4>
+  <p data-ui><span data-ui>Once a site of your own reads its newest releases and finds what you search for,</span> <a href="/sites"><strong data-ui>Share</strong></a> <span data-ui>on the sites page turns it into a reader. The address is never part of it. Others can import it under</span> <strong data-ui>Teach Quasarr to read it</strong>. <span data-ui>If it works reliably for you, please open a pull request so the site becomes built-in for everyone.</span></p>
+
+  <h4 data-ui>Changing a built-in site</h4>
+  <p data-ui><span data-ui>When a site changes and an update is not out yet, experienced users can change its reader under</span> <a href="/sites"><strong data-ui>Sites → Edit</strong></a>. <span data-ui>It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.</span></p>
+  <p data-ui>A changed site is yours to maintain, and issues about it are not supported. Reset it to the shipped version before you report a problem. Resetting keeps the site and only undoes your changes.</p>
+
+  <h4 data-ui>Address rules</h4>
+  <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
+"""
+
 
 def pyload_script_hint():
     """Point both pyLoad forms to the script. The new tab keeps what was entered."""
@@ -42,6 +78,15 @@ def render_pyload_script():
     return render_centered_html(
         '<link rel="stylesheet" href="/static/help.css"><div class="groups help">'
         + _PYLOAD_SCRIPT
+        + "</div>"
+    )
+
+
+def render_sites_help():
+    """Only the part about sites, whose page is the start page during setup."""
+    return render_centered_html(
+        '<link rel="stylesheet" href="/static/help.css"><div class="groups help">'
+        + _SITES.replace('href="/sites"', 'href="/"')
         + "</div>"
     )
 
@@ -109,41 +154,9 @@ def render_help(hostnames):
     </ul>
   </blockquote>
 
-  <h3 id="sites" data-ui>Sites</h3>
-  <p data-ui>Quasarr needs at least one site to start. It does not provide or endorse any sources.</p>
-
-  <h4 id="adding-sites" data-ui>Adding sites</h4>
-  <p data-ui><span data-ui>Add the addresses of the sites you use under</span> <a href="/sites"><strong data-ui>Sites</strong></a> <span data-ui>in the web UI, one per line, or load a list from a URL. Lines such as</span> <code translate="no">xy = example.org</code> <span data-ui>work too. Quasarr opens each site, tells you which built-in reader matches it and adds them in one go. Sites that need your login ask for it right in the list.</span></p>
-
-  <h4 data-ui>Teach Quasarr to read a site</h4>
-  <p data-ui><span data-ui>When no built-in reader matches an address, Quasarr says so and offers</span> <strong data-ui>Teach Quasarr to read it</strong><span data-ui>: a guided setup for experienced users that works on desktop and phones and needs no code.</span></p>
-  <ol>
-    <li data-ui><strong data-ui>Site:</strong> <span data-ui>address, a name and the language of its releases, read from the site. You can also import a reader someone shared.</span></li>
-    <li data-ui><strong data-ui>Feed:</strong> <span data-ui>Quasarr finds the page for each kind in the site menu, uses its RSS feed when the page offers one, picks the release block and the release name, link, size and date, and tests every page. A kind that reads nothing is left out. A preview shows what it read; pick a dropdown entry or click the page to change it.</span></li>
-    <li data-ui><strong data-ui>Search:</strong> <span data-ui>Quasarr finds the site's search and tests it with each kind's newest release, by IMDb ID or, when the site cannot find IDs, by title. When results only link to posts, Quasarr opens the posts. When the search misses a kind, Quasarr tries that kind's own section and the site's other search addresses. Results laid out differently from the feed get their own fields.</span></li>
-    <li data-ui><strong data-ui>Downloads:</strong> <span data-ui>Quasarr opens a release page and frames its download or crypter links. When there are none, the site needs a userscript.</span></li>
-    <li data-ui><strong data-ui>Save:</strong> <span data-ui>a summary of everything set up, with each kind's search test, and the reader to export.</span></li>
-  </ol>
-  <p data-ui>Every step has a test that runs the same code Quasarr uses for your apps, so you see the releases and links before saving.</p>
-  <p data-ui>Sites that need a login cannot be set up this way. They need Python code, contributed as a pull request.</p>
-  <p data-ui>A site you set up yourself is yours to maintain. Issues about it are not supported.</p>
-
-  <details>
-    <summary data-ui>Links that only appear in a browser</summary>
-    <p data-ui>Some sites show their download links only after a CAPTCHA or a click. In the downloads step you can hand such release pages to a userscript you write: when your app grabs a release, the CAPTCHA page opens it in your browser and your script sends the links back.</p>
-    <p data-ui><span data-ui>Install</span> <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" translate="no">Tampermonkey</a> <span data-ui>first, then the userscript template the setup links to. The template does not work out of the box. It only connects the page to Quasarr, and you add the code that finds the links. Unlike the shipped userscripts it is not obfuscated, so you can read and extend it. It never updates itself, so your code stays. Do not change the part marked as the Quasarr connection.</span></p>
-  </details>
-
-  <h4 data-ui>Share a site</h4>
-  <p data-ui><span data-ui>Once a site of your own reads its newest releases and finds what you search for,</span> <a href="/sites"><strong data-ui>Share</strong></a> <span data-ui>on the sites page turns it into a reader. The address is never part of it. Others can import it under</span> <strong data-ui>Teach Quasarr to read it</strong>. <span data-ui>If it works reliably for you, please open a pull request so the site becomes built-in for everyone.</span></p>
-
-  <h4 data-ui>Changing a built-in site</h4>
-  <p data-ui><span data-ui>When a site changes and an update is not out yet, experienced users can change its reader under</span> <a href="/sites"><strong data-ui>Sites → Edit</strong></a>. <span data-ui>It opens in the same editor as sites you set up yourself, with each step tested before you save, and its reader as JSON on the last step. Steps a site runs in Quasarr's own code cannot change; you can change the addresses that code requests.</span></p>
-  <p data-ui>A changed site is yours to maintain, and issues about it are not supported. Reset it to the shipped version before you report a problem. Resetting keeps the site and only undoes your changes.</p>
-
-  <h4 data-ui>Address rules</h4>
-  <p data-ui>Quasarr refuses addresses of link protection services (such as FileCrypt) and file hosters. Those are where downloads end up, not sites that list releases.</p>
-  <h3 data-ui>Community resources</h3>
+"""
+        + _SITES
+        + """  <h3 data-ui>Community resources</h3>
   <p data-ui>These resources are independent and are not affiliated with Quasarr.</p>
   <ul>
     <li><a href="https://quasarr-hostnames.pages.dev" target="_blank" rel="noopener noreferrer" data-ui>Community hostname guide</a></li>

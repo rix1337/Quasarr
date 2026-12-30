@@ -38,6 +38,7 @@ from quasarr.storage.setup.common import (
     setup_auth,
 )
 from quasarr.storage.sqlite_database import DataBase
+from quasarr.web.help import render_sites_help
 from quasarr.web.setup import credentials_page
 
 _CATEGORY_CHIP_ORDER = (
@@ -216,6 +217,9 @@ def hostnames_config(shared_state):
     @app.get("/")
     def sites_form():
         return sites_page(shared_state, onboarding=True)
+
+    # The sites page links to the guide there.
+    app.get("/help", callback=render_sites_help)
 
     setup_site_routes(app, shared_state, onboarding=True)
     from quasarr.api.config.custom_sources import setup_custom_source_routes
