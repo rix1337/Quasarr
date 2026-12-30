@@ -99,7 +99,6 @@
   "Could not decode download token for {title}": "Não foi possível decodificar o token de download para {title}",
   "Could not decrypt \"{key}\" in section \"{_section}\" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.": "Não foi possível descriptografar \"{key}\" na seção \"{_section}\" do Quasarr.ini: {e}. O valor foi criptografado com outro Quasarr.db. Restaure o Quasarr.db que corresponde a este Quasarr.ini ou defina o valor novamente na interface web.",
   "Could not establish direct connection to JDownloader.": "Não foi possível estabelecer conexão direta com o JDownloader.",
-  "Could not establish secure connection to JDownloader. Is your time / timezone correct?": "Não foi possível estabelecer uma conexão segura com o JDownloader. A hora e o fuso horário estão corretos?",
   "Could not extract release slug from URL: {url}": "Não foi possível extrair o slug do lançamento da URL: {url}",
   "Could not extract search ID, stopping pagination": "Não foi possível extrair o ID da busca, interrompendo a paginação",
   "Could not extract slug from URL: {url}": "Não foi possível extrair o slug da URL: {url}",

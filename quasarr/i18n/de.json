@@ -99,7 +99,6 @@
   "Could not decode download token for {title}": "Download-Token für {title} nicht lesbar",
   "Could not decrypt \"{key}\" in section \"{_section}\" of Quasarr.ini: {e}. It was encrypted with a different Quasarr.db. Restore the Quasarr.db that belongs to this Quasarr.ini, or set the value again in the Web UI.": "„{key}“ im Abschnitt „{_section}“ von Quasarr.ini lässt sich nicht entschlüsseln: {e}. Stelle die zugehörige Quasarr.db wieder her oder gib den Wert in der Weboberfläche erneut ein.",
   "Could not establish direct connection to JDownloader.": "Keine direkte Verbindung zu JDownloader möglich.",
-  "Could not establish secure connection to JDownloader. Is your time / timezone correct?": "Keine sichere Verbindung zu JDownloader. Stimmen Uhrzeit und Zeitzone?",
   "Could not extract release slug from URL: {url}": "Release-Kennung fehlt in URL: {url}",
   "Could not extract search ID, stopping pagination": "Such-ID fehlt. Keine weiteren Seiten.",
   "Could not extract slug from URL: {url}": "Kennung fehlt in URL: {url}",
