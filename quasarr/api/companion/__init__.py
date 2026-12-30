@@ -22,8 +22,8 @@ from quasarr.i18n import translate
 from quasarr.providers import shared_state
 from quasarr.providers.auth import require_api_key
 from quasarr.providers.log import error, info, warn
-from quasarr.providers.notifications import update_release_notification
 from quasarr.providers.notifications.helpers.notification_types import NotificationType
+from quasarr.providers.notifications.outbox import queue_release_update
 from quasarr.providers.statistics import StatsHelper
 from quasarr.providers.twocaptcha import remember_account
 from quasarr.storage.categories import (
@@ -269,10 +269,11 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                     e=e,
                 )
             )
-        update_release_notification(
+        queue_release_update(
             shared_state,
             protected_release or {"title": title},
             NotificationType.FAILED,
+            package_id,
             details={"reason": reason},
         )
         return {
@@ -280,6 +281,16 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
             "failed": True,
             "reason": reason,
         }
+
+    def disable_protected_release(package_id):
+        """Stop automatic attempts. False if the package was removed meanwhile."""
+
+        def change(raw):
+            data = json.loads(raw)
+            data["disabled"] = True
+            return json.dumps(data)
+
+        return shared_state.get_db("protected").update_existing(package_id, change)
 
     def require_manual_solution(package_id, protected_release, reason, exhausted=False):
         links = (protected_release or {}).get("links", [])
@@ -297,9 +308,8 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
 
         # Solver exhaustion does not establish that the container is unavailable.
         # Keep its links for the browser, but stop automatic helper retries.
-        protected_release["disabled"] = True
-        protected_db = shared_state.get_db("protected")
-        protected_db.update_store(package_id, json.dumps(protected_release))
+        if not disable_protected_release(package_id):
+            return abort(404, "Protected package not found")
         info(
             translate(
                 "Manual CAPTCHA solution required for <y>{title}</y>: {reason}",
@@ -307,13 +317,13 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                 reason=reason,
             )
         )
-        update_release_notification(
+        queue_release_update(
             shared_state,
             protected_release,
             NotificationType.DISABLED,
+            package_id,
             details={"reason": reason},
         )
-        protected_db.update_store(package_id, json.dumps(protected_release))
         return {
             "success": False,
             "failed": False,
@@ -551,14 +561,11 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                 # already solved, failed or removed.
                 return {"error": "Protected package not found"}, 404
 
-            StatsHelper(shared_state).increment_failed_decryptions_automatic()
             package_data = json.loads(blob)
             title = package_data.get("title")
-
-            package_data["disabled"] = True
-            shared_state.get_db("protected").update_store(
-                package_id, json.dumps(package_data)
-            )
+            if not disable_protected_release(package_id):
+                return {"error": "Protected package not found"}, 404
+            StatsHelper(shared_state).increment_failed_decryptions_automatic()
             if reason:
                 # The solver's own output is discarded, so this is its only log entry.
                 info(
@@ -573,14 +580,12 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
 
             StatsHelper(shared_state).increment_captcha_decryptions_automatic()
 
-            update_release_notification(
+            queue_release_update(
                 shared_state,
                 package_data,
                 NotificationType.DISABLED,
+                package_id,
                 details={"reason": reason} if reason else None,
-            )
-            shared_state.get_db("protected").update_store(
-                package_id, json.dumps(package_data)
             )
 
             return f"Package <y>{title}</y> disabled"
@@ -685,10 +690,11 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
                     pass
 
                 if failed:
-                    update_release_notification(
+                    queue_release_update(
                         shared_state,
                         protected_release or {"title": title},
                         NotificationType.FAILED,
+                        package_id,
                         details={"reason": reason},
                     )
                     return f'Package <y>{title}</y> with ID <y>{package_id}</y> marked as failed!"'

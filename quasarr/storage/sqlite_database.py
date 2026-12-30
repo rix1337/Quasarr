@@ -379,6 +379,27 @@ class DataBase(object):
         return self._with_retry(operation)
 
     @with_lock(lock)
+    def update_existing(self, key, change):
+        """Rewrite a value in one transaction. A deleted key stays deleted."""
+
+        def operation():
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                row = self._conn.execute(
+                    f"SELECT value FROM {self._table} WHERE key=?", (key,)
+                ).fetchone()
+                if row is None:
+                    return False
+                value = change(row[0])
+                if value != row[0]:
+                    self._conn.execute(
+                        f"UPDATE {self._table} SET value=? WHERE key=?", (value, key)
+                    )
+                return True
+
+        return self._with_retry(operation)
+
+    @with_lock(lock)
     def delete(self, key):
         def operation():
             try:

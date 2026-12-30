@@ -997,5 +997,8 @@
   "Automatic CAPTCHA solving is active, but no 2Captcha API key is configured.": "La résolution automatique des CAPTCHA est active, mais aucune clé API 2Captcha n’est configurée.",
   "2Captcha rejected the configured API key.": "2Captcha a rejeté la clé API configurée.",
   "2Captcha balance is 0. Automatic CAPTCHA solving is blocked.": "Le solde 2Captcha est de 0. La résolution automatique des CAPTCHA est bloquée.",
-  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Le solde 2Captcha est faible ({balance}). Rechargez-le avant l’arrêt de la résolution."
+  "2Captcha balance is low ({balance}). Top it up before solving stops.": "Le solde 2Captcha est faible ({balance}). Rechargez-le avant l’arrêt de la résolution.",
+  "Quasarr stopped with unsent notifications: {count}": "Quasarr s'est arrêté avec des notifications non envoyées : {count}",
+  "Too many notifications are waiting, dropped the oldest one for <y>{title}</y>": "Trop de notifications en attente. La plus ancienne, pour <y>{title}</y>, a été abandonnée",
+  "Notification error for <y>{title}</y>: {e}": "Erreur de notification pour <y>{title}</y> : {e}"
 }

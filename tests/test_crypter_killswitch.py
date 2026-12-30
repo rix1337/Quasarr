@@ -100,10 +100,9 @@ class ProcessLinksCrypterKillSwitchTests(unittest.TestCase):
                     return_value={"success": True, "failed": True},
                 )
             )
-            mock_send_tracked = stack.enter_context(
+            mock_queue_notification = stack.enter_context(
                 patch(
-                    "quasarr.downloads.send_tracked_notification",
-                    return_value={},
+                    "quasarr.downloads.queue_grab_notification",
                 )
             )
             mock_store_protected = stack.enter_context(
@@ -125,13 +124,13 @@ class ProcessLinksCrypterKillSwitchTests(unittest.TestCase):
                 "XX",
             )
 
-        return result, mock_fail, mock_send_tracked, mock_store_protected
+        return result, mock_fail, mock_queue_notification, mock_store_protected
 
     def test_disabled_and_only_filecrypt_link_fails_package(self):
         shared_state = _build_shared_state(filecrypt_enabled=False)
         links = [[FILECRYPT_URL, "filecrypt"]]
 
-        result, mock_fail, mock_send_tracked, mock_store_protected = (
+        result, mock_fail, mock_queue_notification, mock_store_protected = (
             self._run_process_links(shared_state, links)
         )
 
@@ -139,7 +138,7 @@ class ProcessLinksCrypterKillSwitchTests(unittest.TestCase):
         self.assertIn(
             "FileCrypt turned off in settings", mock_fail.call_args.kwargs["reason"]
         )
-        mock_send_tracked.assert_not_called()
+        mock_queue_notification.assert_not_called()
         mock_store_protected.assert_not_called()
         self.assertTrue(result.get("failed"))
 
@@ -150,7 +149,7 @@ class ProcessLinksCrypterKillSwitchTests(unittest.TestCase):
             [TOLINK_URL, "rapidgator"],
         ]
 
-        result, mock_fail, mock_send_tracked, mock_store_protected = (
+        result, mock_fail, mock_queue_notification, mock_store_protected = (
             self._run_process_links(shared_state, links)
         )
 
@@ -164,7 +163,7 @@ class ProcessLinksCrypterKillSwitchTests(unittest.TestCase):
         shared_state = _build_shared_state(filecrypt_enabled=True)
         links = [[FILECRYPT_URL, "filecrypt"]]
 
-        result, mock_fail, mock_send_tracked, mock_store_protected = (
+        result, mock_fail, mock_queue_notification, mock_store_protected = (
             self._run_process_links(shared_state, links)
         )
 

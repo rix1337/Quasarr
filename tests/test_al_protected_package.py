@@ -107,7 +107,7 @@ class AlProtectedPackageTests(unittest.TestCase):
                 "filter_offline_links",
                 side_effect=lambda links, **_: links,
             ),
-            patch.object(downloads, "send_tracked_notification", return_value={}),
+            patch.object(downloads, "queue_grab_notification"),
             patch.object(downloads, "store_protected_links") as store_protected,
         ):
             result = downloads.process_links(
