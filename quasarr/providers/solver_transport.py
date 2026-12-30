@@ -44,11 +44,21 @@ def browser_was_busy():
     return next(iter(_busy_errors.get() or ()), None)
 
 
-def _refuse():
+def browser_until():
+    """When the tracked operation stops starting browser commands, or None."""
+    return _browser_until.get()
+
+
+def note_browser_busy():
+    """Mark the tracked operation as not tried, for work shared across threads."""
     error = BrowserBusyError()
     if (errors := _busy_errors.get()) is not None:
         errors.append(error)
-    raise error
+    return error
+
+
+def _refuse():
+    raise note_browser_busy()
 
 
 def _raise_browser_busy(payload):

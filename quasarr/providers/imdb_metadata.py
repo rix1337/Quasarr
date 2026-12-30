@@ -4,6 +4,7 @@
 
 import html
 import re
+import threading
 import time
 from datetime import datetime, timedelta
 from json import dumps, loads
@@ -13,8 +14,29 @@ from bs4 import BeautifulSoup
 
 from quasarr.i18n import translate
 from quasarr.providers.log import debug, warn
-from quasarr.providers.solver_transport import embedded_solver_url, solver_request
+from quasarr.providers.solver_transport import (
+    browser_until,
+    browser_was_busy,
+    embedded_solver_url,
+    note_browser_busy,
+    solver_request,
+    track_browser_busy,
+)
 from quasarr.providers.version import get_client_user_agent
+
+# IMDb gains titles for a new release over days, and every search used to ask
+# again. A few hours spare the repeats and still find a new title the same day.
+NO_TITLE_TTL_SECONDS = 6 * 60 * 60
+
+# A lookup that failed faster than this may have hit a blip and is worth one more
+# try by those who waited for it. A slower one would only double their wait.
+_TITLE_RETRY_SECONDS = 10
+
+# Longest wait without a deadline: the direct request, the browser and its queue.
+_TITLE_WAIT_SECONDS = 130
+
+_title_lookups = {}
+_title_lookups_lock = threading.Lock()
 
 
 def _get_db(table_name):
@@ -104,7 +126,41 @@ class IMDbHTML:
     }
 
     @staticmethod
+    def _proves_no_title(html_content, url):
+        """Whether a page without a proven title is the complete AKA page.
+
+        Challenge, error and changed pages have no title either, but say nothing
+        about the title itself.
+        """
+        script = re.search(
+            r'<script[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>',
+            html_content or "",
+            re.DOTALL,
+        )
+        try:
+            title = loads(script[1])["props"]["pageProps"]["contentData"]["data"][
+                "title"
+            ]
+            edges = title["akas"]["edges"]
+            if not isinstance(edges, list) or (title.get("id") or "") not in url:
+                return False
+            if not edges:
+                return not title["akas"].get("total")
+            return all(
+                edge["node"]["displayableProperty"]["value"]["plainText"]
+                for edge in edges
+            )
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return False
+
+    @staticmethod
     def _request(url, language, deadline=None):
+        """Return the page with a proven title.
+
+        Without one, "" means every page asked loaded and has no title, and None
+        that the answer is unknown.
+        """
+        no_title = False
         headers = {
             "Accept-Language": IMDbHTML._LANGUAGE_HEADERS.get(
                 language, f"{language},en;q=0.8"
@@ -116,6 +172,7 @@ class IMDbHTML:
             if response.status_code == 200 and response.text:
                 if IMDbHTML._parse_localized_title(response.text, language):
                     return response.text
+                no_title = IMDbHTML._proves_no_title(response.text, url)
                 debug(translate("IMDb direct HTML had no proven localized title"))
         except Exception as e:
             debug(translate("IMDb HTML request failed for {url}: {e}", url=url, e=e))
@@ -131,7 +188,7 @@ class IMDbHTML:
         browser_solver_url = embedded_solver_url()
 
         if not browser_solver_url:
-            return None
+            return "" if no_title else None
 
         try:
             post_data = {
@@ -157,6 +214,8 @@ class IMDbHTML:
                     )
                     if IMDbHTML._parse_localized_title(solution_html, language):
                         return solution_html
+                    if no_title and IMDbHTML._proves_no_title(solution_html, url):
+                        return ""
                     debug(translate("IMDb browser HTML had no proven localized title"))
         except Exception as e:
             debug(translate("Browser request failed for {url}: {e}", url=url, e=e))
@@ -393,6 +452,7 @@ class IMDbHTML:
 
     @staticmethod
     def get_localized_title(imdb_id, language, deadline=None):
+        """Return the title, "" when IMDb proves there is none, or None."""
         # The locale-specific HTML metadata is primary. The parser retains an
         # AKA-section fallback for older or browser-rendered responses.
         language = language.lower()
@@ -416,8 +476,9 @@ class IMDbHTML:
                         e=e,
                     )
                 )
+            return None
 
-        return None
+        return html_content
 
 
 # =============================================================================
@@ -611,6 +672,147 @@ def _update_cache(imdb_id, key, value, language=None):
         )
 
 
+def _no_title_key(imdb_id, language):
+    # A row of its own: older versions never read it, and writing it cannot
+    # overwrite metadata another search stores at the same time.
+    return f"{imdb_id}:no-title:{language}"
+
+
+def _has_no_title(imdb_id, language):
+    try:
+        checked = _get_db("imdb_metadata").retrieve(_no_title_key(imdb_id, language))
+        return bool(checked) and (
+            0 <= time.time() - float(checked) < NO_TITLE_TTL_SECONDS
+        )
+    except Exception as e:
+        debug(
+            translate(
+                "Error retrieving IMDb metadata from DB for {imdb_id}: {e}",
+                imdb_id=imdb_id,
+                e=e,
+            )
+        )
+        return False
+
+
+def _store_no_title(imdb_id, language):
+    try:
+        _get_db("imdb_metadata").update_store(
+            _no_title_key(imdb_id, language), str(time.time())
+        )
+    except Exception as e:
+        debug(
+            translate(
+                "Error updating IMDb metadata cache for {imdb_id}: {e}",
+                imdb_id=imdb_id,
+                e=e,
+            )
+        )
+
+
+class _TitleLookup:
+    """One running IMDb lookup. The defaults describe one that crashed."""
+
+    def __init__(self):
+        self.done = threading.Event()
+        self.answered = False
+        self.title = None
+        self.busy = True
+        self.out_of_time = False
+        self.retry = True
+
+
+def _fetch_localized_title(imdb_id, language, deadline, stale_title):
+    """Ask IMDb and store the answer. Returns whether there is one, and the title."""
+    # Another lookup may have finished since the caller read the cache.
+    metadata = _get_cached_metadata(imdb_id)
+    if metadata and metadata.get("ttl", 0) > datetime.now().timestamp():
+        title = metadata.get("localized", {}).get(language)
+        if title and title != stale_title:
+            return True, title
+    if _has_no_title(imdb_id, language):
+        return True, None
+
+    title = IMDbHTML.get_localized_title(imdb_id, language, deadline=deadline)
+    if title:
+        title = TitleCleaner.sanitize(title)
+        _update_cache(imdb_id, "localized", title, language)
+        return True, title
+
+    if title == "":
+        _store_no_title(imdb_id, language)
+    warn(
+        translate(
+            "Could not get localized title for {imdb_id} in {language}",
+            imdb_id=imdb_id,
+            language=language,
+        )
+    )
+    return title == "", None
+
+
+def _lead_title_lookup(lookup, key, deadline, stale_title):
+    started = time.monotonic()
+    until = browser_until()
+    try:
+        # Tracked on its own, so that those waiting learn about this lookup only.
+        with track_browser_busy(until=until):
+            lookup.answered, lookup.title = _fetch_localized_title(
+                *key, deadline, stale_title
+            )
+            lookup.busy = browser_was_busy() is not None
+        lookup.retry = time.monotonic() - started < _TITLE_RETRY_SECONDS
+        if lookup.busy:
+            note_browser_busy()
+        return lookup.title
+    finally:
+        lookup.out_of_time = any(
+            limit is not None and time.time() >= limit for limit in (deadline, until)
+        )
+        with _title_lookups_lock:
+            del _title_lookups[key]
+        lookup.done.set()
+
+
+def _look_up_title_once(imdb_id, language, deadline, stale_title=None):
+    """Share one IMDb lookup between all sources asking for the same title.
+
+    Everyone waits only as long as their own search does. A lookup that ended for
+    reasons of its own, like a shorter deadline, is taken over by one waiting.
+    """
+    key = (imdb_id, language)
+    limits = [limit for limit in (deadline, browser_until()) if limit is not None]
+    until = min(limits, default=time.time() + _TITLE_WAIT_SECONDS)
+    waited = retried = False
+    while not waited or time.time() < until:
+        with _title_lookups_lock:
+            lookup = _title_lookups.get(key)
+            leading = lookup is None
+            if leading:
+                lookup = _title_lookups[key] = _TitleLookup()
+        if leading:
+            return _lead_title_lookup(lookup, key, deadline, stale_title)
+
+        waited = True
+        while not lookup.done.is_set() and (left := until - time.time()) > 0:
+            lookup.done.wait(left)
+        if not lookup.done.is_set():
+            break
+        if lookup.answered:
+            return lookup.title
+        if lookup.out_of_time:
+            continue
+        if retried or not lookup.retry:
+            if lookup.busy:
+                note_browser_busy()
+            return None
+        retried = True
+
+    # Not asked rather than not found, so the empty search must not be cached.
+    note_browser_busy()
+    return None
+
+
 def get_poster_link(shared_state, imdb_id, search_category=None):
     imdb_metadata = get_imdb_metadata(shared_state, imdb_id, search_category)
     if imdb_metadata and imdb_metadata.get("poster_link"):
@@ -645,11 +847,14 @@ def get_localized_title(
     cache_is_fresh = bool(
         imdb_metadata and imdb_metadata.get("ttl", 0) > datetime.now().timestamp()
     )
+    stale_title = None
     if cache_is_fresh:
         localized = imdb_metadata.get("localized", {}).get(language)
         if localized:
             return _normalize_localized_title(localized, language)
     elif not out_of_time():
+        # Refreshing the other metadata keeps this title and makes it look fresh.
+        stale_title = (imdb_metadata or {}).get("localized", {}).get(language)
         imdb_metadata, arr_localized = _refresh_imdb_metadata(
             shared_state, imdb_id, search_category, imdb_metadata
         )
@@ -666,20 +871,9 @@ def get_localized_title(
         )
         return None
 
-    title = IMDbHTML.get_localized_title(imdb_id, language, deadline=deadline)
-    if title:
-        sanitized_title = TitleCleaner.sanitize(title)
-        _update_cache(imdb_id, "localized", sanitized_title, language)
-        return _normalize_localized_title(sanitized_title, language)
-
-    warn(
-        translate(
-            "Could not get localized title for {imdb_id} in {language}",
-            imdb_id=imdb_id,
-            language=language,
-        )
+    return _normalize_localized_title(
+        _look_up_title_once(imdb_id, language, deadline, stale_title), language
     )
-    return None
 
 
 def get_imdb_metadata(shared_state, imdb_id, search_category=None):
