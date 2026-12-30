@@ -289,6 +289,25 @@ class DataBase(object):
         return self._with_retry(operation)
 
     @with_lock(lock)
+    def update_many(self, values, *, delete=()):
+        """Delete keys and set values in one commit; stored values are not rewritten."""
+
+        def operation():
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                select = f"SELECT value FROM {self._table} WHERE key=?"
+                remove = f"DELETE FROM {self._table} WHERE key=?"
+                insert = f"INSERT INTO {self._table} (key, value) VALUES (?, ?)"
+                self._conn.executemany(remove, [(key,) for key in delete])
+                for key, value in values.items():
+                    if self._conn.execute(select, (key,)).fetchall() != [(value,)]:
+                        self._conn.execute(remove, (key,))
+                        self._conn.execute(insert, (key, value))
+                return True
+
+        return self._with_retry(operation)
+
+    @with_lock(lock)
     def retrieve(self, key):
         def operation():
             query = f"SELECT value FROM {self._table} WHERE key=?"

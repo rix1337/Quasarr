@@ -38,6 +38,11 @@ class FakeDb:
         self.store(key, str(int(self.rows.get(key, 0)) + count))
         return True
 
+    def update_many(self, values, *, delete=()):
+        for key in delete:
+            self.delete(key)
+        self.rows.update(values)
+
     def delete(self, key):
         self.rows.pop(key, None)
 

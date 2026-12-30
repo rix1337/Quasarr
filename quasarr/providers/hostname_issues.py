@@ -152,13 +152,16 @@ def record_configured_hostnames(refresh=True):
     from quasarr.storage.config import Config
 
     stats_db = _get_db("statistics")
-    day_key = f"hosts:{date.today().isoformat()}:n"
+    today = date.today().isoformat()
+    day_key = f"hosts:{today}:n"
     if not refresh and stats_db.retrieve(day_key) is not None:
         return
 
-    config = Config("Hostnames")
-    configured = [name for name in get_hostnames() if config.get(name)]
-    stats_db.update_store(f"hosts:{date.today().isoformat()}:n", str(len(configured)))
+    hostnames = Config("Hostnames").get_many(get_hostnames())
+    configured = [name for name, hostname in hostnames.items() if hostname]
+    # stored before the custom sources load: an unreadable one marks an issue,
+    # which calls back here and must find today's count
+    stats_db.update_many({day_key: str(len(configured))})
 
     # which sites were set up today: a site has no good days before it was added.
     # The "_" row marks a day whose sites are known; older days only have the count.
@@ -168,10 +171,9 @@ def record_configured_hostnames(refresh=True):
         configured += list(load_definitions())
     except Exception:
         pass
-    today = date.today().isoformat()
-    for name in configured:
-        stats_db.update_store(f"hostkeys:{today}:{name.lower()}", "1")
-    stats_db.update_store(f"hostkeys:{today}:_", "1")
+    stats_db.update_many(
+        {f"hostkeys:{today}:{name.lower()}": "1" for name in [*configured, "_"]}
+    )
 
 
 def refresh_configured_hostnames():
