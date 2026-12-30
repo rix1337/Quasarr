@@ -173,6 +173,15 @@ class DownloaderSetupTests(unittest.TestCase):
         links = set(re.findall(rb'<a [^>]*href="(/[^"]*)"', page))
         self.assertEqual(links, {b"/"})
 
+    def test_the_editor_can_install_its_userscript_template_during_setup(self):
+        with patch.object(web_server, "serve_setup", side_effect=lambda app: app):
+            app = hostnames_config(shared_state)
+        path = "/captcha/custom.user.js"
+        self.assertIn(path.encode(), self.request("/sources/custom", app=app)[1])
+        status, script = self.request(path, app=app)
+        self.assertEqual(status, 200)
+        self.assertIn(b"// ==UserScript==", script)
+
     def test_help_during_setup_needs_the_login(self):
         with (
             patch.object(web_server, "serve_setup", side_effect=lambda app: app),

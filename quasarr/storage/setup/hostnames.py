@@ -226,6 +226,9 @@ def hostnames_config(shared_state):
 
     setup_custom_source_routes(app, shared_state)
     setup_custom_source_pages(app, onboarding=True)
+    from quasarr.api.captcha.custom_userscript import setup_custom_userscript_route
+
+    setup_custom_userscript_route(app)
 
     @app.post("/api/hostnames/import-url")
     def import_hostnames_route():
