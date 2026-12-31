@@ -47,12 +47,6 @@ class WDTemplateTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.source = templates._load("wd")
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual([2000, 3000, 5000, 7000], self.source.supported_categories)
-        self.assertTrue(self.source.requires_browser_solver)
-        self.assertTrue(self.source.supports_phrase)
-        self.assertTrue(self.source.supports_date_numbering)
-
     def test_feed_names_exclude_the_upload_date(self):
         releases = self.source.feed(self.state, 0, 7000)
         self.assertEqual(

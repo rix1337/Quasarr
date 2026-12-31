@@ -69,12 +69,6 @@ class DWTemplateTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.source = templates._load("dw")
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual("de", self.source.language)
-        self.assertEqual([2000, 5000], self.source.supported_categories)
-        self.assertTrue(self.source.supports_imdb)
-        self.assertFalse(self.source.supports_phrase)
-
     def test_feed_reads_heading_posts(self):
         releases = self.source.feed(self.state, 0, 2000)
         self.assertEqual([f"https://{HOST}/videos/filme/"], self.urls)

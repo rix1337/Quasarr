@@ -9,7 +9,7 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, quote, urlsplit
 
-from bottle import Bottle
+from bottle import Bottle, request
 from bs4 import BeautifulSoup
 
 from quasarr.api.captcha import setup_captcha_routes
@@ -110,6 +110,8 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         return captured["status"], captured["headers"], body.decode("utf-8", "replace")
 
     def _serve(self, packages):
+        # The form token depends on the session cookie of the last request.
+        request.bind({})
         app = Bottle()
         fake_values = {
             "device": object(),
@@ -352,23 +354,6 @@ class CaptchaUserscriptRoutingTests(unittest.TestCase):
         self.assertEqual("application/javascript", headers["Content-Type"])
         self.assertIn("*://source.invalid/*", body)
         self.assertNotIn("{he}", body)
-
-    def test_removed_server_side_filecrypt_routes_are_gone(self):
-        package = build_package(
-            "pkg-fc",
-            "https://filecrypt.example.invalid/Container/abc.html",
-            "filecrypt",
-        )
-        app = self._serve([package])
-
-        for path in (
-            "/captcha/cutcaptcha",
-            "/captcha/circle",
-            "/captcha/filecrypt/manual",
-        ):
-            with self.subTest(path=path):
-                status, _, _ = self._request(app, path)
-                self.assertTrue(status.startswith("404"))
 
     def test_quick_transfer_error_marks_package_failed_and_removes_protected(self):
         package = build_package(

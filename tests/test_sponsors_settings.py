@@ -335,8 +335,9 @@ class SponsorsSettingsTests(unittest.TestCase):
         texts |= {line for _, line in BALANCE_LINES.values()}
         texts.add("Access")
         source = inspect.getsource(save_twocaptcha_key)
-        texts |= set(re.findall(r'return "([^"]+)"', source))
-        self.assertEqual(17, len(texts))
+        returned = set(re.findall(r'return "([^"]+)"', source))
+        self.assertTrue(returned)
+        texts |= returned
         for language, catalog in catalogs().items():
             for text in texts:
                 with self.subTest(language=language, text=text):

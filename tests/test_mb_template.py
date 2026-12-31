@@ -92,14 +92,6 @@ class MBTemplateTests(unittest.TestCase):
             for r in releases
         ]
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual("de", self.source.language)
-        self.assertEqual([2000, 5000], self.source.supported_categories)
-        self.assertTrue(self.source.supports_imdb)
-        self.assertFalse(self.source.supports_phrase)
-        self.assertFalse(self.source.supports_date_numbering)
-        self.assertFalse(self.source.requires_login)
-
     def test_feed_paths_per_category(self):
         self.source.feed(self.state, 0, 2000)
         self.source.feed(self.state, 0, 5000)

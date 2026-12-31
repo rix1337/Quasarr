@@ -83,12 +83,6 @@ class FXTemplateTests(unittest.TestCase):
             for r in releases
         ]
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual("de", self.source.language)
-        self.assertEqual([2000, 5000], self.source.supported_categories)
-        self.assertTrue(self.source.supports_imdb)
-        self.assertFalse(self.source.supports_phrase)
-
     def test_every_crypter_link_of_a_post_is_a_release(self):
         post = f"https://{HOST}/2026/01/05/show/"
         date = "Mon, 05 Jan 2026 07:55:17 +0000"

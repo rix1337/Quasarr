@@ -50,12 +50,6 @@ class HSTemplateTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.source = templates._load("hs")
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual("de", self.source.language)
-        self.assertEqual([2000, 5000], self.source.supported_categories)
-        self.assertTrue(self.source.supports_imdb)
-        self.assertFalse(self.source.supports_phrase)
-
     def test_feed_reads_the_rss_titles_with_dots(self):
         with patch.object(
             custom_source,

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
 import requests
-from bottle import Bottle
+from bottle import Bottle, request
 
 import quasarr.downloads as downloads
 from quasarr.providers import shared_state
@@ -49,6 +49,8 @@ class BypassSubmitTests(unittest.TestCase):
 
         self.app = Bottle()
         setup_captcha_routes(self.app)
+        # The form token depends on the session cookie of the last request.
+        request.bind({})
 
     def submit(self):
         prepared = requests.Request(
