@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.14.3",
     "bottle>=0.13.4",
+    "curl-cffi>=0.13.0",
     "emoji>=2.15.0",
     "filelock>=3.29.0",
     "loguru>=0.7.3",

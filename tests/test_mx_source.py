@@ -955,5 +955,60 @@ class MxHelperTests(unittest.TestCase):
         self.assertEqual(_normalize_quality("DVDRIP MKV"), "DVDRIP.MKV")
 
 
+class MxHttpFacadeTests(unittest.TestCase):
+    """MX talks to Cloudflare-fingerprinted endpoints, so the facade must
+    impersonate Chrome through curl_cffi and fall back to plain requests."""
+
+    def test_get_impersonates_chrome_through_curl_cffi(self):
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        calls = []
+
+        class FakeCurlRequests:
+            class RequestException(Exception):
+                pass
+
+            @staticmethod
+            def get(url, **kwargs):
+                calls.append((url, kwargs))
+                return "curl-response"
+
+        with patch.object(mx_http, "_curl_requests", FakeCurlRequests):
+            self.assertEqual(
+                mx_http.requests.get("https://api.source.invalid/api/search"),
+                "curl-response",
+            )
+        self.assertEqual(calls[0][1]["impersonate"], "chrome")
+
+    def test_curl_failure_raises_requests_exception(self):
+        import requests as plain_requests
+        from curl_cffi.requests.exceptions import RequestException as CurlError
+
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        class FakeCurlRequests:
+            @staticmethod
+            def get(url, **kwargs):
+                raise CurlError("boom")
+
+        with patch.object(mx_http, "_curl_requests", FakeCurlRequests):
+            with self.assertRaises(plain_requests.RequestException):
+                mx_http.requests.get("https://api.source.invalid/api/search")
+
+    def test_falls_back_to_plain_requests_without_curl_cffi(self):
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        with patch.object(mx_http, "_curl_requests", None):
+            with patch(
+                "quasarr.search.sources.templates.mx.http._plain_requests.get",
+                return_value="plain-response",
+            ) as plain_get:
+                self.assertEqual(
+                    mx_http.requests.get("https://api.source.invalid/api/search"),
+                    "plain-response",
+                )
+        plain_get.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
