@@ -1,6 +1,5 @@
 {
   "Cleaned up imported download {package_id}": "Импортированная загрузка {package_id} очищена",
-  "Import cleanup check failed: {error}": "Не удалось проверить импортированные загрузки для очистки: {error}",
   "\n===== Recommended Services =====": "\n===== Рекомендуемые сервисы =====",
   "              Error: {fail_message}": "              Ошибка: {fail_message}",
   "  CACHE: {stats}": "  КЭШ: {stats}",

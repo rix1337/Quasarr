@@ -1,7 +1,11 @@
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from loguru import logger
+
 from quasarr.downloads.packages.import_cleanup import clean_imported_downloads
+from quasarr.i18n import translate
+from quasarr.providers.log import warn
 
 _ID = "Quasarr_tv_0123456789abcdef0123456789abcdef"
 _MODULE = "quasarr.downloads.packages.import_cleanup"
@@ -16,7 +20,16 @@ def _page(records, page=1, total=None):
 
 
 class ImportCleanupTests(TestCase):
-    def _run(self, provider, item_key, *, extra_history=(), warning=None, active=False):
+    def _run(
+        self,
+        provider,
+        item_key,
+        *,
+        extra_history=(),
+        warning=None,
+        active=False,
+        removed=True,
+    ):
         client = Mock()
         queue = {
             "downloadId": _ID.upper(),
@@ -35,20 +48,32 @@ class ImportCleanupTests(TestCase):
                 }
             ],
         }
-        client._get.side_effect = [
-            _page([queue], total=2),
-            _page([{**queue, item_key: 13}], page=2, total=2),
-            _page(
-                [
-                    *({**row, "downloadId": _ID} for row in extra_history),
-                    *(
-                        {item_key: item, "eventType": event, "downloadId": _ID}
-                        for event in ("downloadFolderImported", "grabbed")
-                        for item in (12, 13)
-                    ),
-                ]
-            ),
-        ]
+        pages = iter(
+            [
+                _page([queue], total=2),
+                _page([{**queue, item_key: 13}], page=2, total=2),
+                _page(
+                    [
+                        *({**row, "downloadId": _ID} for row in extra_history),
+                        *(
+                            {item_key: item, "eventType": event, "downloadId": _ID}
+                            for event in ("downloadFolderImported", "grabbed")
+                            for item in (12, 13)
+                        ),
+                    ]
+                ),
+            ]
+        )
+
+        def get_page(*args, **kwargs):
+            warn("Synthetic polling diagnostic")
+            return next(pages)
+
+        def remove_package(*args, **kwargs):
+            warn("Synthetic downloader diagnostic")
+            return removed
+
+        client._get.side_effect = get_page
         state = Mock()
         state.values = {f"{provider}_client": client}
         packages = {
@@ -57,7 +82,7 @@ class ImportCleanupTests(TestCase):
         }
         with (
             patch(f"{_MODULE}.get_packages", return_value=packages),
-            patch(f"{_MODULE}.delete_package") as delete,
+            patch(f"{_MODULE}.delete_package", side_effect=remove_package) as delete,
         ):
             clean_imported_downloads(state)
         return delete, state
@@ -81,3 +106,22 @@ class ImportCleanupTests(TestCase):
             with self.subTest(options=options):
                 delete, _ = self._run("sonarr", "episodeId", **options)
                 delete.assert_not_called()
+
+    def test_only_successful_cleanup_is_logged(self):
+        messages = []
+        handler = logger.add(lambda message: messages.append(message.record["message"]))
+        try:
+            self._run("sonarr", "episodeId", warning="Unrelated warning")
+            self._run("sonarr", "episodeId", removed=False)
+            self.assertEqual(messages, [])
+            self._run("sonarr", "episodeId")
+            self.assertEqual(
+                messages,
+                [
+                    translate(
+                        "Cleaned up imported download {package_id}", package_id=_ID
+                    )
+                ],
+            )
+        finally:
+            logger.remove(handler)

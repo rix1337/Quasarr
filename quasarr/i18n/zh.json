@@ -1,6 +1,5 @@
 {
   "Cleaned up imported download {package_id}": "已清理导入的下载 {package_id}",
-  "Import cleanup check failed: {error}": "检查导入清理时失败：{error}",
   "\n===== Recommended Services =====": "\n===== 推荐服务 =====",
   "              Error: {fail_message}": "              错误：{fail_message}",
   "  CACHE: {stats}": "  缓存：{stats}",

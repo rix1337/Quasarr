@@ -18,3 +18,5 @@ The no-eligible-files warning alone cannot prove that anything imported. The app
 ## Watch out
 
 Automatic cleanup has no reason to guess by title. Haul already removes the owned job folder when file deletion is requested, and it persists pending removal so a temporary failure can be retried.
+
+Keep the minute-by-minute check quiet, including diagnostics from the API and downloader methods it calls. Log a single translated message when a package is successfully removed. Scope suppression to the cleanup worker so it does not hide diagnostics from interactive requests or other workers.

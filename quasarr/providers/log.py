@@ -6,6 +6,8 @@ from __future__ import annotations
 import inspect
 import os
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -166,6 +168,19 @@ def get_log_level(contexts: list[str] | None = None) -> int:
     return level
 
 
+_quiet_logging = ContextVar("quiet_logging", default=False)
+
+
+@contextmanager
+def quiet_logging():
+    """Suppress Quasarr logging in the current execution context."""
+    token = _quiet_logging.set(True)
+    try:
+        yield
+    finally:
+        _quiet_logging.reset(token)
+
+
 class _Logger:
     def __init__(self, contexts: list[str] | None = None):
         if contexts is None:
@@ -183,6 +198,8 @@ class _Logger:
         self.logger = self.logger_alt.opt(colors=True)
 
     def _log(self, level: int, msg: str, *args: Any, **kwargs: Any) -> None:
+        if _quiet_logging.get():
+            return
         colored_logger = self.logger
         plain_logger = self.logger_alt
         if self.level > level:

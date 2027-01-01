@@ -5,7 +5,7 @@ import time
 from quasarr.downloads.packages import delete_package, get_packages
 from quasarr.i18n import translate
 from quasarr.providers import radarr_api, sonarr_api
-from quasarr.providers.log import info, warn
+from quasarr.providers.log import info, quiet_logging
 
 _NO_ELIGIBLE_FILES = "No files found are eligible for import in "
 
@@ -83,7 +83,8 @@ def _confirmed_import(client, download_id, rows, item_key):
     )
 
 
-def clean_imported_downloads(shared_state):
+@quiet_logging()
+def _remove_imported_downloads(shared_state):
     confirmed = set()
     for api, item_key in ((sonarr_api, "episodeId"), (radarr_api, "movieId")):
         client = api.get_client(shared_state)
@@ -103,13 +104,14 @@ def clean_imported_downloads(shared_state):
                 confirmed.add(download_id)
 
     if not confirmed:
-        return
+        return []
     packages = get_packages(shared_state, auto_start=False)
     if packages.get("unavailable_backends"):
-        return
+        return []
     confirmed.difference_update(
         str(row.get("nzo_id", "")).casefold() for row in packages["queue"]
     )
+    removed = []
     for row in packages["history"]:
         package_id = row.get("nzo_id")
         if (
@@ -119,17 +121,24 @@ def clean_imported_downloads(shared_state):
             and delete_package(shared_state, package_id, delete_files=True)
         ):
             confirmed.remove(package_id.casefold())
-            info(
-                translate(
-                    "Cleaned up imported download {package_id}", package_id=package_id
-                )
+            removed.append(package_id)
+    return removed
+
+
+def clean_imported_downloads(shared_state):
+    for package_id in _remove_imported_downloads(shared_state):
+        info(
+            translate(
+                "Cleaned up imported download {package_id}", package_id=package_id
             )
+        )
 
 
 def run_import_cleanup(shared_state):
     while True:
         try:
             clean_imported_downloads(shared_state)
-        except Exception as exc:
-            warn(translate("Import cleanup check failed: {error}", error=exc))
+        except Exception:
+            # This background check retries on the next pass.
+            pass
         time.sleep(60)
