@@ -54,6 +54,7 @@
   "👉 Automatic CAPTCHA solving for monthly sponsors and contributors. 👈": "👉 按月赞助者和贡献者可使用自动解决 CAPTCHA 功能。 👈",
   "Automatic CAPTCHA solving has been inactive for five minutes.": "自动解决 CAPTCHA 功能已停止活动五分钟。",
   "Automatic CAPTCHA solving reached its retry limit.": "自动解决 CAPTCHA 已达到重试次数上限。",
+  "BX post contains an image-based password which cannot be read automatically": "BX 帖子包含基于图片的密码，无法自动读取",
   "BY redirect hop limit exceeded for {href}": "{href} 的 BY 重定向次数超出上限",
   "BY redirect led to 404 page: {final_url}": "BY 重定向到了 404 页面：{final_url}",
   "BY redirect led to 404 page: {next_url}": "BY 重定向到了 404 页面：{next_url}",

@@ -54,6 +54,7 @@
   "👉 Automatic CAPTCHA solving for monthly sponsors and contributors. 👈": "👉 Автоматическое решение CAPTCHA для ежемесячных спонсоров и участников разработки. 👈",
   "Automatic CAPTCHA solving has been inactive for five minutes.": "Автоматическое решение CAPTCHA неактивно уже пять минут.",
   "Automatic CAPTCHA solving reached its retry limit.": "Автоматическое решение CAPTCHA достигло лимита повторных попыток.",
+  "BX post contains an image-based password which cannot be read automatically": "BX: сообщение содержит пароль в виде изображения, который нельзя прочитать автоматически",
   "BY redirect hop limit exceeded for {href}": "BY: превышен лимит перенаправлений для {href}",
   "BY redirect led to 404 page: {final_url}": "BY: перенаправление привело на страницу 404: {final_url}",
   "BY redirect led to 404 page: {next_url}": "BY: перенаправление привело на страницу 404: {next_url}",

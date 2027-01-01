@@ -54,6 +54,7 @@
   "👉 Automatic CAPTCHA solving for monthly sponsors and contributors. 👈": "👉 Resolução automática de CAPTCHA para patrocinadores mensais e colaboradores. 👈",
   "Automatic CAPTCHA solving has been inactive for five minutes.": "A resolução automática de CAPTCHA está inativa há cinco minutos.",
   "Automatic CAPTCHA solving reached its retry limit.": "A resolução automática de CAPTCHA atingiu o limite de tentativas.",
+  "BX post contains an image-based password which cannot be read automatically": "BX: a publicação contém uma senha em imagem que não pode ser lida automaticamente",
   "BY redirect hop limit exceeded for {href}": "BY: limite de redirecionamentos excedido para {href}",
   "BY redirect led to 404 page: {final_url}": "BY: o redirecionamento levou a uma página 404: {final_url}",
   "BY redirect led to 404 page: {next_url}": "BY: o redirecionamento levou a uma página 404: {next_url}",
