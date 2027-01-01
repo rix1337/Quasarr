@@ -93,6 +93,7 @@ _context_replace = {
     "haul": "🚚",  # /quasarr/downloads/backends/haul.py
     "pyload": "🐍",  # /quasarr/downloads/backends/pyload.py
     "hide": "👻",  # /quasarr/linkcrypters/hide.py
+    "import_cleanup": "",  # Uses the download package context
     "packages": "📦",  # /quasarr/api/packages/*
     "providers": "🔌",  # /quasarr/providers/*
     "html_templates": "🎨",  # /quasarr/providers/html_templates.py

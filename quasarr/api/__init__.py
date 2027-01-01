@@ -16,6 +16,7 @@ from quasarr.api.config.pages import overview
 from quasarr.api.native import setup_native_routes
 from quasarr.api.packages import setup_packages_routes
 from quasarr.api.statistics import setup_statistics
+from quasarr.downloads.packages.import_cleanup import run_import_cleanup
 from quasarr.providers import shared_state, web_server
 from quasarr.providers.auth import (
     add_auth_hook,
@@ -55,6 +56,12 @@ def start_helper_listener():
 def get_api(shared_state_dict, shared_state_lock, helper_ready):
     shared_state.set_state(shared_state_dict, shared_state_lock)
     app = create_app()
+    threading.Thread(
+        target=run_import_cleanup,
+        args=(shared_state,),
+        name="quasarr-import-cleanup",
+        daemon=True,
+    ).start()
     helper_ready.set()
     web_server.serve_app(app)
 

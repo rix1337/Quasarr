@@ -1,4 +1,6 @@
 {
+  "Cleaned up imported download {package_id}": "Download importado {package_id} limpo",
+  "Import cleanup check failed: {error}": "Falha na verificação de limpeza de importações: {error}",
   "\n===== Recommended Services =====": "\n===== Serviços recomendados =====",
   "              Error: {fail_message}": "              Erro: {fail_message}",
   "  CACHE: {stats}": "  CACHE: {stats}",
