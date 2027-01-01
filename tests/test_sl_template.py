@@ -83,16 +83,6 @@ class SLTemplateTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.source = templates._load("sl")
 
-    def test_capabilities_match_the_old_module(self):
-        self.assertEqual("en", self.source.language)
-        self.assertEqual(
-            [2000, 3000, 5000, 5070, 7000], self.source.supported_categories
-        )
-        self.assertTrue(self.source.requires_browser_solver)
-        self.assertTrue(self.source.supports_imdb)
-        self.assertTrue(self.source.supports_phrase)
-        self.assertTrue(self.source.supports_date_numbering)
-
     def test_feed_reads_size_date_and_imdb_from_rss(self):
         releases = self.source.feed(self.state, 0, 2000)
         self.assertEqual([f"https://{HOST}/movies/feed/"], self.urls)

@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from bottle import Bottle
@@ -22,6 +23,7 @@ from quasarr.downloads.packages import delete_package, get_packages
 from quasarr.i18n import LogMessage
 from quasarr.providers import jd_cache, shared_state
 from quasarr.storage.config import Config
+from quasarr.storage.lock import ProcessLocalFileLock
 from quasarr.storage.sqlite_database import DataBase
 
 REFERENCE = {
@@ -44,7 +46,13 @@ class NativeHaulTests(unittest.TestCase):
         self.enterContext(patch.object(shared_state, "lock", threading.Lock()))
         self.enterContext(patch.object(haul_backend, "_last_known", {}))
         self.enterContext(patch.object(jd_cache, "_last_known", {}))
-        shared_state.set_files(self.enterContext(tempfile.TemporaryDirectory()))
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        shared_state.set_files(directory)
+        # The real lock file is shared by every Quasarr and test run on this machine.
+        cleanup_lock = ProcessLocalFileLock(str(Path(directory, "cleanup.lock")))
+        self.enterContext(
+            patch.object(haul_backend.haul_store, "cleanup_lock", cleanup_lock)
+        )
         Config("Downloader").save_many(
             {"backend": "haul", **{"haul_" + k: v for k, v in _CONFIG.items()}}
         )

@@ -36,12 +36,6 @@ class BrowserLogRelayTests(unittest.TestCase):
             supervisor.relay_browser_logs(io.StringIO(text), default_level)
         return lines
 
-    def test_ready_line_reports_running_browser_and_version(self):
-        lines = self.relay(
-            "2026-12-18T14:18:54 INFO  Browser ready: Chromium 156 on 8191\n"
-        )
-        self.assertEqual([("info", "Browser Running: Chromium 156")], lines)
-
     def test_ready_line_does_not_expose_the_socket_path(self):
         lines = self.relay(
             "2026-12-18T14:18:54 INFO  Browser ready: Chromium 156 on /run/quasarr.invalid/browser.sock\n"

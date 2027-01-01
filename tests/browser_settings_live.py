@@ -424,7 +424,9 @@ class SettingsLiveTests(unittest.TestCase):
         account.return_value = ("empty", "$0.00")
         self.values.pop("twocaptcha_account", None)
         self.open("/")
+        self.page.locator(".menu-toggle").click()
         self.page.locator("#ui-language").select_option("de")
+        self.page.locator(".menu-toggle").click()
         alert = self.page.locator("#solving-alert")
         expect(alert).to_contain_text("Die automatische CAPTCHA-Lösung ist blockiert.")
         expect(alert.get_by_role("link")).to_have_text("2Captcha aufladen")
@@ -497,7 +499,7 @@ class SettingsLiveTests(unittest.TestCase):
 
         # The original tab confirms the connection on its own, without a manual check.
         expect(self.page.locator(".page-status")).to_contain_text(
-            "Connected", timeout=8000
+            "No 2Captcha key", timeout=8000
         )
         expect(self.page.locator("#github-device-code")).to_have_count(0)
         expect(

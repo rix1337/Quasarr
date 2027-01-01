@@ -113,6 +113,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.by.download.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.by.download.detect_crypter_type",
                 side_effect=lambda url: "filecrypt" if url == protected_url else None,
@@ -186,6 +187,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.by.download.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.by.download.detect_crypter_type",
                 side_effect=lambda url: "filecrypt" if url == protected_url else None,
@@ -247,6 +249,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.by.download.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.by.download.detect_crypter_type",
                 return_value=None,
@@ -299,6 +302,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.downloads.sources.helpers.redirect.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
                 side_effect=crypter,
@@ -357,6 +361,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.sf.download.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.providers.cloudflare.is_browser_solver_available"
             ) as is_available,
@@ -412,6 +417,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.sf.download.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.downloads.sources.helpers.redirect.detect_crypter_type",
                 return_value=None,
@@ -481,6 +487,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.wd.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.wd.detect_crypter_type",
                 side_effect=lambda url: "filecrypt" if url == protected_url else None,
@@ -543,6 +550,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.wd.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.wd.detect_crypter_type",
                 side_effect=lambda url: "hide" if url == protected_url else None,
@@ -595,6 +603,7 @@ class ProtectedRedirectSourceTests(unittest.TestCase):
                 "quasarr.search.sources.templates.wd.requests.Session",
                 return_value=FakeSession(),
             ),
+            patch("quasarr.search.sources.templates.by.download.time.sleep"),
             patch(
                 "quasarr.search.sources.templates.wd.detect_crypter_type",
                 return_value=None,

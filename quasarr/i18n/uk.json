@@ -1,4 +1,5 @@
 {
+  "Cleaned up imported download {package_id}": "Імпортоване завантаження {package_id} очищено",
   "\n===== Recommended Services =====": "\n===== Рекомендовані сервіси =====",
   "              Error: {fail_message}": "              Помилка: {fail_message}",
   "  CACHE: {stats}": "  КЕШ: {stats}",

@@ -1,4 +1,5 @@
 {
+  "Cleaned up imported download {package_id}": "Download importato {package_id} ripulito",
   "\n===== Recommended Services =====": "\n===== Servizi consigliati =====",
   "              Error: {fail_message}": "              Errore: {fail_message}",
   "  CACHE: {stats}": "  CACHE: {stats}",

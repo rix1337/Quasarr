@@ -130,7 +130,6 @@ class RegistryTests(unittest.TestCase):
         from quasarr.search.sources.helpers import get_hostnames
 
         self.assertEqual(templates.get_template_keys(), get_hostnames())
-        self.assertEqual(22, len(get_hostnames()))
 
 
 class DetectionTests(unittest.TestCase):

@@ -18,6 +18,10 @@ class SQLiteDatabaseTests(unittest.TestCase):
         self.dbfile = os.path.join(self.tmpdir.name, "Quasarr.db")
         shared_state.values = {"dbfile": self.dbfile}
         shared_state.lock = None
+        # Retries after a lock error wait for seconds. No test needs that wait.
+        sleep = patch("quasarr.storage.sqlite_database.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
 
     def tearDown(self):
         self.tmpdir.cleanup()

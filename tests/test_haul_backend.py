@@ -35,6 +35,7 @@ from quasarr.downloads.backends.locations import (
 )
 from quasarr.downloads.packages.jd_status import format_eta
 from quasarr.providers import shared_state as runtime_state
+from quasarr.storage.lock import ProcessLocalFileLock
 
 _CONFIG = {
     "url": "http://haul.invalid:7331",
@@ -278,6 +279,9 @@ class TestHaulBackend(unittest.TestCase):
             }
         )
         self.enterContext(patch.dict(runtime_state.values, self.state.values))
+        # The real lock file is shared by every Quasarr and test run on this machine.
+        cleanup_lock = ProcessLocalFileLock(str(Path(self.directory, "cleanup.lock")))
+        self.enterContext(patch.object(haul_store, "cleanup_lock", cleanup_lock))
         self.server = _Haul()
         self.enterContext(
             patch(
@@ -1218,11 +1222,17 @@ class TestHaulBackend(unittest.TestCase):
         asked, answer = self.hold("/downloads/1101")
         self.backend.snapshot()
         self.assertTrue(asked.wait(timeout=5))
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        # The pause between two starts lasts until the waiting removals are through.
+        removed = threading.Event()
+        pause = SimpleNamespace(time=time.time, sleep=lambda _: removed.wait(timeout=5))
+        with (
+            patch("quasarr.downloads.backends.haul.time", pause),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
             removals = [pool.submit(self.restart().remove, i) for i in (first, second)]
-            time.sleep(0.1)
             answer.set()
             self.assertTrue(all(removal.result(timeout=5) for removal in removals))
+            removed.set()
         self.wait_for_starts()
         self.assertEqual(self.server.collector + self.server.packages, [])
         self.assertNotIn(("POST", "packages/2/start"), self.requests("POST"))
