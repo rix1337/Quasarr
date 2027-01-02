@@ -118,7 +118,7 @@ def build_fake_get(responses):
     """
     calls = []
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    def fake_get(shared_state, url, params=None, headers=None, timeout=None):
         calls.append((url, params or {}))
         if "/search" in url:
             return FakeResponse(responses.get("search", {"results": []}))
@@ -827,7 +827,9 @@ class MxDownloadTests(unittest.TestCase):
         )
         post_calls = []
 
-        def fake_post(url, params=None, json=None, headers=None, timeout=None):
+        def fake_post(
+            shared_state, url, params=None, json=None, headers=None, timeout=None
+        ):
             post_calls.append((url, params, json, headers))
             return FakeResponse(
                 {"success": True, "embed_url": {"lien": DECODED_URL}}, status_code=200
@@ -953,6 +955,77 @@ class MxHelperTests(unittest.TestCase):
         self.assertEqual(_normalize_quality("Ultra HD x265"), "2160p.x265")
         # Unrecognized labels fall back to the cleaned raw string.
         self.assertEqual(_normalize_quality("DVDRIP MKV"), "DVDRIP.MKV")
+
+
+class MxHttpFacadeTests(unittest.TestCase):
+    """MX talks to Cloudflare-fingerprinted endpoints, so the facade must
+    route through the embedded browser."""
+
+    def test_get_routes_through_browser_solver(self):
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        calls = []
+
+        def fake_solver_get(shared_state, url, timeout=None):
+            calls.append((url, timeout))
+            return "browser-response"
+
+        ss = object()
+        with patch.object(mx_http, "browser_solver_get", fake_solver_get):
+            self.assertEqual(
+                mx_http.requests.get(
+                    ss,
+                    "https://api.source.invalid/api/search",
+                    params={"title": "x"},
+                ),
+                "browser-response",
+            )
+        self.assertEqual(calls[0][0], "https://api.source.invalid/api/search?title=x")
+
+    def test_post_fetches_json_body_from_site_origin_page(self):
+        from quasarr.providers.cloudflare import BrowserSolverResponse
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        calls = []
+
+        def fake_solver_get(shared_state, url, timeout=None, execute_js=None):
+            calls.append((url, execute_js))
+            return BrowserSolverResponse(
+                url=url,
+                status_code=200,
+                headers={},
+                text="",
+                execute_js_result='{"status": 200, "text": "{\\"embed_url\\": null}"}',
+            )
+
+        ss = object()
+        with patch.object(mx_http, "browser_solver_get", fake_solver_get):
+            response = mx_http.requests.post(
+                ss,
+                "https://api.source.invalid/api/darkiworld/decode/1",
+                params={"title_id": "2"},
+                json={"turnstileToken": "tok"},
+            )
+        page, script = calls[0]
+        self.assertEqual(page, "https://source.invalid/")
+        self.assertIn(
+            "https://api.source.invalid/api/darkiworld/decode/1?title_id=2", script
+        )
+        self.assertIn('"turnstileToken"', script)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"embed_url": None})
+
+    def test_missing_runtime_raises_for_get_and_post(self):
+        from quasarr.providers import cloudflare
+        from quasarr.search.sources.templates.mx import http as mx_http
+
+        with patch.object(
+            cloudflare, "is_browser_solver_available", return_value=False
+        ):
+            for method in (mx_http.requests.get, mx_http.requests.post):
+                with self.subTest(method=method.__name__):
+                    with self.assertRaises(RuntimeError):
+                        method(object(), "https://api.source.invalid/api/test")
 
 
 if __name__ == "__main__":

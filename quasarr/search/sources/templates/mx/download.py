@@ -9,8 +9,6 @@ import json
 import re
 from urllib.parse import parse_qs, urlparse
 
-import requests
-
 from quasarr.constants import (
     DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
     SESSION_REQUEST_TIMEOUT_SECONDS,
@@ -30,6 +28,7 @@ from quasarr.providers.hostname_issues import (
 )
 from quasarr.providers.log import debug, info
 from quasarr.providers.utils import is_browser_solver_available
+from quasarr.search.sources.templates.mx.http import requests
 
 _DECODE_PATH_RE = re.compile(r"/api/darkiworld/decode/(?P<link_id>[^/?#]+)")
 _DEFAULT_TURNSTILE_SITEKEY = "0x4AAAAAACiKag0T7qr6BMz3"
@@ -208,6 +207,7 @@ def _decode_mx_link(shared_state, target):
         "Origin": f"https://{site_host}",
     }
     r = requests.post(
+        shared_state,
         target["api_url"],
         params=params,
         json={"turnstileToken": token},
