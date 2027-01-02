@@ -343,7 +343,7 @@ def setup_companion_routes(app, *, private=False, local_ipc=False):
     @require_helper_active
     def credentials_api(hostname):
         section = hostname.upper()
-        if section not in ["AL", "DD", "DL", "NX", "JUNKIES"]:
+        if section not in ["AL", "BX", "DD", "DL", "NX", "JUNKIES"]:
             return abort(404, f"No credentials for {hostname}")
 
         config = Config(section)

@@ -215,6 +215,7 @@ class Config(object):
             ("deathbycaptcha", "secret", ""),
         ],
         "AL": [("user", "secret", ""), ("password", "secret", "")],
+        "BX": [("user", "secret", ""), ("password", "secret", "")],
         "DD": [("user", "secret", ""), ("password", "secret", "")],
         "DL": [("user", "secret", ""), ("password", "secret", "")],
         "NX": [("user", "secret", ""), ("password", "secret", "")],

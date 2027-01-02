@@ -8,6 +8,7 @@ import requests
 from bottle import Bottle, request, response
 
 import quasarr.providers.sessions.al
+import quasarr.providers.sessions.bx
 import quasarr.providers.sessions.dd
 import quasarr.providers.sessions.dl
 import quasarr.providers.sessions.nx
@@ -77,6 +78,12 @@ def check_credentials(shared_state, shorthand):
         success = False
         if sh_lower == "al":
             if quasarr.providers.sessions.al.create_and_persist_session(shared_state):
+                success = True
+                message = "Session valid!"
+            else:
+                message = "Session check failed (check logs)"
+        elif sh_lower == "bx":
+            if quasarr.providers.sessions.bx.create_and_persist_session(shared_state):
                 success = True
                 message = "Session valid!"
             else:
@@ -310,6 +317,12 @@ def hostname_credentials_config(shared_state, shorthand, domain):
             if sh_lower == "al":
                 error_message = "Check your login details and try again."
                 if quasarr.providers.sessions.al.create_and_persist_session(
+                    shared_state
+                ):
+                    web_server.finish_setup_step()
+                    return render_reconnect_success("Credentials set", detail=shorthand)
+            elif sh_lower == "bx":
+                if quasarr.providers.sessions.bx.create_and_persist_session(
                     shared_state
                 ):
                     web_server.finish_setup_step()
