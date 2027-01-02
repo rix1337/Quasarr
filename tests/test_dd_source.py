@@ -162,7 +162,7 @@ class DdSearchTests(unittest.TestCase):
             patch(
                 "quasarr.search.sources.templates.dd.search.generate_download_link",
                 return_value="dl",
-            ),
+            ) as link,
             patch("quasarr.search.sources.templates.dd.search.clear_hostname_issue"),
         ):
             releases = SearchSource().search(
@@ -178,6 +178,8 @@ class DdSearchTests(unittest.TestCase):
         details = releases[0]["details"]
         self.assertEqual("Synthetic.Show.S01E01.1080p.WEB.h264-GRP", details["title"])
         self.assertEqual(1048576, details["size"])
+        # the link carries the size in MB, which the DDL API reports
+        self.assertEqual(1, link.call_args.args[3])
         self.assertEqual("Thu, 01 Jan 1970 00:00:00 +0000", details["date"])
         self.assertEqual("https://dd.invalid/", details["source"])
         self.assertEqual("dd", details["hostname"])

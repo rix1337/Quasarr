@@ -4,6 +4,7 @@
 
 import json
 import unittest
+from datetime import datetime, timezone
 from io import BytesIO
 from unittest import mock
 from wsgiref.util import setup_testing_defaults
@@ -246,6 +247,23 @@ class ReleaseSerializationTests(NativeTestCase):
             [filled] = native_releases.with_readable_dates([release])
         item = native_releases.serialize_release(filled, {"id": 2000}, {})
         self.assertEqual("2024-01-01T10:00:00Z", item["published_at"])
+        self.assertTrue(item["published_at_estimated"])
+
+    def test_estimated_dates_without_a_zone_are_read_as_local_time(self):
+        """Some sources estimate in this format, and it stays stored for weeks."""
+        written = "2024-01-01 10:00:00"
+        expected = (
+            datetime.strptime(written, "%Y-%m-%d %H:%M:%S")
+            .astimezone(timezone.utc)
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+        )
+        with mock.patch("quasarr.api.native.releases.fallback_date") as fallback:
+            [filled] = native_releases.with_readable_dates(
+                [search_release(date=EstimatedDate(written))]
+            )
+        fallback.assert_not_called()
+        item = native_releases.serialize_release(filled, {"id": 2000}, {})
+        self.assertEqual(expected, item["published_at"])
         self.assertTrue(item["published_at_estimated"])
 
     def test_fallback_dates_are_flagged_as_estimated(self):

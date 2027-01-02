@@ -122,7 +122,7 @@ def render_help(hostnames):
 <div class="dash groups help">
   <h2 class="dash-title" data-ui>Help</h2>
 
-  <p data-ui>Your apps use Quasarr like a usenet indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
+  <p data-ui>Your apps use Quasarr as an indexer and download client. Quasarr finds the releases on your sites and hands their links to JDownloader, Haul or pyLoad, which downloads the files for your apps to import.</p>
   <a class="help-diagram" href="/static/images/architecture.svg" target="_blank" rel="noopener">
     <img src="/static/images/architecture.svg" width="1120" height="744" alt="Quasarr architecture: your apps use Quasarr as a Newznab indexer and a SABnzbd download client. Quasarr searches your sites and sends the chosen links to JDownloader, Haul or pyLoad, which saves the files to your download folder for your app to import. Links with a CAPTCHA are solved in your browser, or automatically for monthly sponsors and contributors.">
     <span class="help-flow">
@@ -138,7 +138,7 @@ def render_help(hostnames):
     <li data-ui><span data-ui>Set up and run</span> <a href="https://jdownloader.org/download/index" target="_blank" rel="noopener noreferrer" translate="no">JDownloader 2</a>, <a href="https://github.com/firsttris/haul" target="_blank" rel="noopener noreferrer" translate="no">Haul</a> <span data-ui>or</span> <a href="https://github.com/pyload/pyload" target="_blank" rel="noopener noreferrer" translate="no">pyLoad-ng</a>.</li>
     <li data-ui><span data-ui>Run Quasarr, preferably with</span> <a href="#docker" translate="no">Docker</a>.</li>
     <li data-ui>Open the web UI and follow the setup: your downloader, then at least one site.</li>
-    <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr / Sonarr / Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
+    <li data-ui><span data-ui>Add Quasarr to</span> <a href="#radarr--sonarr--lidarr" translate="no">Radarr / Sonarr</a>, <a href="#lidarr" translate="no">Lidarr</a>, <a href="#prowlarr" translate="no">Prowlarr</a> <span data-ui>or</span> <a href="#magazarr" translate="no">Magazarr</a>.</li>
   </ol>
 
   <blockquote>
@@ -245,15 +245,41 @@ def render_help(hostnames):
   <p data-ui><span data-ui>Manage them under</span> <a href="/categories"><strong data-ui>Categories</strong></a>.</p>
   <ul>
     <li data-ui><strong data-ui>Download categories</strong> <span data-ui>organize your downloads. In each one you can allow only certain mirrors; a download then fails when the release is on none of them. Quasarr uses every allowed mirror in the order you set, so the first one is tried first, also when you solve a CAPTCHA. This affects the</span> <strong data-ui>Quasarr download client</strong> <span data-ui>in your apps, not search results.</span></li>
-    <li data-ui><strong data-ui>Search categories</strong> <span data-ui>can be limited to certain sites. Only those sites are then searched for that category. This affects the</span> <strong data-ui>Quasarr Newznab indexer</strong> <span data-ui>in your apps.</span></li>
+    <li data-ui><strong data-ui>Search categories</strong> <span data-ui>can be limited to certain sites. Only those sites are then searched for that category. This affects the</span> <strong data-ui>Quasarr indexer</strong> <span data-ui>in your apps.</span></li>
   </ul>
 
-  <h3 id="radarr--sonarr--lidarr" data-ui>Radarr / Sonarr / Lidarr</h3>
-  <p data-ui><span data-ui>Add Quasarr as both a</span> <strong data-ui>Newznab Indexer</strong> <span data-ui>and a</span> <strong data-ui>SABnzbd Download Client</strong> <span data-ui>with your Quasarr URL and API key.</span></p>
-  <p data-ui><span data-ui>Set a category in the</span> <strong data-ui>SABnzbd Download Client</strong> (<span data-ui>default:</span> <code translate="no">movies</code> <span data-ui>for Radarr,</span> <code translate="no">tv</code> <span data-ui>for Sonarr and</span> <code translate="no">music</code> <span data-ui>for Lidarr</span>).</p>
+  <h3 id="radarr--sonarr--lidarr" translate="no">Radarr / Sonarr</h3>
+  <blockquote>
+    <p data-ui><strong data-ui>Recommended: the images with direct downloads (DDL)</strong></p>
+    <p data-ui><span data-ui>Use the Docker images from</span> <a href="https://github.com/rix1337/arr-ddl" target="_blank" rel="noopener noreferrer" translate="no">arr-ddl</a> <span data-ui>instead of the official ones. They add direct downloads to Radarr and Sonarr, so Quasarr no longer has to pose as Usenet there. Release titles stay clean, and a waiting CAPTCHA shows as a warning with a link in the queue.</span></p>
+    <p data-ui>The Radarr and Sonarr teams do not maintain these images. Please report problems with them in the arr-ddl project.</p>
+  </blockquote>
+  <table>
+    <thead>
+      <tr><th data-ui>App</th><th data-ui>Docker image</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="app-name" translate="no">Radarr</td><td><code translate="no">ghcr.io/rix1337/radarr-ddl:latest</code></td></tr>
+      <tr><td class="app-name" translate="no">Sonarr</td><td><code translate="no">ghcr.io/rix1337/sonarr-ddl:latest</code></td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li data-ui>Change the image of your linuxserver.io container to the one in the table. Volumes, ports and variables stay the same.</li>
+    <li data-ui>Open Settings → Download Clients and add DDL API with the host, port and API key of Quasarr. Keep the preset category.</li>
+    <li data-ui>Open Settings → Indexers and add DDL API with your Quasarr URL and the same API key.</li>
+    <li data-ui>If the app already used Quasarr, let its running downloads finish. Then delete the old Newznab indexer and SABnzbd download client.</li>
+  </ol>
+
+  <h4 id="sonarr-anime" data-ui>Anime in Sonarr</h4>
+  <p data-ui>Set the series type of all shows in Sonarr to Standard, including anime. Quasarr does not support the Anime series type.</p>
+  <p data-ui>With the Anime series type, Sonarr may miss releases and season packs.</p>
+
+  <h3 id="lidarr" translate="no">Lidarr</h3>
+  <p data-ui><span data-ui>There is no image with direct downloads for Lidarr. Add Quasarr there as both a</span> <strong data-ui>Newznab Indexer</strong> <span data-ui>and a</span> <strong data-ui>SABnzbd Download Client</strong> <span data-ui>with your Quasarr URL and API key.</span></p>
+  <p data-ui><span data-ui>Set a category in the</span> <strong data-ui>SABnzbd Download Client</strong> (<span data-ui>default:</span> <code translate="no">music</code>).</p>
 
   <details>
-    <summary data-ui>Show download status in Radarr/Sonarr/Lidarr</summary>
+    <summary data-ui>Show download status in Lidarr</summary>
     <p data-ui><strong data-ui>Activity → Queue → Options</strong> → <span data-ui>enable</span> <code translate="no">Release Title</code>.</p>
     <p data-ui>Each title in the queue starts with a symbol for its status:</p>
     <ul>
@@ -269,14 +295,9 @@ def render_help(hostnames):
         + """</span> <span data-ui>for</span> <code translate="no">AB</code>.</p>
     <ul>
       <li data-ui>Custom formats by release group work as usual.</li>
-      <li data-ui>To score releases by site in Sonarr or Lidarr, copy the symbols from a search result into a custom format of the type Release Title.</li>
-      <li data-ui>Radarr cannot score by site, because it ignores everything before the movie title.</li>
+      <li data-ui>To score releases by site, copy the symbols from a search result into a custom format of the type Release Title.</li>
     </ul>
   </details>
-
-  <h4 id="sonarr-anime" data-ui>Anime in Sonarr</h4>
-  <p data-ui>Set the series type of all shows in Sonarr to Standard, including anime. Quasarr does not support the Anime series type.</p>
-  <p data-ui>With the Anime series type, Sonarr may miss releases and season packs.</p>
 
   <h3 id="prowlarr" data-ui>Prowlarr</h3>
   <p data-ui><span data-ui>Add Quasarr as a</span> <strong data-ui>Generic Newznab Indexer</strong>.</p>

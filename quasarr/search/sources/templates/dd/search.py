@@ -205,7 +205,7 @@ class Source(AbstractSearchSource):
 
                         source = site_url(shared_state, self.initials, "home")
                         size_item = _extract_size(release.get("size"))
-                        mb = convert_to_mb(size_item) * 1024 * 1024
+                        mb = convert_to_mb(size_item)
                         published = _convert_to_rss_date(release.get("when"))
 
                         link = generate_download_link(
@@ -225,7 +225,7 @@ class Source(AbstractSearchSource):
                                     "hostname": self.initials,
                                     "imdb_id": imdb_id,
                                     "link": link,
-                                    "size": mb,
+                                    "size": mb * 1024 * 1024,
                                     "date": published,
                                     "source": source,
                                 },

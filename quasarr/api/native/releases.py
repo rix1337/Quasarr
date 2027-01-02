@@ -15,7 +15,7 @@ source URL nor the archive password is readable by clients.
 import base64
 import json
 import zlib
-from datetime import timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qs, urlparse
 
@@ -121,14 +121,23 @@ def _size_bytes(size_mb):
 def _published(date_value):
     if not date_value:
         return None, False
+    estimated = isinstance(date_value, EstimatedDate)
+    text = str(date_value).strip()
     try:
-        published = parsedate_to_datetime(str(date_value).strip())
+        published = parsedate_to_datetime(text)
     except (TypeError, ValueError, IndexError):
-        return None, False
+        if not estimated:
+            return None, False
+        # Some sources estimate in local time as YYYY-MM-DD HH:MM:SS. Stored
+        # estimates keep that format, so it must stay readable here.
+        try:
+            published = datetime.fromisoformat(text).astimezone()
+        except ValueError:
+            return None, False
     if published.tzinfo is None:
         published = published.replace(tzinfo=timezone.utc)
     iso = published.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return iso, isinstance(date_value, EstimatedDate)
+    return iso, estimated
 
 
 def with_readable_dates(releases):
