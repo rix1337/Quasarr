@@ -27,3 +27,5 @@ Running the tester and other searches together exhausts the browser. Sites behin
 A mirror whitelist without a site's only hoster makes every download of that site fail. Empty the whitelist in a copy of the settings to test such sites.
 
 Two sites (MB, NK) give no proof of their time zone and are still read as UTC. Changing a date can make a blocklisted release look new, so do not change a zone without proof.
+
+The apps stop an RSS check at the first page that reaches back to the last one. New releases with an older date, as of sites that only name the day, sit further back and are never seen. The plugin for the Radarr and Sonarr images therefore reads the whole feed at once, as with the old indexer. Do not go back to pages the app can see: this is one private server, and paging only loses releases.
