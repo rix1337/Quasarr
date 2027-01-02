@@ -45,6 +45,33 @@ class BYTemplateTests(unittest.TestCase):
         # 4,59 GB used to be reported as 4.59 MB
         self.assertEqual(4700 * 1024 * 1024, releases[0]["details"]["size"])
 
+    def test_a_title_that_starts_with_a_number_is_not_a_size(self):
+        page = """<table class="DEFAULT_ITEMLIST">
+        <tr><td><p class="TITLE"><a href="/a">21 Synthetic - Album (2026) MP3 320</a></p></td>
+        <td>02.01.27 15:04</td></tr>
+        <tr><td><p class="TITLE"><a href="/b">9synthetic - Album (2026) MP3 320</a></p></td>
+        <td>02.01.27 15:04</td><td>120,5 MB</td></tr></table>"""
+        with patch.object(by_search, "generate_download_link", return_value="x"):
+            releases = by_search.Source()._parse_posts(
+                BeautifulSoup(page, "html.parser"),
+                SimpleNamespace(values={}),
+                "https://source.invalid",
+                "source.invalid",
+                search_category=3000,
+            )
+        self.assertEqual(
+            [0, 120 * 1024 * 1024], [r["details"]["size"] for r in releases]
+        )
+
+    def test_dates_are_german_time(self):
+        for written, expected in (
+            ("02.01.27 15:04", "Sat, 02 Jan 2027 14:04:00 +0000"),
+            ("20.07.26 17:48", "Mon, 20 Jul 2026 15:48:00 +0000"),
+            ("unknown", ""),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(expected, by_search._convert_to_rss_date(written))
+
 
 if __name__ == "__main__":
     unittest.main()

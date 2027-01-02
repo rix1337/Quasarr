@@ -449,8 +449,9 @@ def _compile_field(spec, name, default_attr):
         ),
         # hours east of UTC for dates the site shows without a zone
         "utc_offset": _require_offset(spec.get("utc_offset", 0), f"{name}.utc_offset"),
-        # the site's time zone when no offset is given; set from its language
-        "zone": None,
+        # the site's time zone when no offset is given; user sites get it from
+        # their language
+        "zone": SITE_ZONES.get(spec.get("zone")),
         "has_offset": "utc_offset" in spec,
         "pick": _require_choice(
             spec.get("pick", "first"), ("first", "last"), f"{name}.pick"
@@ -743,12 +744,12 @@ def compile_definition(definition, bundled=False):
         _compile_listing(search_listing, "search_list") if search_listing else listing
     )
     # German sites show German time, with daylight saving; bundled templates
-    # keep the offsets they always had
+    # name their zone themselves, where the site was seen to use it
     zone = SITE_ZONES.get(language) if not bundled else None
     for compiled in (listing, search_listing):
         date = compiled and compiled["date"]
         for way in [date, *(date.get("fallbacks") or [])] if date else []:
-            if not way["has_offset"]:
+            if zone and not way["has_offset"]:
                 way["zone"] = zone
 
     # Without download links, releases must link to a crypter or hoster.

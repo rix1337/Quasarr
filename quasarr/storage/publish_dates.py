@@ -4,6 +4,7 @@ import hashlib
 import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 from quasarr.i18n import translate
 from quasarr.providers import shared_state
@@ -33,6 +34,27 @@ def fallback_date(source, identity, offset=timedelta(0), now=None, candidate=Non
     raw_identity = f"{source}\0{identity}".encode("utf-8")
     estimate.key = hashlib.sha256(raw_identity).hexdigest()
     return estimate
+
+
+def read_date(value):
+    """The moment a release date names, or None when it cannot be read.
+
+    Sources write RFC 822 or ISO 8601 dates. An ISO date without a zone is only
+    readable as an estimate, which some sources write in local time.
+    """
+    text = str(value or "").strip()
+    try:
+        parsed = parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError):
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            return parsed.astimezone() if isinstance(value, EstimatedDate) else None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
 
 def store_dates(dates):

@@ -5,7 +5,6 @@
 import html
 import re
 import time
-from datetime import datetime
 from urllib.parse import parse_qs, quote_plus, urljoin, urlparse
 
 import requests
@@ -36,6 +35,7 @@ from quasarr.providers.utils import (
     is_valid_release,
     normalize_magazine_title,
 )
+from quasarr.search.sources.helpers.custom_source import SITE_ZONES, parse_date
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
@@ -302,7 +302,10 @@ class Source(AbstractSearchSource):
                         cols = entry.find_all("td")
                         for col in cols:
                             val = col.get_text(strip=True)
-                            if re.match(r"\d+(?:[.,]\d+)?\s*[A-Za-z]+", val):
+                            # a title may also start with a number
+                            if re.fullmatch(
+                                r"\d+(?:[.,]\d+)?\s*[KMGT]?B", val, re.IGNORECASE
+                            ):
                                 size_str = val
                                 break
 
@@ -394,13 +397,9 @@ class Source(AbstractSearchSource):
 
 def _convert_to_rss_date(date_str):
     """
-    BY date format: 'dd.mm.yy HH:MM', e.g. '20.07.25 17:48'
+    BY date format: 'dd.mm.yy HH:MM', e.g. '20.07.25 17:48', in German time
     """
-    try:
-        dt_obj = datetime.strptime(date_str, "%d.%m.%y %H:%M")
-        return dt_obj.strftime("%a, %d %b %Y %H:%M:%S +0000")
-    except:
-        return ""
+    return parse_date(date_str, "%d.%m.%y %H:%M", zone=SITE_ZONES["de"]) or ""
 
 
 def _extract_size(text):

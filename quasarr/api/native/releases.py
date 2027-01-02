@@ -16,7 +16,6 @@ import base64
 import json
 import zlib
 from datetime import timezone
-from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qs, urlparse
 
 from Cryptodome.Cipher import AES
@@ -28,6 +27,7 @@ from quasarr.storage.config import native_release_secret
 from quasarr.storage.publish_dates import (
     EstimatedDate,
     fallback_date,
+    read_date,
     store_dates,
 )
 
@@ -119,14 +119,9 @@ def _size_bytes(size_mb):
 
 
 def _published(date_value):
-    if not date_value:
+    published = read_date(date_value)
+    if published is None:
         return None, False
-    try:
-        published = parsedate_to_datetime(str(date_value).strip())
-    except (TypeError, ValueError, IndexError):
-        return None, False
-    if published.tzinfo is None:
-        published = published.replace(tzinfo=timezone.utc)
     iso = published.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return iso, isinstance(date_value, EstimatedDate)
 

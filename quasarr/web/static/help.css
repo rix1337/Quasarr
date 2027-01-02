@@ -38,3 +38,4 @@
 .help table { width: 100%; border-collapse: collapse; margin: .85rem 0; font-size: .94rem; }
 .help th, .help td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--card-border); }
 .help th { font-weight: 660; }
+.help .app-name { white-space: nowrap; }

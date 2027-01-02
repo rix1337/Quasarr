@@ -17,6 +17,7 @@ from quasarr.storage.publish_dates import (
     REFRESH_SECONDS,
     TTL_SECONDS,
     EstimatedDate,
+    read_date,
     store_dates,
 )
 
@@ -134,6 +135,18 @@ class PublishDateCacheTests(unittest.TestCase):
         self.assertEqual(["first"] * 100 + ["source-date"], repeated)
         self.assertIsInstance(repeated[0], EstimatedDate)
         self.assertNotIsInstance(repeated[-1], EstimatedDate)
+
+    def test_dates_of_every_format_sort_together(self):
+        newest_first = [
+            "Sat, 02 Jan 2027 15:00:00 +0100",
+            "2027-01-02T13:30:00.000Z",
+            EstimatedDate("Sat, 02 Jan 2027 13:00:00 +0000"),
+            "2027-01-02T12:30:00.000000Z",
+        ]
+        moments = [read_date(date) for date in newest_first]
+        self.assertEqual(sorted(moments, reverse=True), moments)
+        for unreadable in (None, "", "last week", "2027-01-02 12:00:00"):
+            self.assertIsNone(read_date(unreadable))
 
     def test_a_source_dropped_from_the_response_still_stores_its_dates(self):
         answered = threading.Event()

@@ -37,7 +37,7 @@ def _rows():
         "title": {"selector": "a.upload-link", "without": "div.preview-text"},
         "link": {"selector": "a.upload-link", "attr": "href", "quote": True},
         "size": {"selector": "span.element-size", "required": True},
-        "date": {"selector": "a.upload-link div.preview-text"},
+        "date": {"selector": "a.upload-link div.preview-text", "zone": "de"},
         "title_cleanup": "none",
         "date_fallback": "hour_ago",
         "find_imdb": False,

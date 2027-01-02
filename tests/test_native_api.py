@@ -4,6 +4,8 @@
 
 import json
 import unittest
+from base64 import urlsafe_b64encode
+from datetime import datetime, timezone
 from io import BytesIO
 from unittest import mock
 from wsgiref.util import setup_testing_defaults
@@ -19,7 +21,7 @@ from quasarr.api.native import setup_native_routes
 from quasarr.api.native.downloads import serialize_record
 from quasarr.downloads.backends import jd_connection
 from quasarr.providers import shared_state as shared_state_module
-from quasarr.providers.utils import generate_download_link
+from quasarr.providers.utils import generate_download_link, parse_payload
 from quasarr.storage.publish_dates import EstimatedDate
 
 SECRET = bytes(range(64))
@@ -195,6 +197,23 @@ class ReleaseIdTests(NativeTestCase):
 
 
 class ReleaseSerializationTests(NativeTestCase):
+    def test_a_title_may_contain_the_payload_separator(self):
+        def payload(title, url="https://source.invalid/a", password="pw"):
+            text = f"{title}|{url}|700|{password}|tt0000001|xx"
+            return urlsafe_b64encode(text.encode()).decode()
+
+        reference = parse_payload(payload("Synthetic Novel | Part 2 | Extra"))
+        self.assertEqual("Synthetic Novel | Part 2 | Extra", reference["title"])
+        self.assertEqual("https://source.invalid/a", reference["url"])
+        self.assertEqual(
+            ("700", "pw", "tt0000001", "xx"),
+            tuple(
+                reference[k] for k in ("size_mb", "password", "imdb_id", "source_key")
+            ),
+        )
+        with self.assertRaises(ValueError):
+            parse_payload(payload("Synthetic", password="a|b"))
+
     def test_original_title_is_preserved_without_operational_markers(self):
         release = search_release(title="Synthetic.Show.S01E01.1080p.WEB-GRP *mirror*")
         item = native_releases.serialize_release(
@@ -246,6 +265,41 @@ class ReleaseSerializationTests(NativeTestCase):
             [filled] = native_releases.with_readable_dates([release])
         item = native_releases.serialize_release(filled, {"id": 2000}, {})
         self.assertEqual("2024-01-01T10:00:00Z", item["published_at"])
+        self.assertTrue(item["published_at_estimated"])
+
+    def test_iso_dates_of_a_source_are_kept(self):
+        for written, expected in (
+            ("2026-12-18T23:00:00.000Z", "2026-12-18T23:00:00Z"),
+            ("2026-12-09T06:07:08.000000Z", "2026-12-09T06:07:08Z"),
+            ("2026-12-19T00:00:00+01:00", "2026-12-18T23:00:00Z"),
+        ):
+            with (
+                self.subTest(written=written),
+                mock.patch("quasarr.api.native.releases.fallback_date") as fallback,
+            ):
+                [filled] = native_releases.with_readable_dates(
+                    [search_release(date=written)]
+                )
+                fallback.assert_not_called()
+                item = native_releases.serialize_release(filled, {"id": 2000}, {})
+                self.assertEqual(expected, item["published_at"])
+                self.assertFalse(item["published_at_estimated"])
+
+    def test_estimated_dates_without_a_zone_are_read_as_local_time(self):
+        """Some sources estimate in this format, and it stays stored for weeks."""
+        written = "2024-01-01 10:00:00"
+        expected = (
+            datetime.strptime(written, "%Y-%m-%d %H:%M:%S")
+            .astimezone(timezone.utc)
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+        )
+        with mock.patch("quasarr.api.native.releases.fallback_date") as fallback:
+            [filled] = native_releases.with_readable_dates(
+                [search_release(date=EstimatedDate(written))]
+            )
+        fallback.assert_not_called()
+        item = native_releases.serialize_release(filled, {"id": 2000}, {})
+        self.assertEqual(expected, item["published_at"])
         self.assertTrue(item["published_at_estimated"])
 
     def test_fallback_dates_are_flagged_as_estimated(self):
@@ -493,6 +547,41 @@ class SearchTests(NativeTestCase):
         self.assertEqual(3, search.call_args.kwargs["limit"])
         self.assertEqual(2, len(body["items"]))
         self.assertTrue(body["has_more"])
+
+    def test_a_feed_moves_forward_from_page_to_page(self):
+        # The search returns a feed whole, whatever offset and limit it is given.
+        feed = [search_release(title=f"Synthetic.Movie.{i}.2024-GRP") for i in range(5)]
+        pages = []
+        for offset in (0, 2, 4, 6):
+            _, body, _ = self.search(f"category=2000&limit=2&offset={offset}", feed)
+            titles = [item["title"].split(".")[2] for item in body["items"]]
+            pages.append((titles, body["has_more"]))
+        self.assertEqual(
+            [(["0", "1"], True), (["2", "3"], True), (["4"], False), ([], False)],
+            pages,
+        )
+
+    def test_feed_pages_of_several_categories_do_not_overlap(self):
+        feeds = {
+            cat: [search_release(title=f"Synthetic.{cat}.{i}-GRP") for i in range(3)]
+            for cat in (2000, 7000)
+        }
+        titles = []
+        with mock.patch(
+            "quasarr.api.native.get_search_results",
+            side_effect=lambda _state, _agent, cat, **_: feeds[cat],
+        ):
+            for offset in (0, 4):
+                _, _, body = call(
+                    self.app,
+                    "GET",
+                    "/api/v1/releases",
+                    f"category=2000,7000&limit=4&offset={offset}",
+                )
+                titles += [item["title"] for item in body["items"]]
+                self.assertEqual(offset == 0, body["has_more"])
+        self.assertEqual(6, len(titles))
+        self.assertEqual(6, len(set(titles)))
 
     def test_phrase_search_for_books(self):
         status, _, search = self.search("category=7000&q=Synthetic%20Author")

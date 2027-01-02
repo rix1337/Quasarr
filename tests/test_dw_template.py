@@ -78,14 +78,14 @@ class DWTemplateTests(unittest.TestCase):
                     "Movie.A.2026.GERMAN.1080p.WEB.x265-GRP",
                     1258,
                     "tt1234567",
-                    "Thu, 05 Nov 2026 06:48:00 +0000",
+                    "Thu, 05 Nov 2026 05:48:00 +0000",
                 ),
                 # a size without its number is unknown, not a broken post
                 (
                     "Movie.B.2026.GERMAN.1080p.WEB.x265-GRP",
                     0,
                     None,
-                    "Thu, 05 Nov 2026 06:48:00 +0000",
+                    "Thu, 05 Nov 2026 05:48:00 +0000",
                 ),
             ],
             [

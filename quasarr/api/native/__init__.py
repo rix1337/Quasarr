@@ -558,12 +558,12 @@ def search_releases():
         # Search results may be cached and shared; tag copies, not originals.
         return [{**release, "_native_category": category_id} for release in found]
 
+    # Feeds come back unsliced, so the page is always cut here, never by the search.
     # One extra result tells whether another page exists without a total.
-    found = search_categories(
-        query["categories"], query["offset"], query["limit"] + 1, runner
-    )
-    has_more = len(found) > query["limit"]
-    found = found[: query["limit"]]
+    page_end = query["offset"] + query["limit"]
+    found = search_categories(query["categories"], 0, page_end + 1, runner)
+    has_more = len(found) > page_end
+    found = found[query["offset"] : page_end]
 
     sources = get_sources()
     items = []
