@@ -24,8 +24,6 @@ from datetime import datetime, timezone
 from threading import Lock
 from urllib.parse import urlencode
 
-import requests
-
 from quasarr.constants import (
     FEED_REQUEST_TIMEOUT_SECONDS,
     SEARCH_CAT_MOVIES,
@@ -46,6 +44,7 @@ from quasarr.providers.utils import (
 from quasarr.search.sources.helpers.search_release import SearchRelease
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.search.sources.templates import site_url
+from quasarr.search.sources.templates.mx.http import requests
 from quasarr.storage.publish_dates import fallback_date
 
 # Bound how many library items a single feed run queries, keeping RSS sync
@@ -102,7 +101,11 @@ class Source(AbstractSearchSource):
             "Origin": f"https://{host}",
         }
         r = requests.get(
-            f"{api_base}{path}", params=params, headers=headers, timeout=timeout
+            shared_state,
+            f"{api_base}{path}",
+            params=params,
+            headers=headers,
+            timeout=timeout,
         )
         # The API answers 500 for content it does not index; treat as "no data"
         # rather than a hard error.
