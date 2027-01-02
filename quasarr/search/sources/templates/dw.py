@@ -25,6 +25,7 @@ def _release_list(**extra):
         "date": {
             "within": "article",
             "selector": "span.date.updated",
+            "zone": "de",
             "required": True,
         },
         "title_cleanup": "none",

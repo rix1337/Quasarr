@@ -29,6 +29,7 @@ class ImportCleanupTests(TestCase):
         warning=None,
         active=False,
         removed=True,
+        protocol="usenet",
     ):
         client = Mock()
         queue = {
@@ -37,7 +38,7 @@ class ImportCleanupTests(TestCase):
             "status": "completed",
             "trackedDownloadStatus": "warning",
             "trackedDownloadState": "importPending",
-            "protocol": "usenet",
+            "protocol": protocol,
             "statusMessages": [
                 {
                     "title": "Synthetic release",
@@ -89,9 +90,14 @@ class ImportCleanupTests(TestCase):
 
     def test_removes_confirmed_sonarr_and_radarr_downloads_by_exact_local_id(self):
         for provider, key in (("sonarr", "episodeId"), ("radarr", "movieId")):
-            with self.subTest(provider=provider):
-                delete, state = self._run(provider, key)
-                delete.assert_called_once_with(state, _ID, delete_files=True)
+            for protocol in ("usenet", "directDownload"):
+                with self.subTest(provider=provider, protocol=protocol):
+                    delete, state = self._run(provider, key, protocol=protocol)
+                    delete.assert_called_once_with(state, _ID, delete_files=True)
+
+    def test_keeps_a_download_of_another_protocol(self):
+        delete, _ = self._run("sonarr", "episodeId", protocol="torrent")
+        delete.assert_not_called()
 
     def test_keeps_season_pack_with_an_unimported_episode(self):
         delete, _ = self._run(

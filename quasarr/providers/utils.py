@@ -542,6 +542,11 @@ def parse_payload(payload_str):
     """
     decoded = urlsafe_b64decode(payload_str.encode()).decode()
     parts = decoded.split("|")
+    if len(parts) > 6:
+        # A title may contain the separator; the link behind it shows where it ends.
+        split = decoded.rsplit("|", 5)
+        if "://" in split[1]:
+            parts = split
 
     if len(parts) == 6:
         title, url, size_mb, password, imdb_id, source_key = parts
@@ -1017,9 +1022,7 @@ def convert_to_mb(item):
     elif unit == "TB":
         size_b = size * 1024 * 1024 * 1024 * 1024
     else:
-        raise ValueError(
-            f"Unsupported size unit {item['name']} {item['size']} {item['sizeunit']}"
-        )
+        raise ValueError(f"Unsupported size {item['size']} {item['sizeunit']}")
 
     size_mb = size_b / (1024 * 1024)
     return int(size_mb)

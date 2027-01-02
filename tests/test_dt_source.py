@@ -121,21 +121,6 @@ class DtPublishedDateTests(unittest.TestCase):
     def test_returns_none_without_any_date(self):
         self.assertIsNone(self._parse("<article><span>Promo</span></article>"))
 
-    def test_parses_search_calendar_block(self):
-        self.assertEqual(
-            "Sat, 24 Oct 2026 13:39:00 +0000",
-            self._parse(
-                """
-                <article>
-                    <small class="dt-fs-11">Oct</small>
-                    <h4 class="m-0">24</h4>
-                    <h6 class="m-0">2026</h6>
-                    <span><i class="bi bi-clock"></i>14:39</span>
-                </article>
-                """
-            ),
-        )
-
 
 class DtBooksSearchTests(unittest.TestCase):
     def test_books_search_queries_subcategories_and_skips_rules_article(self):
@@ -146,13 +131,15 @@ class DtBooksSearchTests(unittest.TestCase):
         }
         page = """
         <article>
-            <h1 class="font-weight-bold"><a href="https://source.invalid/rules.html">Article Posting Rules</a></h1>
+            <h3 class="h6 mb-1"><a href="https://source.invalid/rules.html">Article Posting Rules</a></h3>
             <div class="static-content-body">Pinned rules</div>
         </article>
-        <article>
-            <h1 class="font-weight-bold"><a href="https://source.invalid/book1.html">Example Magazine - November 2026</a></h1>
-            <div class="dt-text-clamp">English | 100 pages | 45 MB</div>
-            <span>29.10.2026 07:47</span>
+        <article class="dt-search-result">
+            <div><a href="https://source.invalid/book1.html"><img alt=""/></a></div>
+            <div>
+                <h3 class="h6 mb-1"><a href="https://source.invalid/book1.html">Example Magazine - November 2026</a></h3>
+                <div class="small text-muted"><span>29.10.2026</span><span><a href="https://source.invalid/books/">Books</a></span></div>
+            </div>
         </article>
         """
         with (
@@ -180,6 +167,10 @@ class DtBooksSearchTests(unittest.TestCase):
         self.assertEqual(1, len(releases))
         self.assertEqual(
             "https://source.invalid/book1.html", releases[0]["details"]["source"]
+        )
+        self.assertEqual(0, releases[0]["details"]["size"])
+        self.assertEqual(
+            "Wed, 28 Oct 2026 23:00:00 +0000", releases[0]["details"]["date"]
         )
 
 

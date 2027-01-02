@@ -6,7 +6,6 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from threading import Lock
 
 from quasarr.constants import (
@@ -31,7 +30,7 @@ from quasarr.providers.solver_transport import browser_was_busy, track_browser_b
 from quasarr.search.sources import get_sources
 from quasarr.search.sources.helpers.search_source import AbstractSearchSource
 from quasarr.storage.categories import get_search_category_sources
-from quasarr.storage.publish_dates import EstimatedDate, store_dates
+from quasarr.storage.publish_dates import EstimatedDate, read_date, store_dates
 
 # Share workers across requests so excess searches wait for an available worker.
 _search_pool = ThreadPoolExecutor(max_workers=64)
@@ -367,13 +366,7 @@ def get_search_results(
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
     def get_date(item):
-        try:
-            dt = parsedate_to_datetime(item.get("details", {}).get("date", ""))
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            return dt
-        except Exception:
-            return epoch
+        return read_date(item.get("details", {}).get("date")) or epoch
 
     results.sort(key=get_date, reverse=True)
 

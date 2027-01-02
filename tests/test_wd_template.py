@@ -53,13 +53,13 @@ class WDTemplateTests(unittest.TestCase):
             [
                 (
                     "Some.Movie.2026.German.DL.1080p.BluRay.x264-GRP",
-                    "Thu, 05 Nov 2026 13:04:00 +0000",
+                    "Thu, 05 Nov 2026 12:04:00 +0000",
                 ),
                 # the feed keeps magazine names as published
-                ("Some Magazine - November 2026", "Thu, 05 Nov 2026 13:04:00 +0000"),
+                ("Some Magazine - November 2026", "Thu, 05 Nov 2026 12:04:00 +0000"),
                 (
                     "Some.Movie.2026.German.DVDRip-GRP",
-                    "Thu, 05 Nov 2026 13:04:00 +0000",
+                    "Thu, 05 Nov 2026 12:04:00 +0000",
                 ),
             ],
             [(r["details"]["title"], r["details"]["date"]) for r in releases],

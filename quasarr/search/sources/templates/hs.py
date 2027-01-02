@@ -3,7 +3,6 @@
 # Project by https://github.com/rix1337
 
 import time
-from datetime import datetime
 
 import requests
 from bs4 import BeautifulSoup
@@ -31,6 +30,7 @@ from quasarr.providers.utils import (
     is_imdb_id,
     is_valid_release,
 )
+from quasarr.search.sources.helpers.custom_source import SITE_ZONES, parse_date
 
 TEMPLATE = {
     "name": "HS",
@@ -283,14 +283,13 @@ def _parse_search_results(
 
 def _convert_to_rss_date(date_str):
     """
-    HS date format from search: 'dd.mm.yy, HH:MM' e.g. '05.07.25, 17:23'
+    HS date format from search: 'dd.mm.yy, HH:MM' e.g. '05.07.25, 17:23', in
+    German time, while the feed names its zone
     """
     match = DATE_REGEX.search(date_str)
     if match:
-        date_part = match.group(1)
-        time_part = match.group(2)
-        dt_obj = datetime.strptime(f"{date_part} {time_part}", "%d.%m.%y %H:%M")
-        return dt_obj.strftime("%a, %d %b %Y %H:%M:%S +0000")
+        written = f"{match.group(1)} {match.group(2)}"
+        return parse_date(written, "%d.%m.%y %H:%M", zone=SITE_ZONES["de"]) or ""
     return ""
 
 

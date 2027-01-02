@@ -22,30 +22,15 @@ SEARCH_URL = (
 )
 
 
-def _articles(title_selector):
+def _articles(title_selector, **fields):
     return {
         "item": "article",
         "title": {"selector": title_selector},
         "link": {"selector": title_selector, "attr": "href"},
         "imdb": {"attr": "html"},
-        "size": {"selector": "div.dt-text-clamp", "required": True},
-        # the site shows CET without saying so: a calendar block of month,
-        # day, year and clock in search results, "d.m.Y H:i" in the feed
-        "date": [
-            {
-                "parts": [
-                    "small.dt-fs-11",
-                    "h4.m-0",
-                    "h6.m-0",
-                    "span:has(> i.bi-clock)",
-                ],
-                "utc_offset": 1,
-                "required": True,
-            },
-            {"utc_offset": 1, "require_time": True, "required": True},
-        ],
         "title_cleanup": "dots",
         "dedupe": False,
+        **fields,
     }
 
 
@@ -57,7 +42,12 @@ TEMPLATE = {
         {"category": category, "url": f"https://{{host}}/{path}"}
         for category, path in FEEDS.items()
     ],
-    "list": _articles(".dt-flexible-title a"),
+    # the site shows CET without saying so
+    "list": _articles(
+        ".dt-flexible-title a",
+        size={"selector": "div.dt-text-clamp", "required": True},
+        date={"utc_offset": 1, "require_time": True, "required": True},
+    ),
     "search": {
         "mode": "title",
         "phrase": True,
@@ -73,7 +63,11 @@ TEMPLATE = {
             for category, ids in SEARCH_CATEGORIES.items()
         },
     },
-    "search_list": _articles("h1.font-weight-bold a"),
+    # search results name the day, but neither the time nor the size
+    "search_list": _articles(
+        "h3 a",
+        date={"selector": "div.small > span", "utc_offset": 1, "required": True},
+    ),
     "download": {
         "container": "div.full-story-body",
         "links": {"mirror": "domain"},

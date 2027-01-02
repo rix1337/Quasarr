@@ -8,6 +8,8 @@ from quasarr.providers import radarr_api, sonarr_api
 from quasarr.providers.log import info, quiet_logging
 
 _NO_ELIGIBLE_FILES = "No files found are eligible for import in "
+# The emulated SABnzbd client reports usenet, the native API client directDownload.
+_PROTOCOLS = ("usenet", "directDownload")
 
 
 def _records(client, path, **params):
@@ -44,7 +46,7 @@ def _no_eligible_files(row):
         return False
     details = messages[0].get("messages")
     return (
-        row.get("protocol") == "usenet"
+        row.get("protocol") in _PROTOCOLS
         and row.get("status") == "completed"
         and row.get("trackedDownloadStatus") == "warning"
         and row.get("trackedDownloadState") == "importPending"

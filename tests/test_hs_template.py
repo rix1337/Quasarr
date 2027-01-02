@@ -95,7 +95,7 @@ class HSTemplateTests(unittest.TestCase):
                     "Show.S01.German.DL.1080p.WEB.x264-GRP",
                     40883,
                     "tt7654321",
-                    "Sat, 05 Jul 2025 17:23:00 +0000",
+                    "Sat, 05 Jul 2025 15:23:00 +0000",
                 )
             ],
             [
